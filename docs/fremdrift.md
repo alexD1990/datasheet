@@ -238,7 +238,30 @@ Avvik:
 
 ## Fase 2 – Excel-tillegg
 
-Status: ikke startet
+Status: i arbeid (branch `fase-2-excel-tillegg`). Bygges slik at alt kan kjøres og testes i en vanlig nettleser mot compose; ekte Excel og Entra gjør Alex (se «Det Alex må gjøre»).
+
+### Plan
+
+All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), all pålogging bak `Palogging` (Keycloak med PKCE og Entra med Nested App Authentication). Resten av tillegget kjenner bare grensesnittene.
+
+- [ ] API: CORS med tillatte opphav fra oppsettet, uten jokertegn
+- [ ] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
+- [ ] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
+- [ ] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
+- [ ] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
+- [ ] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
+- [ ] Nøkkeltyper og gjenkjenning av typen i en markering
+- [ ] API-klient og norske feilmeldinger (401, 403, 429, 502, 504, nett)
+- [ ] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
+- [ ] «Berik kolonne» fra oppgaveruten og høyreklikk
+- [ ] «Oppdater»
+- [ ] Manifest med oppgaverute og høyreklikkmeny; adressen settes ved bygging eller utrulling; validering
+- [ ] Nettleservariant med falsk arbeidsbok
+- [ ] `addin-web`: byggesteg, oppsett og manifest fra miljøet, CSP bare for det som trengs
+- [ ] HTTPS i utvikling: Vite leser sertifikatstien fra miljøet
+- [ ] Playwright mot compose; røyktesten sjekker oppgaverute og manifest
+- [ ] Porten for økten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
+- [ ] Dokumentasjon og «Det Alex må gjøre»
 
 ## Fase 3 – Admin og styring
 
