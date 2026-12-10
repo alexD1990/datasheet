@@ -121,3 +121,51 @@ def test_fil_leses_paa_nytt_naar_den_endres(tmp_path: Path, utsteder: Utsteder) 
 def test_krever_url_eller_fil() -> None:
     with pytest.raises(ValueError, match="JWKS"):
         Nokkelsett()
+
+
+def test_treg_idp_holder_ikke_andre_foresporsler_igjen(utsteder: Utsteder) -> None:
+    """Når nøkkelsettet fornyes og identitetsleverandøren er treg, svarer andre forespørsler
+    med det mellomlagrede nøkkelsettet i stedet for å vente på HTTP-kallet."""
+    import threading
+    import time as tid
+
+    startet, slipp = threading.Event(), threading.Event()
+    idp, klokke = FalskIdp(utsteder), Klokke()
+    ns = _nokkelsett(idp, klokke)
+    ns.nokkel(utsteder.kid)  # første henting, rask
+
+    opprinnelig = idp.handler
+
+    def treg(request: httpx.Request) -> httpx.Response:
+        startet.set()
+        slipp.wait(10)
+        return opprinnelig(request)
+
+    idp.handler = treg  # type: ignore[method-assign]
+    ns._klient = httpx.Client(transport=httpx.MockTransport(lambda r: idp.handler(r)))
+    klokke.na += 3601  # nøkkelsettet er utløpt
+
+    henter = threading.Thread(target=ns.nokkel, args=(utsteder.kid,))
+    henter.start()
+    assert startet.wait(5), "hentingen startet ikke"
+    try:
+        for_ = tid.monotonic()
+        assert ns.nokkel(utsteder.kid).key_id == utsteder.kid
+        assert tid.monotonic() - for_ < 1, "forespørselen ventet på den trege hentingen"
+    finally:
+        slipp.set()
+        henter.join(5)
+    assert idp.kall == 2
+
+
+def test_samtidige_foresporsler_uten_nokler_henter_bare_en_gang(utsteder: Utsteder) -> None:
+    import threading
+
+    idp, klokke = FalskIdp(utsteder), Klokke()
+    ns = _nokkelsett(idp, klokke)
+    traader = [threading.Thread(target=ns.nokkel, args=(utsteder.kid,)) for _ in range(8)]
+    for t in traader:
+        t.start()
+    for t in traader:
+        t.join(5)
+    assert idp.kall == 1

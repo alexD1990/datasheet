@@ -26,3 +26,22 @@ Alle porter er bare åpne på 127.0.0.1. Stopp med `docker compose -f deploy/doc
 
 Når bildene er bygd, trenger miljøet ikke nett. `uten-nett.yml` kjører alt på et internt nett uten vei
 ut, så det kan sjekkes (se kommentaren i filen).
+
+## Entra ID i et ekte miljø (B3, B10)
+
+Keycloak brukes bare lokalt. Hos kunden kontrollerer API-et tokens fra Entra ID. Appregistreringen
+for API-et må settes opp slik:
+
+- **v2-tokens:** sett `"accessTokenAcceptedVersion": 2` i manifestet til appregistreringen. Da er
+  utstederen `https://login.microsoftonline.com/<tenant-id>/v2.0` og publikum klient-ID-en til API-et.
+  Sett `DATASHEET_OIDC_ISSUER` og `DATASHEET_OIDC_AUDIENCE` til de verdiene.
+- **Bare grupper som er tildelt appen:** sett `"groupMembershipClaims": "ApplicationGroup"` og tildel
+  gruppene appen under *Enterprise applications → Users and groups*. Har en bruker for mange grupper
+  i tokenet, sender Entra en henvisning (`_claim_names`/`hasgroups`) i stedet for listen. API-et
+  avviser da kallet med 403 og en tydelig loggmelding, fordi tilgangen ikke kan avgjøres.
+- **Stabil bruker-ID:** `oid` brukes som `bruker_id` (logg og godkjenninger). Den endres ikke ved
+  navnebytte, slik `preferred_username` kan.
+- **Gruppene er objekt-ID-er**, ikke navn. Tilganger lagres med objekt-ID-en.
+- **Nøkkelsett:** `DATASHEET_OIDC_JWKS_URL=https://login.microsoftonline.com/<tenant-id>/discovery/v2.0/keys`.
+  Kan ikke sikker sone nå Entra, legg nøkkelsettet i en fil og sett `DATASHEET_OIDC_JWKS_FIL`.
+  Microsoft roterer nøklene jevnlig, så filen må oppdateres.

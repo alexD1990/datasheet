@@ -124,3 +124,22 @@ def test_visningsnavn_faller_tilbake_til_bruker_id(klient: TestClient, utsteder:
     status, data = _hent(klient, utsteder.token(preferred_username=None))
     assert status == 200
     assert data["bruker"] == data["bruker_id"] == "1b2c3d4e"
+
+
+def test_gruppeoverflyt_med_claim_names_avvises(klient: TestClient, utsteder: Utsteder, caplog) -> None:  # noqa: ANN001
+    """Entra sender `_claim_names` i stedet for gruppene når brukeren har for mange."""
+    token = utsteder.token(
+        groups=None,
+        _claim_names={"groups": "src1"},
+        _claim_sources={"src1": {"endpoint": "https://graph.microsoft.com/v1.0/users/x/getMemberObjects"}},
+    )
+    with caplog.at_level("WARNING", logger="datasheet.palogging"):
+        svar = klient.get("/api/v1/meg", headers={"Authorization": f"Bearer {token}"})
+    assert svar.status_code == 403
+    assert "for mange grupper" in svar.json()["detail"]
+    assert "for mange grupper" in caplog.text
+
+
+def test_gruppeoverflyt_med_hasgroups_avvises(klient: TestClient, utsteder: Utsteder) -> None:
+    status, data = _hent(klient, utsteder.token(groups=None, hasgroups=True))
+    assert status == 403

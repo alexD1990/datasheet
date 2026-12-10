@@ -8,6 +8,8 @@ Nøkkelsettet kan komme fra to steder:
 
 - **URL** (`DATASHEET_OIDC_JWKS_URL`): hentes ved første behov og mellomlagres. Ukjent nøkkel-ID
   gir én ny henting (nøkkelrotasjon). Kan URL-en ikke nås, brukes forrige nøkkelsett videre.
+  Bare én tråd henter om gangen, og låsen holdes ikke mens HTTP-kallet pågår: har vi et
+  nøkkelsett fra før, bruker de andre forespørslene det i stedet for å vente.
 - **Fil** (`DATASHEET_OIDC_JWKS_FIL`): for sikker sone uten tilgang til identitetsleverandøren.
   Driften legger nøkkelsettet inn manuelt; filen leses på nytt når den endres.
 
@@ -43,6 +45,10 @@ class UgyldigToken(Exception):
     """Tokenet kan ikke godtas. Meldingen er ment for loggen, ikke for klienten."""
 
 
+class ForMangeGrupper(UgyldigToken):
+    """Entra har sendt en henvisning (`_claim_names`/`hasgroups`) i stedet for gruppelisten."""
+
+
 class Bruker(BaseModel):
     # Stabil ID som aldri endres (Entra: `oid`, Keycloak: `sub`). Brukes i logg og tilgang.
     bruker_id: str
@@ -70,25 +76,59 @@ class Nokkelsett:
         self._levetid_s = levetid_s
         self._klient = klient
         self._klokke = klokke
-        self._las = threading.Lock()
+        self._las = threading.Lock()  # vokter feltene under; holdes aldri under HTTP-kall
+        self._hent_las = threading.Lock()  # bare én henting om gangen
         self._nokler: dict[str, jwt.PyJWK] = {}
         self._hentet: float | None = None
         self._fil_mtime: float | None = None
 
     def nokkel(self, kid: str) -> jwt.PyJWK:
-        with self._las:
-            if self._fil:
+        if self._fil:
+            with self._las:
                 self._les_fil_ved_endring()
-            else:
-                if self._hentet is None or self._klokke() - self._hentet > self._levetid_s:
-                    self._hent_url()
-                siden_sist = self._klokke() - (self._hentet or 0)
-                if kid not in self._nokler and siden_sist > MIN_SEKUNDER_MELLOM_HENTINGER:
-                    self._hent_url()
+                return self._finn(kid)
+
+        with self._las:
+            na = self._klokke()
+            utlopt = self._hentet is None or na - self._hentet > self._levetid_s
+            ukjent = kid not in self._nokler and na - (self._hentet or 0) > MIN_SEKUNDER_MELLOM_HENTINGER
+            hentet_sist = self._hentet
+        if utlopt or ukjent:
+            self._oppdater(hentet_sist)
+        with self._las:
+            return self._finn(kid)
+
+    def _finn(self, kid: str) -> jwt.PyJWK:
+        try:
+            return self._nokler[kid]
+        except KeyError:
+            raise UgyldigToken(f"ukjent nøkkel-ID {kid!r}") from None
+
+    def _oppdater(self, hentet_sist: float | None) -> None:
+        """Henter nøkkelsettet på nytt. Bare én tråd henter om gangen. Har vi nøkler fra før,
+        venter ikke de andre trådene; de bruker det mellomlagrede nøkkelsettet."""
+        if not self._hent_las.acquire(blocking=not self._nokler):
+            return
+        try:
+            with self._las:
+                if self._hentet != hentet_sist:
+                    return  # en annen tråd hentet mens vi ventet
             try:
-                return self._nokler[kid]
-            except KeyError:
-                raise UgyldigToken(f"ukjent nøkkel-ID {kid!r}") from None
+                nokler = self._hent_url()  # uten self._las
+            except (httpx.HTTPError, ValueError, jwt.PyJWKError) as e:
+                with self._las:
+                    # Behold forrige nøkkelsett, og vent litt før neste forsøk.
+                    self._hentet = self._klokke() if self._nokler else None
+                    if self._nokler:
+                        log.warning("Kunne ikke hente nøkkelsett (%s); bruker mellomlagret nøkkelsett", e)
+                        return
+                raise UgyldigToken(f"nøkkelsettet kan ikke hentes: {e}") from e
+            with self._las:
+                self._nokler = nokler
+                self._hentet = self._klokke()
+            log.info("Hentet %d nøkler fra %s", len(nokler), self._url)
+        finally:
+            self._hent_las.release()
 
     def _les_fil_ved_endring(self) -> None:
         assert self._fil is not None  # noqa: S101
@@ -104,27 +144,16 @@ class Nokkelsett:
             self._fil_mtime = mtime
             log.info("Leste %d nøkler fra %s", len(self._nokler), self._fil)
 
-    def _hent_url(self) -> None:
+    def _hent_url(self) -> dict[str, jwt.PyJWK]:
         assert self._url is not None  # noqa: S101
+        klient = self._klient or httpx.Client(timeout=5)
         try:
-            klient = self._klient or httpx.Client(timeout=5)
-            try:
-                svar = klient.get(self._url)
-                svar.raise_for_status()
-                nokler = _tolk_jwks(svar.json())
-            finally:
-                if self._klient is None:
-                    klient.close()
-        except (httpx.HTTPError, ValueError, jwt.PyJWKError) as e:
-            # Behold forrige nøkkelsett, og vent litt før neste forsøk.
-            self._hentet = self._klokke() if self._nokler else None
-            if self._nokler:
-                log.warning("Kunne ikke hente nøkkelsett (%s); bruker mellomlagret nøkkelsett", e)
-                return
-            raise UgyldigToken(f"nøkkelsettet kan ikke hentes: {e}") from e
-        self._nokler = nokler
-        self._hentet = self._klokke()
-        log.info("Hentet %d nøkler fra %s", len(nokler), self._url)
+            svar = klient.get(self._url)
+            svar.raise_for_status()
+            return _tolk_jwks(svar.json())
+        finally:
+            if self._klient is None:
+                klient.close()
 
 
 def _tolk_jwks(data: dict[str, Any]) -> dict[str, jwt.PyJWK]:
@@ -173,6 +202,16 @@ class Tokenkontroll:
         if not isinstance(bruker_id, str) or not bruker_id:
             raise UgyldigToken(f"tokenet mangler stabil bruker-ID i {bruker_id_krav!r}")
         bruker = krav.get(self._i.oidc_bruker_claim) or bruker_id
+        # Entra sender `_claim_names`/`hasgroups` i stedet for gruppene når brukeren har for mange.
+        # Da vet vi ikke hvilke grupper brukeren har, og må avvise; en tom liste ville vært feil.
+        henvisninger = krav.get("_claim_names")
+        if krav.get("hasgroups") or (
+            isinstance(henvisninger, dict) and self._i.oidc_gruppe_claim in henvisninger
+        ):
+            raise ForMangeGrupper(
+                f"tokenet for {bruker_id} har for mange grupper og mangler gruppelisten; "
+                "appregistreringen i Entra må bare sende grupper som er tildelt appen"
+            )
         grupper = krav.get(self._i.oidc_gruppe_claim) or []
         if not isinstance(grupper, list) or not all(isinstance(g, str) for g in grupper):
             raise UgyldigToken("gruppene i tokenet har feil format")
@@ -192,6 +231,12 @@ def hent_bruker(
     kontroll: Tokenkontroll = request.app.state.tokenkontroll
     try:
         return kontroll.kontroller(legitimasjon.credentials)
+    except ForMangeGrupper as e:
+        log.warning("Avviste token: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tokenet har for mange grupper til at tilgangen kan avgjøres. Kontakt IT.",
+        ) from None
     except UgyldigToken as e:
         log.info("Avviste token: %s", e)
         raise _ikke_innlogget("Ugyldig påloggingstoken") from None
