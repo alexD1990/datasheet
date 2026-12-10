@@ -124,9 +124,34 @@ Valg:
 
 ## Fase 1 – Spørringsmotor
 
-Status: ikke startet
+Status: pågår (branch `fase-1-sporringsmotor`)
 
 Merk: koblingene `postgres` og `databricks` (B4), ruter under `/api/v1/` og migreringer som virker med to versjoner samtidig (B6).
+
+### Plan
+
+Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `koblinger/`, `logg.py`, `katalog.py`, `tilgang.py`, `kjoring.py`, ruter i `main.py`. Nye migreringer lages som `0002` osv.; `0001` røres ikke lenger.
+
+- [ ] Databasebrukere (B9): migrering `0002` gir `datasheet_api` bare `SELECT` på katalogtabellene og `SELECT`/`INSERT` på `kjoring`; compose oppretter innloggingen; API-et kobler til som `datasheet_api`. Tester: kan ikke endre loggen, ikke slå av triggerne
+- [ ] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
+- [ ] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
+- [ ] Koblinger med felles grensesnitt: `postgres` (skrivebeskyttet transaksjon, tidsavbrudd, `application_name`), `databricks` (enhetstester, integrasjon hoppes over), hemmelighet fra miljøvariabelen `hemmelighet_ref` peker på, bolker for nøkler
+- [ ] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
+- [ ] Katalog: opprett utkast (med SQL-kontroll), send til godkjenning, publiser (SQL-kontroll på nytt, dataklasse må være godkjent (B12), forrige publiserte trekkes)
+- [ ] Tilgang: grupper, formål, dataklasse, radgrense, grense per time; avviste forsøk logges som `avvist`
+- [ ] Endepunkter: `GET /api/v1/katalog`, `POST /api/v1/kjor/{id}`, `POST /api/v1/berik/{id}`, `GET /api/v1/styring/logg/verifiser`
+- [ ] Demospørringer: tre publiserte spørringer via egen compose-tjeneste (bare utvikling)
+- [ ] Røyktest utvidet med kjøring, berikelse, verifisering og at `analytiker` nektes
+- [ ] Dokumentasjon: hash-utvalget og flyten i `docs/arkitektur.md`, oppsett i README-ene
+- [ ] Port 1: kjør alt fra tomme volumer, ruff, pytest
+
+### Valg tatt underveis
+
+### Foreslåtte beslutninger
+
+### Avvik
+
+### Oppsummering
 
 ## Fase 2 – Excel-tillegg
 
