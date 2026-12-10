@@ -84,19 +84,25 @@ SPORRINGER: list[dict] = [
 
 def _kobling(conn: Connection) -> int:
     navn, dialekt, ref = KOBLING
-    eksisterende = conn.execute(text("SELECT id FROM kobling WHERE navn = :n"), {"n": navn}).scalar_one_or_none()
+    eksisterende = conn.execute(
+        text("SELECT id FROM kobling WHERE navn = :n"), {"n": navn}
+    ).scalar_one_or_none()
     return eksisterende if eksisterende is not None else katalog.opprett_kobling(conn, navn, dialekt, ref)
 
 
 def main() -> int:
     url = os.environ["DATASHEET_METADATA_URL"]
-    tillatte = [k.strip() for k in os.environ.get("DATASHEET_TILLATTE_DATAKLASSER", "").split(",") if k.strip()]
+    tillatte = [
+        k.strip() for k in os.environ.get("DATASHEET_TILLATTE_DATAKLASSER", "").split(",") if k.strip()
+    ]
     engine = create_engine(url)
     try:
         with engine.begin() as conn:
             kobling = _kobling(conn)
             for s in SPORRINGER:
-                finnes = conn.execute(text("SELECT id FROM sporring WHERE navn = :n"), {"n": s["navn"]}).scalar()
+                finnes = conn.execute(
+                    text("SELECT id FROM sporring WHERE navn = :n"), {"n": s["navn"]}
+                ).scalar()
                 if finnes is not None:
                     print(f"Finnes fra før: {s['navn']} (id {finnes})")
                     continue
@@ -114,7 +120,11 @@ def main() -> int:
                 katalog.send_til_godkjenning(conn, vid)
                 katalog.publiser(conn, vid, godkjent_av=DATAANSVARLIG, tillatte_dataklasser=tillatte)
                 katalog.gi_tilgang(
-                    conn, sid, "saksbehandlere", krever_formaal=s["krever_formaal"], maks_rader=s["maks_rader"]
+                    conn,
+                    sid,
+                    "saksbehandlere",
+                    krever_formaal=s["krever_formaal"],
+                    maks_rader=s["maks_rader"],
                 )
                 print(f"Publisert: {s['navn']} (id {sid})")
     finally:
