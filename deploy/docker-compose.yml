@@ -1,0 +1,127 @@
+# Datasheet i utvikling og demo (B5, fase 0–3).
+#
+#   cp deploy/.env.example deploy/.env
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Alle bilder har faste versjoner. Ingenting henter eksterne ressurser når miljøet kjører;
+# nett trengs bare første gang bildene hentes og bygges. Portene er bare åpne på 127.0.0.1.
+
+name: datasheet
+
+x-metadata-url: &metadata-url postgresql+psycopg://datasheet:${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}@metadata:5432/datasheet
+
+services:
+  metadata:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_USER: datasheet
+      POSTGRES_PASSWORD: ${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}
+      POSTGRES_DB: datasheet
+    volumes:
+      - metadata-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      # Over TCP: under første oppstart lytter Postgres bare på socket, så da er den ikke klar.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U datasheet -d datasheet"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  varehus:
+    image: datasheet-demo-varehus:${DATASHEET_VERSJON:-dev}
+    build: ../demo/varehus
+    environment:
+      POSTGRES_USER: varehus
+      POSTGRES_PASSWORD: ${VAREHUS_PASSORD:?Sett VAREHUS_PASSORD i deploy/.env}
+      POSTGRES_DB: varehus
+      DATASHEET_LESER_PASSORD: ${DATASHEET_LESER_PASSORD:?Sett DATASHEET_LESER_PASSORD i deploy/.env}
+    volumes:
+      - varehus-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U varehus -d varehus"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSORD:?Sett KEYCLOAK_ADMIN_PASSORD i deploy/.env}
+      KC_HEALTH_ENABLED: "true"
+      # Fast utsteder i tokens, uansett om Keycloak nås som localhost (røyktest, nettleser)
+      # eller som keycloak (API-et henter nøkkelsettet internt).
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak/datasheet-realm.json:/opt/keycloak/data/import/datasheet-realm.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      # Bildet har verken curl eller wget; bash snakker HTTP med administrasjonsporten direkte.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  # Migreringer kjører før API-et starter (B6). Samme bilde som API-et.
+  migrering:
+    # Bygges av tjenesten api; compose bygger alle bilder før noen container starter.
+    image: datasheet-api:${DATASHEET_VERSJON:-dev}
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATASHEET_METADATA_URL: *metadata-url
+    depends_on:
+      metadata:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: datasheet-api:${DATASHEET_VERSJON:-dev}
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    environment:
+      DATASHEET_METADATA_URL: *metadata-url
+      DATASHEET_OIDC_ISSUER: http://localhost:8080/realms/datasheet
+      DATASHEET_OIDC_AUDIENCE: datasheet-api
+      DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
+    depends_on:
+      migrering:
+        condition: service_completed_successfully
+      metadata:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/helse', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 5s
+
+  addin-web:
+    image: datasheet-addin-web:${DATASHEET_VERSJON:-dev}
+    build: ../addin
+    ports:
+      - "127.0.0.1:8081:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/helse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  metadata-data:
+  varehus-data:

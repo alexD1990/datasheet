@@ -1,0 +1,11 @@
+# Kjører hele miljøet på et internt Docker-nett uten vei ut, for å vise at ingenting henter
+# eksterne ressurser ved kjøring. Portene på verten virker ikke da; sjekk fra innsiden:
+#
+#   docker compose -f deploy/docker-compose.yml -f deploy/uten-nett.yml up -d
+#   docker compose -f deploy/docker-compose.yml -f deploy/uten-nett.yml exec api \
+#     python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/helse').read())"
+#
+# Bildene må være bygd på forhånd (vanlig `up --build`), fordi byggingen trenger nett.
+networks:
+  default:
+    internal: true

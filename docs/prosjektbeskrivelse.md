@@ -23,7 +23,7 @@ Microsofts egne verktøy (Power Query) løser ikke dette: de krever at hver bruk
 | Dataansvarlig | Kontroll på hvem som ser hva, og et revisjonsspor som tåler kontroll | Styringsflaten |
 | IT/drift | Noe som er lett å installere, oppdatere og sikre | Docker/Kubernetes |
 
-Kjøperen er dataansvarlig og IT, ikke saksbehandleren. Målgruppen er etater og banker: der finnes strenge krav til hvem som ser hva, mange saksbehandlere og analytikere som er en flaskehals. Banker kan være en raskere vei inn (antihvitvasking, kundekontroll), og bankallianser som SpareBank 1 og Eika kan gi mange banker gjennom én avtale. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen, fordi Power Query og Power BI dekker mye av behovet der.
+Kjøperen er dataansvarlig og IT, ikke saksbehandleren. Første målgruppe er bank og forsikring, deretter etater: der finnes strenge krav til hvem som ser hva, mange saksbehandlere og analytikere som er en flaskehals. Bank og forsikring er en raskere vei inn (antihvitvasking, kundekontroll), og alliansene, som SpareBank 1 og Eika, kan gi mange banker gjennom én avtale. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen, fordi Power Query og Power BI dekker mye av behovet der.
 
 ## Løsning og prinsipper
 
@@ -86,22 +86,22 @@ Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus. Sj
 
 | Metode | Sti | Hva |
 | --- | --- | --- |
-| GET | `/api/katalog` | Spørringer brukeren har tilgang til |
-| GET | `/api/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne |
-| POST | `/api/kjor/{id}` | `{parametre, formaal}` → rader |
-| POST | `/api/berik/{id}` | `{nokler, formaal}` → rader per nøkkel |
+| GET | `/api/v1/katalog` | Spørringer brukeren har tilgang til |
+| GET | `/api/v1/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne |
+| POST | `/api/v1/kjor/{id}` | `{parametre, formaal}` → rader |
+| POST | `/api/v1/berik/{id}` | `{nokler, formaal}` → rader per nøkkel |
 
 **Endepunkter for admin og styring**
 
 | Metode | Sti | Hva |
 | --- | --- | --- |
-| POST/PUT | `/api/admin/sporringer` | Opprette og endre utkast |
-| POST | `/api/admin/sporringer/{id}/test` | Testkjøring med lav radgrense (logges) |
-| POST | `/api/admin/versjoner/{id}/send`, `/godkjenn`, `/avvis` | Godkjenningsflyten |
-| PUT | `/api/admin/tilganger/{id}` | Grupper, formålskrav og radgrense |
-| GET | `/api/styring/logg` | Søk på bruker, spørring, periode; eksport til CSV |
-| GET | `/api/styring/logg/verifiser` | Sjekker at hash-kjeden er hel |
-| GET | `/api/styring/statistikk` | Bruk per spørring, bruker og uke |
+| POST/PUT | `/api/v1/admin/sporringer` | Opprette og endre utkast |
+| POST | `/api/v1/admin/sporringer/{id}/test` | Testkjøring med lav radgrense (logges) |
+| POST | `/api/v1/admin/versjoner/{id}/send`, `/godkjenn`, `/avvis` | Godkjenningsflyten |
+| PUT | `/api/v1/admin/tilganger/{id}` | Grupper, formålskrav og radgrense |
+| GET | `/api/v1/styring/logg` | Søk på bruker, spørring, periode; eksport til CSV |
+| GET | `/api/v1/styring/logg/verifiser` | Sjekker at hash-kjeden er hel |
+| GET | `/api/v1/styring/statistikk` | Bruk per spørring, bruker og uke |
 
 ## Sikkerhet og personvern
 
@@ -125,13 +125,13 @@ Stacken holdes lik kontoscript der det går, så mest mulig kan gjenbrukes.
 | Del | Valg | Hvorfor |
 | --- | --- | --- |
 | API | Python, FastAPI | Samme som kontoscript |
-| Databasekoblinger | SQLAlchemy Core + drivere per dialekt | Azure Databricks først, deretter Oracle; én kodevei for alle |
+| Databasekoblinger | SQLAlchemy Core + drivere per dialekt | PostgreSQL først (utvikling og demo), deretter Azure Databricks; kobling tre velges av første pilotkunde. Én kodevei for alle |
 | SQL-kontroll | sqlglot | Parser og sjekker SQL på tvers av dialekter |
 | Metadata | PostgreSQL + Alembic-migreringer | Samme som kontoscript |
 | Excel-tillegg | Office.js, TypeScript, Vite | Fungerer i Excel på PC, Mac og nett. Gjenbruker JS fra kontoscript |
 | Admin-web | TypeScript, Vite, enkel komponentbibliotek | Samme verktøy som tillegget |
 | Pålogging i utvikling | Keycloak i docker compose | Står i for Entra ID lokalt; test også mot en ekte Entra-tenant |
-| Leveranse | Docker-bilder, docker compose, senere Helm | Enkelt for pilot, skalerbart senere |
+| Leveranse | Docker-bilder, docker compose, Helm-chart i fase 4 | Enkelt for utvikling, Kubernetes hos piloten |
 | Test | pytest, Playwright | API- og grensesnittester |
 
 **Gjenbruk fra kontoscript:** `norsk.py` (MOD11 og normalisering av kontonumre) blir grunnlaget for nøkkeltypene. Den syntetiske generatoren blir et demo-datavarehus. Høyreklikk-logikken fra regnearket blir berikelsesflyten i tillegget.
@@ -163,7 +163,7 @@ Fem byggefaser gir en pilotklar versjon etter omtrent 11–15 uker med fokusert 
 
 ### Fase 0 – Fundament (1–2 uker)
 
-- [ ] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus og Keycloak
+- [ ] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus, Keycloak og addin-web
 - [ ] Demo-varehus fylt med syntetiske data fra kontoscript-generatoren
 - [ ] Metadataskjema med Alembic-migreringer
 - [ ] CI som kjører tester og bygger Docker-bilder
@@ -175,7 +175,8 @@ Ferdig når: `docker compose up` gir et kjørende miljø med testbrukere.
 - [ ] Katalog med spørringer, versjoner og typede parametere
 - [ ] SQL-kontroll med sqlglot (bare én SELECT)
 - [ ] Utføring med bundne parametere, tidsavbrudd og radgrense
-- [ ] Berikelse med `:nokler` og bolkvis oppdeling, først mot Databricks SQL warehouse
+- [ ] Koblinger for PostgreSQL (utvikling og demo) og deretter Azure Databricks SQL warehouse
+- [ ] Berikelse med `:nokler` og bolkvis oppdeling
 - [ ] Nøkkeltyper med validering (fnr, orgnr, kontonr)
 - [ ] Tilgangssjekk på grupper fra påloggingstoken
 - [ ] Revisjonslogg med hash-kjede og verifisering
@@ -207,6 +208,7 @@ Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på u
 - [ ] Entra ID med single sign-on, testet med MFA og i VDI
 - [ ] Hemmeligheter fra miljø eller hemmelighetslager
 - [ ] Signert lisensfil, sjekket lokalt
+- [ ] Helm-chart for Kubernetes (AKS, OpenShift e.l.); Azure Container Apps som alternativ
 - [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline)
 - [ ] Godkjenningspakke: arkitektur og dataflyt, trusselmodell, maler for ROS og DPIA, liste over programvareavhengigheter (SBOM) og driftsdokumentasjon
 - [ ] Sikkerhetsgjennomgang og ekstern pentest hvis budsjettet tillater det
@@ -227,7 +229,7 @@ Dette venter til etter piloten, slik at første versjon blir ferdig:
 - Planlagte kjøringer og utsending av rapporter
 - Egne Excel-funksjoner som `=DATASHEET.HENT(...)`
 - Avansert avviksdeteksjon utover enkle regler
-- Høy tilgjengelighet, klynging og Helm-chart for Kubernetes; Databricks App som alternativ driftsform
+- Høy tilgjengelighet og klynging; Databricks App som alternativ driftsform
 - Flere språk i grensesnittet
 - Sertifiseringer som ISO 27001
 
@@ -245,8 +247,8 @@ Dette venter til etter piloten, slik at første versjon blir ferdig:
 Avklart:
 
 - **Sikker sone:** OBI brukes i dag utenfor sikker VDI, så det finnes allerede en godkjent kanal for data fra varehuset til saksbehandlere. Datasheet bruker samme mønster: API-et står i sikker sone, og bare svar går ut. Berikelse gir i tillegg *mindre* data ut enn OBI, fordi brukeren bare får radene for nøklene i egen sak.
-- **Målgruppe:** etater og banker. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen.
-- **Database:** Azure Databricks er første kobling (SQL warehouse og Unity Catalog), Oracle den andre. Mange andre virksomheter er fortsatt på Oracle, så begge trengs før bredt salg.
+- **Målgruppe:** bank og forsikring først (gjerne via alliansene), deretter etater. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen.
+- **Database:** PostgreSQL er første kobling (utvikling, test og demo), Azure Databricks (SQL warehouse og Unity Catalog) den første ekte plattformen. Kobling nummer tre velges av første pilotkunde (sannsynligvis Oracle, SQL Server eller Snowflake).
 - **Drift med Databricks:** Databricks kan bare nås fra sikker sone, så Datasheet kjører som container i sikker sone, lokalt eller i etatens private Azure-nett. Databricks App er et alternativ bare for kunder uten så strenge krav.
 - **Pålogging:** Entra ID (Microsoft 365) med kundens MFA. AD FS vurderes bare hvis en kunde krever det.
 - **Forretningsmodell:** kommersiell lisens, ikke open core.
