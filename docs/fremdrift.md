@@ -26,7 +26,7 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 - [x] `deploy/docker-compose.yml` med helsesjekker; migreringsjobb før API-et
 - [x] Tester: API, migreringer, uforanderlig logg, lesebrukerens rettigheter, Databricks-tester som hoppes over
 - [ ] CI i `.github/workflows/` med plassholdere for signering, SBOM og oppgraderingstest
-- [ ] Røyktest `deploy/roykttest.sh`
+- [x] Røyktest `deploy/roykttest.sh`
 - [ ] Kjør porten: `docker compose up`, røyktest, `ruff`, `pytest`
 
 ### Valg tatt underveis
