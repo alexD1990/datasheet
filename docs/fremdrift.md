@@ -255,7 +255,7 @@ All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), 
 - [x] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
 - [x] «Berik kolonne» fra oppgaveruten og høyreklikk
 - [x] «Oppdater»
-- [ ] Manifest med oppgaverute og høyreklikkmeny; adressen settes ved bygging eller utrulling; validering
+- [x] Manifest med oppgaverute og høyreklikkmeny; adressen settes ved bygging eller utrulling; validering
 - [x] Nettleservariant med falsk arbeidsbok
 - [ ] `addin-web`: byggesteg, oppsett og manifest fra miljøet, CSP bare for det som trengs
 - [ ] HTTPS i utvikling: Vite leser sertifikatstien fra miljøet

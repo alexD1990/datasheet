@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Manifest for Datasheet-tillegget i Excel. Mal: ${DATASHEET_ADDIN_URL} byttes med adressen til
+     addin-web hos kunden når manifestet bygges (npm run manifest) eller rulles ut (addin-web lager
+     /manifest.xml ved oppstart). Ingen adresser i koden. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>14734964-3ec4-4520-8542-0cc4bf2fa8de</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Datasheet</ProviderName>
+  <DefaultLocale>nb-NO</DefaultLocale>
+  <DisplayName DefaultValue="Datasheet"/>
+  <Description DefaultValue="Hent data og berik kolonner fra datavarehuset med godkjente spørringer."/>
+  <IconUrl DefaultValue="${DATASHEET_ADDIN_URL}/ikoner/ikon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="${DATASHEET_ADDIN_URL}/ikoner/ikon-64.png"/>
+  <SupportUrl DefaultValue="${DATASHEET_ADDIN_URL}/"/>
+  <AppDomains>
+    <AppDomain>${DATASHEET_ADDIN_URL}</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="ExcelApi" MinVersion="1.9"/>
+      <Set Name="SharedRuntime" MinVersion="1.1"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="${DATASHEET_ADDIN_URL}/taskpane.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <Runtimes>
+          <!-- Delt kjøretid: høyreklikkmenyen og oppgaveruten deler tilstand (innlogging, formål). -->
+          <Runtime resid="Taskpane.Url" lifetime="long"/>
+        </Runtimes>
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Description"/>
+            <LearnMoreUrl resid="Taskpane.Url"/>
+          </GetStarted>
+          <FunctionFile resid="Taskpane.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabData">
+              <Group id="Datasheet.Gruppe">
+                <Label resid="Gruppe.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Ikon.16"/>
+                  <bt:Image size="32" resid="Ikon.32"/>
+                  <bt:Image size="80" resid="Ikon.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="Datasheet.VisRute">
+                  <Label resid="VisRute.Label"/>
+                  <Supertip>
+                    <Title resid="VisRute.Label"/>
+                    <Description resid="VisRute.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Ikon.16"/>
+                    <bt:Image size="32" resid="Ikon.32"/>
+                    <bt:Image size="80" resid="Ikon.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>Datasheet.Rute</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+          <ExtensionPoint xsi:type="ContextMenu">
+            <OfficeMenu id="ContextMenuCell">
+              <Control xsi:type="Button" id="Datasheet.BerikKolonne">
+                <Label resid="Berik.Label"/>
+                <Supertip>
+                  <Title resid="Berik.Label"/>
+                  <Description resid="Berik.Tooltip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="Ikon.16"/>
+                  <bt:Image size="32" resid="Ikon.32"/>
+                  <bt:Image size="80" resid="Ikon.80"/>
+                </Icon>
+                <Action xsi:type="ExecuteFunction">
+                  <FunctionName>berikKolonne</FunctionName>
+                </Action>
+              </Control>
+            </OfficeMenu>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Ikon.16" DefaultValue="${DATASHEET_ADDIN_URL}/ikoner/ikon-16.png"/>
+        <bt:Image id="Ikon.32" DefaultValue="${DATASHEET_ADDIN_URL}/ikoner/ikon-32.png"/>
+        <bt:Image id="Ikon.80" DefaultValue="${DATASHEET_ADDIN_URL}/ikoner/ikon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="${DATASHEET_ADDIN_URL}/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GetStarted.Title" DefaultValue="Datasheet er klart"/>
+        <bt:String id="Gruppe.Label" DefaultValue="Datasheet"/>
+        <bt:String id="VisRute.Label" DefaultValue="Datasheet"/>
+        <bt:String id="Berik.Label" DefaultValue="Berik kolonne (Datasheet)"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Description" DefaultValue="Åpne Datasheet fra fanen Data, eller høyreklikk på en kolonne med nøkler."/>
+        <bt:String id="VisRute.Tooltip" DefaultValue="Hent data, berik en kolonne eller oppdater en tabell."/>
+        <bt:String id="Berik.Tooltip" DefaultValue="Legg til opplysninger for fødselsnumre, organisasjonsnumre eller kontonumre i markeringen."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
