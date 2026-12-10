@@ -101,15 +101,39 @@ def test_api_kan_ikke_endre_loggen_eller_slaa_av_triggerne(api: Engine, versjon:
 @pytest.mark.parametrize(
     "sql",
     [
-        "UPDATE sporring_versjon SET sql = 'SELECT 2'",
-        "INSERT INTO sporring (navn, eier) VALUES ('x', 'y')",
-        "DELETE FROM tilgang",
-        "INSERT INTO tilgang (sporring_id, ad_gruppe) VALUES (1, 'alle')",
         "UPDATE kobling SET hemmelighet_ref = 'ANNEN'",
-        "INSERT INTO avvik (kjoring_id, regel, alvorlighet) VALUES (1, 'x', 'lav')",
+        "INSERT INTO kobling (navn, dialekt, hemmelighet_ref) VALUES ('x', 'postgres', 'DATASHEET_KOBLING_X')",
+        "UPDATE sporring SET eier = 'meg'",
+        "DELETE FROM sporring",
+        "UPDATE tilgang SET sporring_id = 1",
+        "UPDATE avvik SET regel = 'x'",
+        "DELETE FROM avvik",
+        "UPDATE godkjenning SET hendelse = 'godkjent'",
+        "DELETE FROM styringslogg",
+        "UPDATE overvaket_nokkel SET liste = 'x'",
         "SELECT * FROM alembic_version",
         "CREATE TABLE ny (x int)",
+        "ALTER TABLE sporring_versjon DISABLE TRIGGER ALL",
     ],
 )
 def test_api_kan_ikke_endre_katalogen(api: Engine, sql: str) -> None:
-    assert "permission denied" in _nektet(api, sql)
+    melding = _nektet(api, sql)
+    assert "permission denied" in melding or "must be owner" in melding, melding
+
+
+def test_api_kan_lage_utkast_men_ikke_endre_en_laast_versjon(api: Engine, versjon: int) -> None:
+    """Fase 3: API-et skriver katalogen for admin-web, men triggerne (B9) gjelder fortsatt."""
+    with api.begin() as conn:
+        s = conn.execute(
+            text("INSERT INTO sporring (navn, eier) VALUES (:n, 'a') RETURNING id"),
+            {"n": f"s-{uuid.uuid4()}"},
+        ).scalar_one()
+        conn.execute(text("UPDATE sporring SET beskrivelse = 'ny' WHERE id = :s"), {"s": s})
+        conn.execute(
+            text("INSERT INTO tilgang (sporring_id, ad_gruppe, visningsnavn) VALUES (:s, 'g', 'Gruppe')"),
+            {"s": s},
+        )
+        conn.execute(text("UPDATE tilgang SET maks_rader = 5 WHERE sporring_id = :s"), {"s": s})
+        conn.execute(text("DELETE FROM tilgang WHERE sporring_id = :s"), {"s": s})
+    melding = _nektet(api, "UPDATE sporring_versjon SET sql = 'SELECT 2' WHERE id = :v", {"v": versjon})
+    assert "låst" in melding

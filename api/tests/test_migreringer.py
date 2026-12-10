@@ -18,7 +18,18 @@ from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
-TABELLER = {"kobling", "sporring", "sporring_versjon", "parameter", "tilgang", "kjoring", "avvik"}
+TABELLER = {
+    "kobling",
+    "sporring",
+    "sporring_versjon",
+    "parameter",
+    "tilgang",
+    "kjoring",
+    "avvik",
+    "godkjenning",
+    "styringslogg",
+    "overvaket_nokkel",
+}
 NULLHASH = "0" * 64
 SQLHASH = hashlib.sha256(b"SELECT 1").hexdigest()
 
@@ -59,11 +70,22 @@ def test_migrering_opp_og_ned(metadata_url: str) -> None:
 
         command.upgrade(cfg, "head")
         assert _tabeller(e) == TABELLER
-        assert {"kjoring_bare_tillegg", "sporring_versjon_laast", "parameter_laast"} <= _funksjoner(e)
+        assert {
+            "kjoring_bare_tillegg",
+            "sporring_versjon_laast",
+            "parameter_laast",
+            "bare_tillegg",
+            "avvik_behandling",
+        } <= _funksjoner(e)
 
         command.downgrade(cfg, "base")
         assert _tabeller(e) == set()
-        assert not {"kjoring_bare_tillegg", "sporring_versjon_laast", "parameter_laast"} & _funksjoner(e)
+        assert not {
+            "kjoring_bare_tillegg",
+            "sporring_versjon_laast",
+            "parameter_laast",
+            "bare_tillegg",
+        } & _funksjoner(e)
 
         command.upgrade(cfg, "head")
         assert _tabeller(e) == TABELLER
@@ -365,3 +387,86 @@ def test_utkast_kan_ikke_vaere_godkjent(engine: Engine) -> None:
         "UPDATE sporring_versjon SET status = 'til_godkjenning', godkjent_av = 'dataansvarlig' WHERE id = :v",
         {"v": v},
     )
+
+
+# --- fase 3: godkjenningshendelser, styringslogg og avvik (0005) ---
+
+
+def test_godkjenning_er_bare_tillegg_og_avvisning_krever_begrunnelse(engine: Engine) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, "til_godkjenning")
+        gid = conn.execute(
+            text(
+                "INSERT INTO godkjenning (versjon_id, hendelse, bruker_id, bruker) "
+                "VALUES (:v, 'sendt', 'a', 'a') RETURNING id"
+            ),
+            {"v": v},
+        ).scalar_one()
+    assert "bare tillegg" in _feiler(
+        engine, "UPDATE godkjenning SET hendelse = 'godkjent' WHERE id = :i", {"i": gid}
+    )
+    assert "bare tillegg" in _feiler(engine, "DELETE FROM godkjenning WHERE id = :i", {"i": gid})
+    assert "bare tillegg" in _feiler(engine, "TRUNCATE godkjenning")
+    for begrunnelse in (None, "  "):
+        assert "avvisning_har_begrunnelse" in _feiler(
+            engine,
+            "INSERT INTO godkjenning (versjon_id, hendelse, bruker_id, bruker, begrunnelse) "
+            "VALUES (:v, 'avvist', 'b', 'b', :g)",
+            {"v": v, "g": begrunnelse},
+        )
+
+
+def test_styringslogg_er_bare_tillegg(engine: Engine) -> None:
+    with engine.begin() as conn:
+        sid = conn.execute(
+            text(
+                "INSERT INTO styringslogg (bruker_id, bruker, handling, hash_versjon, forrige_hash, hash) "
+                "VALUES ('d', 'd', 'logg_sok', 3, :f, :h) RETURNING id"
+            ),
+            {"f": NULLHASH, "h": "a" * 64},
+        ).scalar_one()
+    assert "bare tillegg" in _feiler(engine, "UPDATE styringslogg SET bruker = 'x' WHERE id = :i", {"i": sid})
+    assert "bare tillegg" in _feiler(engine, "DELETE FROM styringslogg")
+    assert "gyldig_handling" in _feiler(
+        engine,
+        "INSERT INTO styringslogg (bruker_id, bruker, handling, hash_versjon, forrige_hash, hash) "
+        "VALUES ('d', 'd', 'noe_annet', 3, :f, :h)",
+        {"f": "1" * 64, "h": "2" * 64},
+    )
+
+
+def test_avvik_kan_bare_behandles_en_gang_og_ikke_slettes(engine: Engine) -> None:
+    with engine.begin() as conn:
+        k = _kjoring(conn, _versjon(conn, "publisert"))
+        aid = conn.execute(
+            text(
+                "INSERT INTO avvik (kjoring_id, regel, alvorlighet) VALUES (:k, 'utenfor_arbeidstid', 'lav') RETURNING id"
+            ),
+            {"k": k},
+        ).scalar_one()
+    assert "bare behandlingen" in _feiler(engine, "UPDATE avvik SET regel = 'x' WHERE id = :i", {"i": aid})
+    assert "bare behandlingen" in _feiler(
+        engine, "UPDATE avvik SET behandlet_kommentar = 'x' WHERE id = :i", {"i": aid}
+    )
+    assert "kan ikke slettes" in _feiler(engine, "DELETE FROM avvik WHERE id = :i", {"i": aid})
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE avvik SET behandlet_av = 'd', behandlet = now(), behandlet_kommentar = 'ok' WHERE id = :i"
+            ),
+            {"i": aid},
+        )
+    assert "allerede behandlet" in _feiler(
+        engine, "UPDATE avvik SET behandlet_av = 'e', behandlet = now() WHERE id = :i", {"i": aid}
+    )
+    assert "avvik_en_per_regel" in _feiler(
+        engine,
+        "INSERT INTO avvik (kjoring_id, regel, alvorlighet) VALUES (:k, 'utenfor_arbeidstid', 'lav')",
+        {"k": k},
+    )
+
+
+def test_tilgang_har_visningsnavn_og_kjoring_har_testmerke(engine: Engine) -> None:
+    kolonner = {t: {c["name"]: c for c in inspect(engine).get_columns(t)} for t in ("tilgang", "kjoring")}
+    assert kolonner["tilgang"]["visningsnavn"]["nullable"] is False
+    assert kolonner["kjoring"]["test"]["nullable"] is False
