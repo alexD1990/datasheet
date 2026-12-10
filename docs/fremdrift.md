@@ -133,7 +133,7 @@ Merk: koblingene `postgres` og `databricks` (B4), ruter under `/api/v1/` og migr
 Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `koblinger/`, `logg.py`, `katalog.py`, `tilgang.py`, `kjoring.py`, ruter i `main.py`. Nye migreringer lages som `0002` osv.; `0001` røres ikke lenger.
 
 - [x] Databasebrukere (B9): migrering `0002` gir `datasheet_api` bare `SELECT` på katalogtabellene og `SELECT`/`INSERT` på `kjoring`; compose oppretter innloggingen; API-et kobler til som `datasheet_api`. Tester: kan ikke endre loggen, ikke slå av triggerne
-- [ ] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
+- [x] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
 - [ ] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
 - [ ] Koblinger med felles grensesnitt: `postgres` (skrivebeskyttet transaksjon, tidsavbrudd, `application_name`), `databricks` (enhetstester, integrasjon hoppes over), hemmelighet fra miljøvariabelen `hemmelighet_ref` peker på, bolker for nøkler
 - [ ] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
