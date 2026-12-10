@@ -3,12 +3,15 @@
 Flyten (se `docs/arkitektur.md`):
 
 1. Hent den publiserte versjonen. Finnes den ikke, svar 404 (ingenting å logge mot).
-2. Tilgang: minst én gruppe har tilgang, dataklassen er godkjent (B12), brukeren er under grensen
-   for kjøringer per time, og formål er fylt ut når tilgangen krever det.
-3. Parametere valideres mot de erklærte; nøkler normaliseres, ugyldige sendes aldri til databasen.
-4. SQL-en kontrolleres på nytt i koblingens dialekt.
-5. Koblingen kjører SQL-en med bundne parametere, tidsavbrudd og radgrense.
-6. Kjøringen logges i hash-kjeden **før** svaret gis. Avviste forsøk logges med status `avvist`.
+2. Grensen for avviste forsøk per time. Når den nås, logges ett avvist forsøk med grunnen; forsøk
+   etter det avvises med 429 uten loggrad til timen er omme, så ingen kan fylle loggen.
+3. Tilgang: minst én gruppe har tilgang, dataklassen er godkjent (B12), brukeren er under grensen
+   for kjøringer per time (ok, feil og tidsavbrudd), og formål er fylt ut når tilgangen krever det.
+4. Parametere valideres mot de erklærte; nøkler normaliseres, ugyldige sendes aldri til databasen.
+5. SQL-en kontrolleres på nytt i koblingens dialekt.
+6. Koblingen kjører SQL-en med bundne parametere, tidsavbrudd og radgrense.
+7. Kjøringen logges i hash-kjeden **før** svaret gis. Avviste forsøk logges med status `avvist` og
+   grunnen.
 
 Resultatdata lagres aldri. `parametre` i loggen har de normaliserte verdiene, også nøklene (B14).
 """
@@ -20,8 +23,9 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -34,7 +38,7 @@ from .koblinger import Kobling, KoblingsFeil, Tidsavbrudd, lag_kobling
 from .nokkeltyper import NOKKELTYPER, UgyldigNokkel, UgyldigVerdi, normaliser, normaliser_liste
 from .palogging import Bruker
 from .sqlkontroll import RESERVERTE_PARAMETERE, UlovligSql, kontroller
-from .tilgang import effektiv_tilgang, kjoringer_siste_time
+from .tilgang import effektiv_tilgang, tell_kjoringer
 
 log = logging.getLogger("datasheet.kjoring")
 
@@ -175,11 +179,23 @@ def _trygg_loggverdi(verdi: Any, maks_liste: int) -> Any:
 # --- motoren ---
 
 
+def _na() -> datetime:
+    return datetime.now(UTC)
+
+
 class Kjoremotor:
-    def __init__(self, innstillinger: Innstillinger, metadata: Engine, koblinger: Koblingslager) -> None:
+    def __init__(
+        self,
+        innstillinger: Innstillinger,
+        metadata: Engine,
+        koblinger: Koblingslager,
+        klokke: Callable[[], datetime] = _na,
+    ) -> None:
         self._i = innstillinger
         self._metadata = metadata
         self._koblinger = koblinger
+        # Tiden grensene per time regnes fra. Kan byttes i tester.
+        self.klokke = klokke
 
     def kjor(
         self,
@@ -199,7 +215,7 @@ class Kjoremotor:
             if versjon is None:
                 raise Avvist(404, "Fant ingen publisert spørring med denne ID-en")
             tilgang = effektiv_tilgang(conn, sporring_id, bruker.grupper)
-            antall_siste_time = kjoringer_siste_time(conn, bruker.bruker_id)
+            telling = tell_kjoringer(conn, bruker.bruker_id, self.klokke() - timedelta(hours=1))
 
         # Det som logges hvis forsøket avvises: forespørselen slik den kom, gjort trygg for loggen.
         m = self._i.maks_nokler
@@ -207,18 +223,39 @@ class Kjoremotor:
         if berikelse:
             raa["nokler"] = _trygg_loggverdi(nokler or [], m)
 
-        def avvis(status_kode: int, melding: str, status: str = "avvist") -> Avvist:
+        def avvis(status_kode: int, melding: str) -> Avvist:
             self._logg(
-                kjoring_id, bruker, versjon, raa, formaal, None, None, status, logg.sha256(versjon.sql)
+                kjoring_id,
+                bruker,
+                versjon,
+                raa,
+                formaal,
+                None,
+                None,
+                "avvist",
+                logg.sha256(versjon.sql),
+                grunn=melding,
             )
             log.info("Kjøring %s avvist (%s): %s", kjoring_id, status_kode, melding)
             return Avvist(status_kode, melding, kjoring_id)
 
+        maks_avviste = self._i.avviste_per_time
+        if telling.avviste >= maks_avviste:
+            melding = (
+                f"Du har nådd grensen på {maks_avviste} avviste forsøk i timen. Vent litt og prøv igjen."
+            )
+            if telling.avviste == maks_avviste:
+                # Det første forsøket over grensen logges, med grunnen. Resten logges ikke.
+                raise avvis(429, melding)
+            log.warning(
+                "Forsøk fra %s avvist uten loggrad: grensen for avviste forsøk er nådd", bruker.bruker_id
+            )
+            raise Avvist(429, melding)
         if tilgang is None:
             raise avvis(403, "Du har ikke tilgang til denne spørringen")
         if versjon.dataklasse not in self._i.dataklasser:
             raise avvis(403, f"Dataklassen «{versjon.dataklasse}» er ikke godkjent for denne kanalen")
-        if antall_siste_time >= self._i.maks_kjoringer_per_time:
+        if telling.utforte >= self._i.maks_kjoringer_per_time:
             raise avvis(429, f"Du har nådd grensen på {self._i.maks_kjoringer_per_time} kjøringer i timen")
         if berikelse != (versjon.inn_nokkeltype is not None):
             raise avvis(
@@ -311,6 +348,7 @@ class Kjoremotor:
         varighet_ms: int | None,
         status: str,
         sql_hash: str,
+        grunn: str | None = None,
     ) -> None:
         logg.skriv(
             self._metadata,
@@ -325,6 +363,7 @@ class Kjoremotor:
                 varighet_ms=varighet_ms,
                 status=status,
                 sql_hash=sql_hash,
+                grunn=grunn,
             ),
         )
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -403,8 +404,98 @@ def test_grense_for_kjoringer_per_time(
             k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={}).status_code for _ in range(5)
         ]
     assert koder == [200, 200, 200, 429, 429]
-    # Avviste forsøk telles også, så grensen kan ikke omgås ved å prøve igjen.
-    assert _siste_logg(eier)["status"] == "avvist"
+    rad = _siste_logg(eier)
+    assert (rad["status"], rad["grunn"]) == ("avvist", "Du har nådd grensen på 3 kjøringer i timen")
+
+
+def test_avviste_forsok_teller_ikke_mot_grensen_for_kjoringer(
+    api_db_url: str, jwks_fil: Path, utsteder: Utsteder, sporringer: dict[str, int]
+) -> None:
+    hode = _hode(utsteder, sub="id-avviste-teller-ikke")
+    with _app(api_db_url, jwks_fil, maks_kjoringer_per_time=2) as k:
+        for _ in range(4):
+            assert k.post(f"/api/v1/kjor/{sporringer['andres']}", headers=hode, json={}).status_code == 403
+        koder = [
+            k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={}).status_code for _ in range(3)
+        ]
+    assert koder == [200, 200, 429]
+
+
+def test_feil_og_tidsavbrudd_teller_mot_grensen(
+    api_db_url: str, jwks_fil: Path, utsteder: Utsteder, sporringer: dict[str, int]
+) -> None:
+    hode = _hode(utsteder, sub="id-tidsavbrudd-teller")
+    with _app(api_db_url, jwks_fil, maks_kjoringer_per_time=1) as k:
+        assert k.post(f"/api/v1/kjor/{sporringer['treg']}", headers=hode, json={}).status_code == 504
+        assert k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={}).status_code == 429
+
+
+def test_grense_for_avviste_forsok(
+    api_db_url: str, jwks_fil: Path, utsteder: Utsteder, sporringer: dict[str, int], eier: Engine
+) -> None:
+    hode = _hode(utsteder, sub="id-avviste")
+    with _app(api_db_url, jwks_fil, maks_kjoringer_per_time=10, maks_avviste_per_time=3) as k:
+        for _ in range(3):
+            assert k.post(f"/api/v1/kjor/{sporringer['andres']}", headers=hode, json={}).status_code == 403
+        for_grensen = _antall_logg(eier)
+
+        # Det første forsøket over grensen logges, med grunnen.
+        r = k.post(f"/api/v1/kjor/{sporringer['andres']}", headers=hode, json={})
+        assert r.status_code == 429
+        assert "3 avviste forsøk" in r.json()["detail"]
+        rad = _siste_logg(eier)
+        assert (rad["status"], rad["bruker_id"], str(rad["kjoring_id"])) == (
+            "avvist",
+            "id-avviste",
+            r.json()["kjoring_id"],
+        )
+        assert "3 avviste forsøk" in rad["grunn"]
+        assert _antall_logg(eier) == for_grensen + 1
+
+        # Resten avvises uten loggrad, også spørringer brukeren har tilgang til.
+        for sporring in ("andres", "hvem", "hvem", "andres"):
+            r = k.post(f"/api/v1/kjor/{sporringer[sporring]}", headers=hode, json={})
+            assert r.status_code == 429
+            assert "kjoring_id" not in r.json()
+        assert _antall_logg(eier) == for_grensen + 1
+
+        # Andre brukere merker ingenting.
+        assert (
+            k.post(
+                f"/api/v1/kjor/{sporringer['hvem']}", headers=_hode(utsteder, sub="id-annen"), json={}
+            ).status_code
+            == 200
+        )
+
+
+def test_bruker_kommer_inn_igjen_naar_timen_er_omme(
+    api_db_url: str, jwks_fil: Path, utsteder: Utsteder, sporringer: dict[str, int], eier: Engine
+) -> None:
+    """Hun har nådd begge grensene og prøvd mange ganger etterpå. Når timen er omme, slipper hun inn."""
+    hode = _hode(utsteder, sub="id-timen-omme")
+    with _app(api_db_url, jwks_fil, maks_kjoringer_per_time=2, maks_avviste_per_time=3) as k:
+        koder = [
+            k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={}).status_code for _ in range(30)
+        ]
+        assert koder[:2] == [200, 200]
+        assert set(koder[2:]) == {429}
+        # 2 utførte, 3 avviste og 1 rad for grensen for avviste; de 24 andre forsøkene er ikke logget.
+        with eier.connect() as conn:
+            assert (
+                conn.execute(
+                    text("SELECT count(*) FROM kjoring WHERE bruker_id = 'id-timen-omme'")
+                ).scalar_one()
+                == 6
+            )
+
+        motor = k.app.state.kjoremotor
+        ekte_klokke = motor.klokke
+        motor.klokke = lambda: ekte_klokke() + timedelta(minutes=59)
+        assert k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={}).status_code == 429
+        motor.klokke = lambda: ekte_klokke() + timedelta(minutes=61)
+        r = k.post(f"/api/v1/kjor/{sporringer['hvem']}", headers=hode, json={})
+        assert r.status_code == 200
+        assert r.json()["rader"] == [["id-timen-omme"]]
 
 
 def test_tidsavbrudd_logges(

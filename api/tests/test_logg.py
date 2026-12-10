@@ -100,8 +100,20 @@ def test_hashen_dekker_alle_felt_i_utvalget(api: Engine, versjon: int) -> None:
         ("status", "feil"),
         ("sql_hash", logg.sha256("SELECT 2")),
         ("forrige_hash", "1" * 64),
+        ("grunn", "lagt til i ettertid"),
     ]:
         assert logg.beregn_hash({**rad, felt: ny_verdi}) != lagret.hash, felt
+
+
+def test_grunn_lagres_og_dekkes_av_hashen(eier: Engine, api: Engine, versjon: int) -> None:
+    lagret = logg.skriv(api, _ny(versjon, status="avvist", antall_rader=None, grunn="Formål\x00 mangler"))
+    with api.connect() as conn:
+        rad = dict(conn.execute(text("SELECT * FROM kjoring")).mappings().one())
+    assert rad["grunn"] == "Formål\ufffd mangler"
+    assert logg.beregn_hash(rad) == lagret.hash
+    assert logg.beregn_hash({**rad, "grunn": "noe annet"}) != lagret.hash
+    _som_eier_uten_triggere(eier, "UPDATE kjoring SET grunn = NULL WHERE id = :i", {"i": lagret.id})
+    assert not logg.verifiser(api).ok
 
 
 def test_samtidige_skrivinger_gir_hel_kjede(api: Engine, versjon: int) -> None:

@@ -26,7 +26,8 @@ Flyten og rekkefølgen på sjekkene står i `docs/arkitektur.md`.
 | `DATASHEET_OIDC_BRUKER_CLAIM`, `DATASHEET_OIDC_BRUKER_ID_CLAIM`, `DATASHEET_OIDC_GRUPPE_CLAIM` | `preferred_username`, `oid`/`sub`, `groups` | Claims |
 | `DATASHEET_TILLATTE_DATAKLASSER` | tom: ingen kjøringer | Dataklasser kanalen er godkjent for (B12), kommaseparert |
 | `DATASHEET_STYRING_GRUPPER` | tom: ingen | Grupper som får bruke `/styring/`, kommaseparert |
-| `DATASHEET_MAKS_KJORINGER_PER_TIME` | 200 | Per bruker, alle forsøk telt i loggen |
+| `DATASHEET_MAKS_KJORINGER_PER_TIME` | 200 | Per bruker: kjøringer med status `ok`, `feil` eller `tidsavbrudd` siste time |
+| `DATASHEET_MAKS_AVVISTE_PER_TIME` | 3 × grensen over | Per bruker: avviste forsøk siste time. Over grensen logges ett forsøk til, så avvises resten uten loggrad |
 | `DATASHEET_MAKS_NOKLER` | 5000 | Nøkler per berikelse |
 | `DATASHEET_TIDSAVBRUDD_S` | 30 | Per kjøring |
 | `DATASHEET_KOBLING_<NAVN>` | | Adressen til en datakilde med lesebruker; navnet står i koblingens `hemmelighet_ref` |

@@ -15,6 +15,7 @@ ingen mellomrom, UTF-8) av dette objektet:
 | `antall_rader`, `varighet_ms` | heltall eller null |
 | `status` | `ok`, `feil`, `avvist` eller `tidsavbrudd` |
 | `sql_hash` | SHA-256 av SQL-teksten som ble sendt til plattformen |
+| `grunn` | grunnen til at forsøket ble avvist; **bare med når den er satt** |
 | `forrige_hash` | `hash` på raden før, eller 64 nuller for den første |
 
 `id` er ikke med; rekkefølgen er gitt av `forrige_hash`.
@@ -96,6 +97,10 @@ def beregn_hash(rad: Mapping[str, Any]) -> str:
         "sql_hash": rad["sql_hash"],
         "forrige_hash": rad["forrige_hash"],
     }
+    # Kom til etter at utvalget ble laget (migrering 0003); bare med når det er satt, så rader uten
+    # grunn får samme hash som før.
+    if rad.get("grunn") is not None:
+        objekt["grunn"] = rad["grunn"]
     kanonisk = json.dumps(objekt, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256(kanonisk)
 
@@ -112,6 +117,7 @@ class NyKjoring:
     varighet_ms: int | None
     status: str
     sql_hash: str
+    grunn: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,14 +147,15 @@ def skriv(engine: Engine, ny: NyKjoring) -> LagretKjoring:
             "status": ny.status,
             "sql_hash": ny.sql_hash,
             "forrige_hash": forrige or NULLHASH,
+            "grunn": None if ny.grunn is None else rens(ny.grunn)[:1000],
         }
         rad["hash"] = beregn_hash(rad)
         id_ = conn.execute(
             text(
                 "INSERT INTO kjoring (kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, hash) VALUES (:kjoring_id, :tid, "
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash) VALUES (:kjoring_id, :tid, "
                 ":bruker_id, :bruker, :versjon_id, CAST(:parametre AS jsonb), :formaal, :antall_rader, "
-                ":varighet_ms, :status, :sql_hash, :forrige_hash, :hash) RETURNING id"
+                ":varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :hash) RETURNING id"
             ),
             {**rad, "parametre": json.dumps(parametre, ensure_ascii=False)},
         ).scalar_one()
@@ -181,7 +188,7 @@ def verifiser(engine: Engine) -> Verifisering:
         resultat = conn.execution_options(yield_per=1000).execute(
             text(
                 "SELECT id, kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, hash FROM kjoring ORDER BY id"
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash FROM kjoring ORDER BY id"
             )
         )
         for rad in resultat.mappings():

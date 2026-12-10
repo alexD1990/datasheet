@@ -31,10 +31,18 @@ class Innstillinger(BaseSettings):
     tillatte_dataklasser: str = ""
     # Grupper som får bruke styringsendepunktene (logg, verifisering), kommaseparert. Tom: ingen.
     styring_grupper: str = ""
-    # Grenser for kjøringer.
+    # Grenser for kjøringer. Grensen per time teller kjøringer som ble utført (ok, feil, tidsavbrudd).
     maks_kjoringer_per_time: int = 200
+    # Avviste forsøk har en egen grense. Tom: 3 × maks_kjoringer_per_time.
+    maks_avviste_per_time: int | None = None
     maks_nokler: int = 5000
     tidsavbrudd_s: float = 30.0
+
+    @property
+    def avviste_per_time(self) -> int:
+        if self.maks_avviste_per_time is not None:
+            return self.maks_avviste_per_time
+        return 3 * self.maks_kjoringer_per_time
 
     @property
     def dataklasser(self) -> frozenset[str]:

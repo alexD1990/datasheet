@@ -41,12 +41,15 @@ API-et er tilstandsløst og kan kjøres i flere kopier.
    | Sjekk | Svar | Logges |
    | --- | --- | --- |
    | Spørringen har en publisert versjon | 404 | nei, det finnes ingen versjon å logge mot |
+   | Under `DATASHEET_MAKS_AVVISTE_PER_TIME` avviste forsøk (standard 3 × grensen for kjøringer) | 429 | det første forsøket over grensen logges som `avvist` med grunnen; resten logges ikke før timen er omme |
    | Minst én av gruppene har tilgang | 403 | `avvist` |
    | Dataklassen står i `DATASHEET_TILLATTE_DATAKLASSER` (B12) | 403 | `avvist` |
-   | Under `DATASHEET_MAKS_KJORINGER_PER_TIME`, telt i loggen (også avviste) | 429 | `avvist` |
+   | Under `DATASHEET_MAKS_KJORINGER_PER_TIME` kjøringer (`ok`, `feil`, `tidsavbrudd`) siste time | 429 | `avvist` |
    | Riktig endepunkt for typen (berikelse eller skjema) | 400 | `avvist` |
    | Formål fylt ut, hvis tilgangen krever det | 400 | `avvist` |
    | Parametere stemmer med de erklærte, med riktig type; `nokler` og `bruker` kan ikke settes | 400 | `avvist` |
+
+   Alle avviste forsøk logges med grunnen (`kjoring.grunn`), meldingen brukeren fikk. Grensene regnes over siste time (glidende), per `bruker_id`.
 
    Med flere grupper gjelder den rauseste tilgangen: formål kreves bare hvis alle gruppene krever det, og radgrensen er den høyeste.
 6. Nøklene valideres og normaliseres (MOD11, formater, Tenor og D-nummer). Duplikater fjernes. Ugyldige nøkler returneres med grunn og sendes aldri til databasen. Høyst `DATASHEET_MAKS_NOKLER` per kall.
