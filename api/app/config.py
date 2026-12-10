@@ -4,16 +4,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_NOKKELLENGDE = 32
 
 
 class Innstillinger(BaseSettings):
     """Alle variabler har prefikset `DATASHEET_`, for eksempel `DATASHEET_METADATA_URL`."""
 
-    model_config = SettingsConfigDict(env_prefix="DATASHEET_", extra="ignore")
+    # hide_input_in_errors: en feil i oppsettet skal aldri skrive verdiene (passord i adresser,
+    # nøkler) til loggen.
+    model_config = SettingsConfigDict(env_prefix="DATASHEET_", extra="ignore", hide_input_in_errors=True)
 
     # SQLAlchemy-URL til metadatabasen, f.eks. postgresql+psycopg://bruker:passord@vert:5432/db
     metadata_url: str
+
+    # Nøkkelen til HMAC i hash-kjeden (B15). Fra kundens hemmelighetslager, aldri fra metadatabasen.
+    # Påkrevd: uten den starter ikke API-et.
+    logg_hmac_nokkel: SecretStr
 
     # Tokenkontroll (B3). Utsteder og publikum må stemme med tokenet.
     oidc_issuer: str
@@ -37,6 +46,17 @@ class Innstillinger(BaseSettings):
     maks_avviste_per_time: int | None = None
     maks_nokler: int = 5000
     tidsavbrudd_s: float = 30.0
+
+    @field_validator("logg_hmac_nokkel")
+    @classmethod
+    def _lang_nok(cls, v: SecretStr) -> SecretStr:
+        if len(v.get_secret_value().strip()) < MIN_NOKKELLENGDE:
+            raise ValueError(f"må ha minst {MIN_NOKKELLENGDE} tegn (for eksempel: openssl rand -hex 32)")
+        return v
+
+    @property
+    def logg_nokkel(self) -> bytes:
+        return self.logg_hmac_nokkel.get_secret_value().strip().encode("utf-8")
 
     @property
     def avviste_per_time(self) -> int:

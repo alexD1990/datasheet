@@ -121,6 +121,8 @@ services:
       DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
       DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
       DATASHEET_STYRING_GRUPPER: dataansvarlige
+      # Nøkkelen til hash-kjeden i revisjonsloggen (B15). Hos kunden: fra hemmelighetslageret.
+      DATASHEET_LOGG_HMAC_NOKKEL: ${DATASHEET_LOGG_HMAC_NOKKEL:?Sett DATASHEET_LOGG_HMAC_NOKKEL i deploy/.env}
       # Koblingen demospørringene peker på (hemmelighet_ref). Lesebrukeren kan bare lese (B1).
       DATASHEET_KOBLING_VAREHUS: postgresql+psycopg://datasheet_leser:${DATASHEET_LESER_PASSORD:?Sett DATASHEET_LESER_PASSORD i deploy/.env}@varehus:5432/varehus
     depends_on:

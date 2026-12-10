@@ -23,6 +23,20 @@ bash deploy/roykttest.sh                     # sjekker at alt virker
 Alle porter er bare åpne på 127.0.0.1. Stopp med `docker compose -f deploy/docker-compose.yml down`
 (legg til `-v` for å slette dataene).
 
+## Nøkkelen til revisjonsloggen (B15)
+
+Hash-kjeden i revisjonsloggen er HMAC-SHA256 med nøkkelen i `DATASHEET_LOGG_HMAC_NOKKEL`. Uten den
+starter ikke API-et.
+
+- Lag nøkkelen med `openssl rand -hex 32` og legg den i kundens hemmelighetslager (Key Vault,
+  Kubernetes Secret eller lignende). **Aldri i metadatabasen**, og helst ikke tilgjengelig for den
+  som administrerer metadatabasen. Da kan ikke en databaseadministrator skrive om loggen uten at
+  verifiseringen oppdager det.
+- Alle API-kopier må ha samme nøkkel, og verifiseringen trenger den samme nøkkelen.
+- Ta vare på nøkkelen like lenge som loggen. Mistes den, kan loggen ikke verifiseres. Bytte av
+  nøkkel er ikke støttet ennå (kommer med periodene i B14).
+- I compose kommer nøkkelen fra `deploy/.env` (falsk verdi i `.env.example`).
+
 ## Uten internett
 
 Når bildene er bygd, trenger miljøet ikke nett. `uten-nett.yml` kjører alt på et internt nett uten vei

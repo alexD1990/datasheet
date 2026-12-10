@@ -1,11 +1,12 @@
-"""Revisjonsloggen (`kjoring`): bare tillegg, med hash-kjede (B7, B9).
+"""Revisjonsloggen (`kjoring`): bare tillegg, med hash-kjede (B7, B9, B15).
 
-**Hash-utvalget (versjon 1).** `hash` er SHA-256 (heksadesimal) av kanonisk JSON (sorterte nøkler,
-ingen mellomrom, UTF-8) av dette objektet:
+**Hash-utvalget (versjon 2).** `hash` er HMAC-SHA256 (heksadesimal) med nøkkelen i
+`DATASHEET_LOGG_HMAC_NOKKEL`, over kanonisk JSON (sorterte nøkler, ingen mellomrom, UTF-8) av dette
+objektet:
 
 | Nøkkel | Verdi |
 | --- | --- |
-| `v` | `1` (versjonen av utvalget) |
+| `v` | `2` (versjonen av utvalget, også lagret i `kjoring.hash_versjon`) |
 | `kjoring_id` | UUID som tekst |
 | `tid` | UTC, ISO 8601 med mikrosekunder, f.eks. `2026-12-10T09:15:02.123456+00:00` |
 | `bruker_id`, `bruker` | stabil ID og visningsnavn |
@@ -15,19 +16,27 @@ ingen mellomrom, UTF-8) av dette objektet:
 | `antall_rader`, `varighet_ms` | heltall eller null |
 | `status` | `ok`, `feil`, `avvist` eller `tidsavbrudd` |
 | `sql_hash` | SHA-256 av `sporring_versjon.sql` (den publiserte teksten), uansett status |
-| `grunn` | grunnen til at forsøket ble avvist; **bare med når den er satt** |
+| `grunn` | grunnen til at forsøket ble avvist, eller null |
 | `forrige_hash` | `hash` på raden før, eller 64 nuller for den første |
 
 `id` er ikke med; rekkefølgen er gitt av `forrige_hash`.
+
+**Nøkkelen** kommer fra kundens hemmelighetslager gjennom miljøet, aldri fra metadatabasen. Den som
+eier databasen, men ikke har nøkkelen, kan derfor ikke skrive om kjeden eller legge til rader uten
+at verifiseringen oppdager det. Mangler nøkkelen, starter ikke API-et. Bytte av nøkkel krever en ny
+hash-versjon eller en ny periode (B14) og er ikke laget ennå.
+
+Versjon 1 (ren SHA-256 uten nøkkel) ble brukt i utviklingen av fase 1 og godtas ikke: den som eier
+databasen, kan beregne den selv. Verifiseringen avviser rader med en versjon den ikke kjenner.
 
 **Skriving etter tur.** Hver ny rad skrives i en transaksjon som først tar en advisory lock
 (`pg_advisory_xact_lock`), leser siste `hash` og setter `tid` selv. Flere API-kopier kan derfor
 skrive samtidig uten å forgrene kjeden (`UNIQUE (forrige_hash)` stopper det uansett).
 
 **Verifisering** går gjennom alle rader i rekkefølge og finner endrede rader (hashen stemmer ikke)
-og slettede eller innsatte rader (`forrige_hash` stemmer ikke med raden før). En slettet *siste*
-rad, eller en rad lagt til på slutten av noen som kan beregne hashen, kan ikke oppdages av kjeden
-alene; derfor returneres antall og siste hash, så de kan sammenlignes med en tidligere avlesning.
+og slettede eller innsatte rader (`forrige_hash` stemmer ikke med raden før). Slettede rader *på
+slutten* kan ikke oppdages av kjeden alene; derfor returneres antall og siste hash, så de kan
+sammenlignes med kontrollpunkter lagret utenfor metadatabasen (B15).
 
 Resultatdata lagres aldri.
 """
@@ -35,6 +44,7 @@ Resultatdata lagres aldri.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import uuid
 from collections.abc import Mapping
@@ -45,7 +55,8 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
-HASH_VERSJON = 1
+HASH_VERSJON = 2
+KJENTE_VERSJONER = frozenset({HASH_VERSJON})
 NULLHASH = "0" * 64
 # Nøkkelen til advisory lock for skriving til kjeden: «datashee» som tall.
 LAAS_NOKKEL = 0x6461746173686565
@@ -81,7 +92,10 @@ def _tid_tekst(tid: datetime) -> str:
     return tid.astimezone(UTC).isoformat(timespec="microseconds")
 
 
-def beregn_hash(rad: Mapping[str, Any]) -> str:
+def beregn_hash(rad: Mapping[str, Any], nokkel: bytes) -> str:
+    """HMAC-SHA256 av hash-utvalget (versjon 2). `nokkel` er `DATASHEET_LOGG_HMAC_NOKKEL`."""
+    if not nokkel:
+        raise ValueError("nøkkelen til hash-kjeden mangler")
     objekt = {
         "v": HASH_VERSJON,
         "kjoring_id": str(rad["kjoring_id"]),
@@ -95,14 +109,11 @@ def beregn_hash(rad: Mapping[str, Any]) -> str:
         "varighet_ms": rad["varighet_ms"],
         "status": rad["status"],
         "sql_hash": rad["sql_hash"],
+        "grunn": rad["grunn"],
         "forrige_hash": rad["forrige_hash"],
     }
-    # Kom til etter at utvalget ble laget (migrering 0003); bare med når det er satt, så rader uten
-    # grunn får samme hash som før.
-    if rad.get("grunn") is not None:
-        objekt["grunn"] = rad["grunn"]
     kanonisk = json.dumps(objekt, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return sha256(kanonisk)
+    return hmac.new(nokkel, kanonisk.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -128,7 +139,7 @@ class LagretKjoring:
     hash: str
 
 
-def skriv(engine: Engine, ny: NyKjoring) -> LagretKjoring:
+def skriv(engine: Engine, ny: NyKjoring, nokkel: bytes) -> LagretKjoring:
     """Legger en kjøring til i kjeden, etter tur."""
     parametre = {rens(k): til_loggverdi(v) for k, v in ny.parametre.items()}
     with engine.begin() as conn:
@@ -149,15 +160,16 @@ def skriv(engine: Engine, ny: NyKjoring) -> LagretKjoring:
             "forrige_hash": forrige or NULLHASH,
             "grunn": None if ny.grunn is None else rens(ny.grunn)[:1000],
         }
-        rad["hash"] = beregn_hash(rad)
+        rad["hash"] = beregn_hash(rad, nokkel)
         id_ = conn.execute(
             text(
                 "INSERT INTO kjoring (kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash) VALUES (:kjoring_id, :tid, "
-                ":bruker_id, :bruker, :versjon_id, CAST(:parametre AS jsonb), :formaal, :antall_rader, "
-                ":varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :hash) RETURNING id"
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash_versjon, hash) VALUES "
+                "(:kjoring_id, :tid, :bruker_id, :bruker, :versjon_id, CAST(:parametre AS jsonb), :formaal, "
+                ":antall_rader, :varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :hash_versjon, :hash) "
+                "RETURNING id"
             ),
-            {**rad, "parametre": json.dumps(parametre, ensure_ascii=False)},
+            {**rad, "parametre": json.dumps(parametre, ensure_ascii=False), "hash_versjon": HASH_VERSJON},
         ).scalar_one()
     return LagretKjoring(id=id_, kjoring_id=ny.kjoring_id, tid=rad["tid"], hash=rad["hash"])
 
@@ -171,8 +183,9 @@ class Verifisering:
     feil_totalt: int = 0
 
 
-def verifiser(engine: Engine) -> Verifisering:
-    """Går gjennom hele kjeden og rapporterer de første `MAKS_FEIL` feilene."""
+def verifiser(engine: Engine, nokkel: bytes) -> Verifisering:
+    """Går gjennom hele kjeden og rapporterer de første `MAKS_FEIL` feilene. Trenger samme nøkkel
+    som da radene ble skrevet."""
     forrige = NULLHASH
     antall = 0
     feil: list[dict[str, Any]] = []
@@ -188,7 +201,7 @@ def verifiser(engine: Engine) -> Verifisering:
         resultat = conn.execution_options(yield_per=1000).execute(
             text(
                 "SELECT id, kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash FROM kjoring ORDER BY id"
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash_versjon, hash FROM kjoring ORDER BY id"
             )
         )
         for rad in resultat.mappings():
@@ -198,7 +211,9 @@ def verifiser(engine: Engine) -> Verifisering:
                     rad,
                     "brudd i kjeden: forrige_hash stemmer ikke med raden før (rad slettet eller satt inn)",
                 )
-            if beregn_hash(rad) != rad["hash"]:
+            if rad["hash_versjon"] not in KJENTE_VERSJONER:
+                meld(rad, f"ukjent hash-versjon {rad['hash_versjon']}: raden kan ikke verifiseres")
+            elif not hmac.compare_digest(beregn_hash(rad, nokkel), rad["hash"]):
                 meld(rad, "innholdet er endret: hashen stemmer ikke med feltene")
             forrige = rad["hash"]
     return Verifisering(

@@ -36,6 +36,9 @@ PUBLIKUM = "datasheet-api"
 # En adresse som aldri svarer, for tester som ikke trenger metadatabasen.
 DOD_DATABASE = "postgresql+psycopg://ingen:ingen@127.0.0.1:1/ingen"
 
+# Falsk nøkkel til hash-kjeden i testene.
+LOGG_NOKKEL = "falsk-testnokkel-for-hash-kjeden-0123456789abcdef"
+
 DATABRICKS_VARIABLER = ("DATABRICKS_SERVER_HOSTNAME", "DATABRICKS_HTTP_PATH", "DATABRICKS_TOKEN")
 
 
@@ -96,6 +99,7 @@ def lag_innstillinger(metadata_url: str, jwks_fil: Path) -> Innstillinger:
         oidc_issuer=UTSTEDER,
         oidc_audience=PUBLIKUM,
         oidc_jwks_fil=jwks_fil,
+        logg_hmac_nokkel=LOGG_NOKKEL,
     )
 
 

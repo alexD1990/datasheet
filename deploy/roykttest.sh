@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Røyktest (port 0 og port 1): starter docker compose, venter på helsesjekkene og prøver API-et
 # med testbrukerne fra Keycloak: /meg, katalogen, en kjøring med parameterskjema, en berikelse
-# med en ugyldig nøkkel, at analytiker nektes, og at revisjonsloggen verifiseres som hel.
+# med en ugyldig nøkkel, at analytiker nektes, at revisjonsloggen verifiseres som hel (HMAC, B15),
+# og at API-et ikke starter uten nøkkelen til hash-kjeden.
 #
 #   bash deploy/roykttest.sh          # lar miljøet kjøre videre etterpå
 #   bash deploy/roykttest.sh --ned    # stopper miljøet til slutt (beholder dataene)
@@ -155,6 +156,15 @@ dataansvarlig=$(hent_token dataansvarlig TEST_DATAANSVARLIG_PASSORD)
 svar=$(curl -sf -H "Authorization: Bearer $dataansvarlig" "$API/api/v1/styring/logg/verifiser") || feil "verifisering feilet"
 [[ "$(printf '%s' "$svar" | json_hent 's["ok"] and s["antall"] >= 4')" == "True" ]] || feil "loggen er ikke hel: $svar"
 ok "revisjonsloggen er hel: $(printf '%s' "$svar" | json_hent 'str(s["antall"]) + " rader, siste hash " + s["siste_hash"][:12]')"
+
+# B15: uten nøkkelen til hash-kjeden starter ikke API-et (samme bilde, nøkkelen tom).
+if utdata=$(dc run --rm --no-deps -T -e DATASHEET_LOGG_HMAC_NOKKEL= api \
+    python -c "from app.main import lag_app; lag_app()" 2>&1); then
+    feil "API-et startet uten DATASHEET_LOGG_HMAC_NOKKEL"
+fi
+[[ "$utdata" == *logg_hmac_nokkel* ]] || feil "API-et stoppet uten nøkkelen, men ikke med en tydelig melding: $utdata"
+[[ "$utdata" != *"$(env_verdi DATASHEET_API_DB_PASSORD)"* ]] || feil "feilmeldingen viser databasepassordet"
+ok "API-et starter ikke uten nøkkelen til hash-kjeden"
 
 side=$(curl -sf "$ADDIN/") || feil "addin-web svarer ikke"
 [[ "$side" == *"Datasheet"* ]] || feil "addin-web serverer ikke plassholdersiden"

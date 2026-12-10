@@ -164,7 +164,7 @@ def verifiser_logg(request: Request, bruker: InnloggetBruker) -> VerifiseringUt:
     i: Innstillinger = request.app.state.innstillinger
     if not set(bruker.grupper) & i.styringsgrupper:
         raise HTTPException(403, "Du har ikke tilgang til styringsflaten")
-    v = logg.verifiser(request.app.state.metadata)
+    v = logg.verifiser(request.app.state.metadata, i.logg_nokkel)
     log.info("Logg verifisert av %s: ok=%s antall=%s", bruker.bruker_id, v.ok, v.antall)
     return VerifiseringUt(
         ok=v.ok, antall=v.antall, siste_hash=v.siste_hash, feil_totalt=v.feil_totalt, feil=v.feil

@@ -71,21 +71,24 @@ API-et er tilstandsløst og kan kjøres i flere kopier.
 
 Tabellen `kjoring` tar bare imot nye rader: triggere stopper `UPDATE`, `DELETE` og `TRUNCATE`, og API-ets databasebruker har bare `SELECT` og `INSERT` (B9). I tillegg er radene lenket i en hash-kjede (`api/app/logg.py`).
 
-`hash` er SHA-256 av kanonisk JSON (sorterte nøkler, ingen mellomrom, UTF-8) av:
+`hash` er HMAC-SHA256 med nøkkelen i `DATASHEET_LOGG_HMAC_NOKKEL` (B15), over kanonisk JSON (sorterte nøkler, ingen mellomrom, UTF-8) av:
 
 | Felt | Merknad |
 | --- | --- |
-| `v` | versjonen av utvalget, nå `1` |
+| `v` | versjonen av utvalget, nå `2`; lagret i `kjoring.hash_versjon`. Verifiseringen avviser versjoner den ikke kjenner, også `1` (ren SHA-256 uten nøkkel, bare brukt under utviklingen) |
 | `kjoring_id`, `bruker_id`, `bruker`, `versjon_id`, `formaal`, `status` | som lagret |
 | `tid` | satt av API-et, UTC med mikrosekunder |
 | `parametre` | normaliserte verdier, alle som tekst (B14-utkast: også nøklene) |
 | `antall_rader`, `varighet_ms` | null når kjøringen ikke ble gjort |
 | `sql_hash` | SHA-256 av `sporring_versjon.sql`, uansett status. Kan sjekkes mot versjonen; merkelappen og bolkene koblingen legger til, er ikke med |
+| `grunn` | grunnen til at forsøket ble avvist, eller null |
 | `forrige_hash` | `hash` på raden før, 64 nuller for den første |
 
 Skriving skjer etter tur med `pg_advisory_xact_lock`, så flere API-kopier ikke forgrener kjeden; `UNIQUE (forrige_hash)` stopper det uansett. `GET /api/v1/styring/logg/verifiser` (bare for `DATASHEET_STYRING_GRUPPER`) går gjennom kjeden og finner endrede, slettede og innsatte rader.
 
-**Begrensning:** kjeden beviser at loggen er uendret siden den ble skrevet, ikke hvem som skrev den. Den som har eierrettigheter i metadatabasen, kan skrive om hele kjeden fra et punkt og beregne nye hasher, og slette rader på slutten. Det oppdages bare ved å sammenligne `siste_hash` og `antall` med en tidligere avlesning som er lagret et annet sted, eller med en hemmelig nøkkel (HMAC). Se forslaget B15 i `docs/fremdrift.md`.
+**Nøkkelen** kommer fra kundens hemmelighetslager gjennom miljøet, aldri fra metadatabasen, og API-et starter ikke uten den. Den som eier metadatabasen, men ikke har nøkkelen, kan ikke endre, sette inn eller legge til rader uten at verifiseringen oppdager det.
+
+**Begrensning:** kjeden alene oppdager ikke at de *siste* radene er slettet, og den som har både databasen og nøkkelen, kan skrive om kjeden. Derfor skal kontrollpunkter (antall rader og siste hash) sendes jevnlig til kundens egen logginnsamling i sikker sone (B15, fase 3 eller 4), og kjeden deles i perioder med avsluttende kontrollpunkt (B14, før piloten).
 
 ## Koblinger
 

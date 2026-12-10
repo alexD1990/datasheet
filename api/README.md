@@ -24,6 +24,7 @@ Flyten og rekkefølgen på sjekkene står i `docs/arkitektur.md`.
 | `DATASHEET_OIDC_ISSUER`, `DATASHEET_OIDC_AUDIENCE` | (kreves), `datasheet-api` | Tokenkontroll |
 | `DATASHEET_OIDC_JWKS_URL` eller `DATASHEET_OIDC_JWKS_FIL` | | Nøkkelsettet |
 | `DATASHEET_OIDC_BRUKER_CLAIM`, `DATASHEET_OIDC_BRUKER_ID_CLAIM`, `DATASHEET_OIDC_GRUPPE_CLAIM` | `preferred_username`, `oid`/`sub`, `groups` | Claims |
+| `DATASHEET_LOGG_HMAC_NOKKEL` | (kreves, minst 32 tegn) | Nøkkelen til HMAC i hash-kjeden (B15). Fra hemmelighetslageret; uten den starter ikke API-et |
 | `DATASHEET_TILLATTE_DATAKLASSER` | tom: ingen kjøringer | Dataklasser kanalen er godkjent for (B12), kommaseparert |
 | `DATASHEET_STYRING_GRUPPER` | tom: ingen | Grupper som får bruke `/styring/`, kommaseparert |
 | `DATASHEET_MAKS_KJORINGER_PER_TIME` | 200 | Per bruker: kjøringer med status `ok`, `feil` eller `tidsavbrudd` siste time |

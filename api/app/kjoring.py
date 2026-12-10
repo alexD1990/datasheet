@@ -365,6 +365,7 @@ class Kjoremotor:
                 sql_hash=sql_hash,
                 grunn=grunn,
             ),
+            self._i.logg_nokkel,
         )
 
 
