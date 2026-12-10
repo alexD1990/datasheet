@@ -139,6 +139,7 @@ def kontroller(sql: str, dialekt: str, erklaerte: Iterable[str], *, berikelse: b
         raise UlovligSql(f"parametere i SQL-en er ikke erklært: {', '.join(sorted(ukjente))}")
 
     kolonner = tuple(str(k).lower() for k in tre.named_selects)
+    _kontroller_nokkelform(tre, dialekt)
     if berikelse:
         if "nokler" not in parametere:
             raise UlovligSql("en berikelse må bruke parameteren :nokler")
@@ -168,6 +169,23 @@ def _parametere(tre: exp.Expression, sql: str) -> set[str]:
             f"parameterne kan ikke tolkes entydig ({avvik}); unngå kolon foran ord i tekst og kommentarer"
         )
     return navn
+
+
+# Hvordan nøkkellisten må stå i hver dialekt, så koblingen kan binde den.
+NOKKELFORM = {"postgres": "= ANY(:nokler)", "databricks": "IN (:nokler)"}
+
+
+def _kontroller_nokkelform(tre: exp.Expression, dialekt: str) -> None:
+    for p in tre.find_all(exp.Placeholder):
+        if p.name != "nokler":
+            continue
+        if dialekt == "postgres":
+            forelder = p.parent.parent if isinstance(p.parent, exp.Paren) else p.parent
+            riktig = isinstance(forelder, exp.Any)
+        else:
+            riktig = isinstance(p.parent, exp.In) and len(p.parent.expressions) == 1
+        if not riktig:
+            raise UlovligSql(f"i {dialekt} må nøkkellisten stå som {NOKKELFORM[dialekt]}")
 
 
 def _forklar_forbudt(node: exp.Expression) -> str:

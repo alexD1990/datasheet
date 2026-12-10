@@ -190,3 +190,10 @@ def test_ukjent_dialekt() -> None:
 
 def test_for_lang_sql() -> None:
     assert "lengre enn" in _avvist("SELECT 1" + " " * 100_000)
+
+
+def test_nokkelform_per_dialekt() -> None:
+    assert "= ANY(:nokler)" in _avvist("SELECT fnr AS nokkel FROM t WHERE fnr IN (:nokler)", berikelse=True)
+    assert "IN (:nokler)" in _avvist(
+        "SELECT fnr AS nokkel FROM t WHERE fnr = ANY(:nokler)", dialekt="databricks", berikelse=True
+    )
