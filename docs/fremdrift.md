@@ -24,7 +24,7 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 - [x] Keycloak med realm som importeres ved oppstart, tre testbrukere i hver sin gruppe, grupper i tokenet
 - [x] `addin-web` med statisk plassholderside
 - [x] `deploy/docker-compose.yml` med helsesjekker; migreringsjobb før API-et
-- [ ] Tester: API, migreringer, uforanderlig logg, lesebrukerens rettigheter, Databricks-tester som hoppes over
+- [x] Tester: API, migreringer, uforanderlig logg, lesebrukerens rettigheter, Databricks-tester som hoppes over
 - [ ] CI i `.github/workflows/` med plassholdere for signering, SBOM og oppgraderingstest
 - [ ] Røyktest `deploy/roykttest.sh`
 - [ ] Kjør porten: `docker compose up`, røyktest, `ruff`, `pytest`
