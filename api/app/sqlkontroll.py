@@ -10,6 +10,11 @@ Reglene:
 - Ingen DML eller DDL noe sted i treet, heller ikke inni en CTE (`WITH x AS (DELETE ...)`).
   Ingen `SELECT INTO`, ingen `FOR UPDATE`/`FOR SHARE`.
 - Ingen funksjoner fra sperrelisten (`pg_sleep`, `pg_read_file`, `dblink*`, `lo_*`, `set_config` ...).
+  For Databricks også alt som leser hemmeligheter (`secret`), når nettet (`http_request`, `ai_*`,
+  `remote_query`), leser filer eller strømmer direkte (`read_*`, `cloud_files`) eller lar tabellnavnet
+  komme fra en verdi (`IDENTIFIER`). Navnet sjekkes både når sqlglot kjenner funksjonen og når den
+  er `Anonymous`.
+- Ingen tabeller som er en filsti (`` csv.`/sti` ``, `` delta.`s3://...` ``).
 - Bare navngitte parametere (`:navn`). De må stemme nøyaktig med de erklærte, pluss de reserverte
   `:nokler` (berikelse) og `:bruker` (fylles alltid av API-et med `bruker_id`).
 - SQLAlchemy og sqlglot må finne de samme parameterne. (Et kolon i en kommentar ser ut som en
@@ -78,7 +83,30 @@ SPERRETE_FUNKSJONER = (
     "schema_to_xml",
     "txid_",
     "reflect",
+    "try_reflect",
     "java_method",
+    # Databricks: hemmeligheter. Tjenestekontoen skal heller ikke ha tilgang til secret scopes.
+    "secret",
+    "try_secret",
+    # Databricks: kall ut av plattformen. `http_request` bruker en UC-tilkobling (USE CONNECTION),
+    # `remote_query` Lakehouse Federation, `ai_*` og `vector_search` modell- og søkeendepunkter.
+    "http_request",
+    "remote_query",
+    "ai_",
+    "vector_search",
+    # Databricks og andre: leser filer, strømmer og tilstand direkte, utenom views og tilganger
+    # (read_files, read_kafka, read_kinesis, read_pubsub, read_pulsar, read_statestore,
+    # read_state_metadata, read_csv, read_parquet ...).
+    "read_",
+    "cloud_files",
+    "event_log",
+    # Databricks: IDENTIFIER(:x) lar en verdi bestemme tabellnavnet.
+    "identifier",
+)
+
+# Tabeller som egentlig er filer: `csv.`/sti``, `delta.`s3://...``. Skjemanavnet er filformatet.
+FILFORMATER = frozenset(
+    {"csv", "json", "parquet", "delta", "orc", "avro", "text", "binaryfile", "xml", "file", "cloudfiles"}
 )
 
 DIALEKTER = {"postgres": "postgres", "databricks": "databricks"}
@@ -96,10 +124,19 @@ class KontrollertSql:
     kolonner: tuple[str, ...]
 
 
-def _funksjonsnavn(node: exp.Func) -> str:
+def _funksjonsnavn(node: exp.Func) -> set[str]:
+    """Alle navn funksjonen kan ha: navnet slik det står når sqlglot ikke kjenner den (`Anonymous`),
+    ellers alle navnene sqlglot kjenner den under."""
     if isinstance(node, exp.Anonymous):
-        return str(node.name).lower()
-    return node.sql_name().lower()
+        return {str(node.name).lower()}
+    return {n.lower() for n in (node.sql_name(), *type(node).sql_names())}
+
+
+def _er_filsti(tabell: exp.Table, dialekt: str) -> bool:
+    navn = str(tabell.name or "")
+    if "/" in navn or ":" in navn:
+        return True
+    return dialekt == "databricks" and str(tabell.db or "").lower() in FILFORMATER
 
 
 def kontroller(sql: str, dialekt: str, erklaerte: Iterable[str], *, berikelse: bool) -> KontrollertSql:
@@ -125,9 +162,13 @@ def kontroller(sql: str, dialekt: str, erklaerte: Iterable[str], *, berikelse: b
         if isinstance(node, FORBUDTE_UTTRYKK):
             raise UlovligSql(_forklar_forbudt(node))
         if isinstance(node, exp.Func):
-            navn = _funksjonsnavn(node)
-            if navn.startswith(SPERRETE_FUNKSJONER):
-                raise UlovligSql(f"funksjonen {navn} er ikke tillatt")
+            for navn in sorted(_funksjonsnavn(node)):
+                if navn.startswith(SPERRETE_FUNKSJONER):
+                    raise UlovligSql(f"funksjonen {navn} er ikke tillatt")
+        if isinstance(node, exp.Table) and _er_filsti(node, dialekt):
+            raise UlovligSql(
+                f"tabellen {node.sql(DIALEKTER[dialekt])} er en filsti; les bare fra tabeller og views"
+            )
 
     parametere = _parametere(tre, sql)
     erklaerte_sett = set(erklaerte)

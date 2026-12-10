@@ -46,3 +46,19 @@ for API-et må settes opp slik:
 - **Nøkkelsett:** `DATASHEET_OIDC_JWKS_URL=https://login.microsoftonline.com/<tenant-id>/discovery/v2.0/keys`.
   Kan ikke sikker sone nå Entra, legg nøkkelsettet i en fil og sett `DATASHEET_OIDC_JWKS_FIL`.
   Microsoft roterer nøklene jevnlig, så filen må oppdateres.
+
+## Databricks i et ekte miljø (B1, B4)
+
+Tjenestekontoen (service principal) Datasheet kobler til med, skal bare kunne lese views i
+skjemaet `datasheet`:
+
+- `USE CATALOG` på katalogen, `USE SCHEMA` og `SELECT` på skjemaet `datasheet`. Ingenting annet.
+- **Ikke `USE CONNECTION`** på noen Unity Catalog-tilkobling. Da kan verken `http_request` eller
+  `remote_query` nå ut av plattformen, selv om SQL-kontrollen skulle slippe en slik funksjon gjennom.
+- **Ingen tilgang til secret scopes** (ingen `READ` på noe scope), så `secret()` og `try_secret()`
+  ikke kan lese hemmeligheter.
+- Ingen tilgang til volumer, eksterne lokasjoner eller lagringskontoer (`READ FILES`), og ingen
+  `EXECUTE` på modell- eller søkeendepunkter (`ai_query`, `vector_search`).
+
+SQL-kontrollen sperrer de samme funksjonene (`api/app/sqlkontroll.py`), men den er bare en ekstra
+sikring. Rettighetene til tjenestekontoen er sperren.

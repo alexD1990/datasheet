@@ -197,3 +197,119 @@ def test_nokkelform_per_dialekt() -> None:
     assert "IN (:nokler)" in _avvist(
         "SELECT fnr AS nokkel FROM t WHERE fnr = ANY(:nokler)", dialekt="databricks", berikelse=True
     )
+
+
+# --- Databricks: funksjoner som når ut av sonen, leser hemmeligheter eller filer ---
+
+
+DATABRICKS_SPERRET = [
+    ("secret", "SELECT secret('scope', 'nokkel')"),
+    ("try_secret", "SELECT try_secret('scope', 'nokkel')"),
+    ("http_request", "SELECT http_request(conn => 'c', method => 'GET', path => '/')"),
+    ("read_files", "SELECT * FROM read_files('/Volumes/x')"),
+    ("read_files", "SELECT * FROM read_files(path => 's3://b/x', format => 'csv')"),
+    ("read_kafka", "SELECT * FROM read_kafka(bootstrapServers => 'x', subscribe => 't')"),
+    ("read_kinesis", "SELECT * FROM read_kinesis(streamName => 'x')"),
+    ("read_pubsub", "SELECT * FROM read_pubsub(subscriptionId => 'x')"),
+    ("read_pulsar", "SELECT * FROM read_pulsar(topic => 'x')"),
+    ("read_statestore", "SELECT * FROM read_statestore('/x')"),
+    ("read_state_metadata", "SELECT * FROM read_state_metadata('/x')"),
+    ("cloud_files", "SELECT * FROM cloud_files('/x', 'csv')"),
+    ("ai_query", "SELECT ai_query('endepunkt', 'hei')"),
+    ("ai_gen", "SELECT ai_gen('hei')"),
+    ("ai_parse_document", "SELECT ai_parse_document(innhold) FROM t"),
+    ("ai_classify", "SELECT ai_classify(x, ARRAY('a', 'b')) FROM t"),
+    ("ai_summarize_agg", "SELECT ai_summarize_agg(x) FROM t"),
+    ("ai_agg", "SELECT ai_agg(x, 'oppsummer') FROM t"),
+    ("vector_search", "SELECT * FROM vector_search(index => 'x', query_text => 'y', num_results => 1)"),
+    ("remote_query", "SELECT * FROM remote_query('tilkobling', query => 'SELECT 1')"),
+    ("event_log", "SELECT * FROM event_log('x')"),
+    ("read_csv", "SELECT * FROM read_csv('/x')"),
+    ("read_parquet", "SELECT * FROM read_parquet('/x')"),
+    ("identifier", "SELECT * FROM IDENTIFIER('datasheet.person')"),
+    ("reflect", "SELECT reflect('java.lang.Runtime', 'getRuntime')"),
+    ("try_reflect", "SELECT try_reflect('java.lang.Runtime', 'getRuntime')"),
+    ("java_method", "SELECT java_method('java.lang.Runtime', 'getRuntime')"),
+]
+
+
+@pytest.mark.parametrize(
+    ("navn", "sql"), DATABRICKS_SPERRET, ids=[f"{n}-{i}" for i, (n, _) in enumerate(DATABRICKS_SPERRET)]
+)
+def test_databricks_sperrede_funksjoner(navn: str, sql: str) -> None:
+    melding = _avvist(sql, "databricks")
+    assert f"funksjonen {navn}" in melding
+    # Også inni en delspørring og en CTE.
+    assert "er ikke tillatt" in _avvist(f"SELECT * FROM t WHERE x IN (SELECT * FROM ({sql}) d)", "databricks")
+    assert "er ikke tillatt" in _avvist(f"WITH c AS ({sql}) SELECT * FROM c", "databricks")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT SECRET('s', 'k')",
+        "SELECT `secret`('s', 'k')",
+        "SELECT system.builtin.secret('s', 'k')",
+        "SELECT Http_Request(conn => 'c', method => 'GET', path => '/')",
+        "SELECT * FROM t WHERE x = AI_QUERY('e', 'hei')",
+        "SELECT * FROM t WHERE x = :aar AND y = try_secret('s', 'k')",
+    ],
+)
+def test_databricks_sperret_uansett_skrivemaate(sql: str) -> None:
+    erklaerte = ("aar",) if ":aar" in sql else ()
+    assert "er ikke tillatt" in _avvist(sql, "databricks", erklaerte)
+
+
+def test_sperrede_funksjoner_gjenkjennes_som_kjent_og_anonym() -> None:
+    """sqlglot kjenner noen av funksjonene (egen klasse) og andre ikke (`Anonymous`). Begge må fanges,
+    også om en ny sqlglot-versjon flytter en funksjon fra den ene gruppen til den andre."""
+    import sqlglot
+    from sqlglot import exp
+
+    from app.sqlkontroll import SPERRETE_FUNKSJONER, _funksjonsnavn
+
+    for navn, sql in DATABRICKS_SPERRET:
+        tre = sqlglot.parse_one(sql, read="databricks")
+        funnet = [f for f in tre.find_all(exp.Func) if navn in _funksjonsnavn(f)]
+        assert funnet, f"sqlglot fant ikke {navn} i {sql}"
+        assert all(n.startswith(SPERRETE_FUNKSJONER) for n in _funksjonsnavn(funnet[0]))
+
+    # Kjente klasser: navnet tas fra sqlglot, ikke fra argumentet (ReadCSV.name er stien).
+    for klasse in (
+        exp.AIClassify,
+        exp.AIAgg,
+        exp.AISummarizeAgg,
+        exp.ReadCSV,
+        exp.ReadParquet,
+        exp.VectorSearch,
+    ):
+        navn = _funksjonsnavn(klasse(this=exp.Literal.string("/x")))
+        assert any(n.startswith(SPERRETE_FUNKSJONER) for n in navn), klasse
+    # Den samme funksjonen som Anonymous.
+    for navn in ("secret", "read_files", "ai_query", "ai_classify", "read_csv", "vector_search"):
+        assert _funksjonsnavn(exp.Anonymous(this=navn)) == {navn}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM csv.`/Volumes/x/fil.csv`",
+        "SELECT * FROM json.`s3://bøtte/x`",
+        "SELECT * FROM parquet.`abfss://c@k.dfs.core.windows.net/x`",
+        "SELECT * FROM delta.`/mnt/x`",
+        "SELECT * FROM text.`/x`",
+        "SELECT * FROM binaryFile.`/x`",
+        "SELECT * FROM `/Volumes/x`",
+        "SELECT * FROM t JOIN delta.`/mnt/x` d ON t.a = d.a",
+    ],
+)
+def test_databricks_filsti_som_tabell(sql: str) -> None:
+    assert "filsti" in _avvist(sql, "databricks")
+
+
+def test_databricks_vanlige_funksjoner_er_lov() -> None:
+    _ok(
+        "SELECT count(*), max(x), coalesce(a, b), lower(navn), current_user(), date_trunc('MONTH', d) "
+        "FROM katalog.datasheet.person",
+        "databricks",
+    )
