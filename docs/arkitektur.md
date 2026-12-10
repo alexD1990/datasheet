@@ -102,6 +102,8 @@ All plattformspesifikk kode ligger i `api/app/koblinger/`. Hver kobling implemen
 | Grenser | Postgres: `SET TRANSACTION READ ONLY` og `statement_timeout` for transaksjonen. Databricks: `STATEMENT_TIMEOUT` (skrivebeskyttelsen ligger i tjenestekontoens rettigheter) |
 | Merking | Postgres: `application_name = datasheet:<kjoring_id>`. Databricks: kommentar først i SQL-en, synlig i spørringshistorikken |
 
+**Hemmeligheter i adressen** (passord, Databricks-token) havner aldri i feilmeldinger, loggen eller `repr`: hemmeligheten må stå som passord i adressen (som SQLAlchemy skjuler), en adresse som ikke kan tolkes gir en melding uten adressen, og alle feil fra driveren vaskes for hemmeligheten før de logges. Tokenet i adressen er bare for utvikling; mot ekte arbeidsområder brukes OAuth M2M (B17).
+
 Første versjon: `postgres` og `databricks` (B4). En ny kobling skal ikke kreve endringer utenfor `koblinger/` og registreringen av den.
 
 ## Drift

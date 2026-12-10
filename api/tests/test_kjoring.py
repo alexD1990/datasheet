@@ -26,6 +26,9 @@ ANALYTIKER = "id-analytiker"
 DATAANSVARLIG = "id-dataansvarlig"
 SAKSBEHANDLER_ID = "1b2c3d4e"  # `sub` i testtokenet
 KOBLING_REF = "DATASHEET_KOBLING_TESTVAREHUS"
+BRUTT_REF = "DATASHEET_KOBLING_BRUTT"
+BRUTT_DATABRICKS_REF = "DATASHEET_KOBLING_BRUTT_DATABRICKS"
+HEMMELIG_TOKEN = "dapiabcdef0123456789abcdef01234567"
 
 
 @pytest.fixture(scope="module")
@@ -39,8 +42,10 @@ def eier(metadata_url: str) -> Iterator[Engine]:
 @pytest.fixture(scope="module")
 def sporringer(eier: Engine, varehus_url: str) -> Iterator[dict[str, int]]:
     """Publiserte testspørringer. Nøklene er navn brukt i testene."""
-    gammel = os.environ.get(KOBLING_REF)
+    gammel = {r: os.environ.get(r) for r in (KOBLING_REF, BRUTT_REF, BRUTT_DATABRICKS_REF)}
     os.environ[KOBLING_REF] = varehus_url
+    os.environ[BRUTT_REF] = f"postgresql+psycopg://datasheet_leser:{HEMMELIG_TOKEN}@127.0.0.1:1/varehus"
+    os.environ[BRUTT_DATABRICKS_REF] = f"databricks://token:{HEMMELIG_TOKEN}@vert:ikkeport?http_path=/x"
     ider: dict[str, int] = {}
     klasser = ("intern", "personopplysninger", "sensitiv")
 
@@ -55,13 +60,14 @@ def sporringer(eier: Engine, varehus_url: str) -> Iterator[dict[str, int]]:
         krever_formaal: bool = True,
         maks_rader: int = 1000,
         publiser: bool = True,
+        kobling_id: int | None = None,
     ) -> None:
         s = katalog.opprett_sporring(conn, navn, ANALYTIKER)
         v = katalog.opprett_utkast(
             conn,
             sporring_id=s,
             sql=sql,
-            kobling_id=kobling,
+            kobling_id=kobling_id or kobling,
             dataklasse=dataklasse,
             opprettet_av=ANALYTIKER,
             parametere=parametere,
@@ -100,6 +106,17 @@ def sporringer(eier: Engine, varehus_url: str) -> Iterator[dict[str, int]]:
         lag("andres", "SELECT 1 AS x", grupper=("analytikere",), krever_formaal=False)
         lag("upublisert", "SELECT 1 AS x", publiser=False, krever_formaal=False)
         lag("treg", "SELECT count(*) AS n FROM generate_series(1, 500000000)", krever_formaal=False)
+        # Koblinger med en hemmelighet som ikke skal lekke: én som ikke svarer, én som ikke kan tolkes.
+        for navn, dialekt, ref in (
+            ("brutt", "postgres", BRUTT_REF),
+            ("brutt_databricks", "databricks", BRUTT_DATABRICKS_REF),
+        ):
+            lag(
+                navn,
+                "SELECT 1 AS x",
+                krever_formaal=False,
+                kobling_id=katalog.opprett_kobling(conn, navn, dialekt, ref),
+            )
         # To grupper med ulik tilgang (B16).
         lag(
             "to_grupper",
@@ -116,10 +133,11 @@ def sporringer(eier: Engine, varehus_url: str) -> Iterator[dict[str, int]]:
             krever_formaal=False,
         )
     yield ider
-    if gammel is None:
-        os.environ.pop(KOBLING_REF, None)
-    else:
-        os.environ[KOBLING_REF] = gammel
+    for ref, verdi in gammel.items():
+        if verdi is None:
+            os.environ.pop(ref, None)
+        else:
+            os.environ[ref] = verdi
 
 
 def _app(api_db_url: str, jwks_fil: Path, **overstyr: Any) -> TestClient:
@@ -685,3 +703,25 @@ def test_sql_hash_er_alltid_hashen_av_versjonens_sql(
                 {"k": r.json()["kjoring_id"]},
             ).one()
         assert sql_hash == logg.sha256(sql), url
+
+
+@pytest.mark.parametrize("navn", ["brutt", "brutt_databricks"])
+def test_token_lekker_ikke_naar_tilkoblingen_feiler(
+    api: TestClient,
+    sb: dict[str, str],
+    sporringer: dict[str, int],
+    eier: Engine,
+    caplog: pytest.LogCaptureFixture,
+    navn: str,
+) -> None:
+    with caplog.at_level("DEBUG"):
+        r = api.post(f"/api/v1/kjor/{sporringer[navn]}", headers=sb, json={})
+    assert (r.status_code, r.json()["detail"]) == (502, "Datavarehuset svarte med en feil")
+    assert HEMMELIG_TOKEN not in r.text
+    assert "feilet mot plattformen" in caplog.text
+    assert HEMMELIG_TOKEN not in caplog.text
+    for post in caplog.records:
+        assert post.exc_info is None or HEMMELIG_TOKEN not in repr(post.exc_info[1])
+    rad = _siste_logg(eier)
+    assert rad["status"] == "feil"
+    assert HEMMELIG_TOKEN not in str(rad)

@@ -196,3 +196,84 @@ def test_databricks_tidsavbrudd_gjenkjennes() -> None:
     k = DatabricksKobling("databricks://x")
     assert k._er_tidsavbrudd(DBAPIError("SELECT", {}, Exception("Query timed out after 30 seconds")))
     assert not k._er_tidsavbrudd(DBAPIError("SELECT", {}, Exception("TABLE_OR_VIEW_NOT_FOUND")))
+
+
+# --- hemmeligheter i adressen havner aldri i feilmeldinger, loggen eller repr ---
+
+TOKEN = "dapi0123456789abcdef0123456789abcdef"
+DATABRICKS_URL = (
+    f"databricks://token:{TOKEN}@adb-1.azuredatabricks.net?http_path=/sql/1.0/warehouses/x&catalog=k"
+)
+
+
+def _lag(dialekt: str, url: str) -> Any:
+    return lag_kobling(dialekt, "DATASHEET_KOBLING_X", {"DATASHEET_KOBLING_X": url})
+
+
+def test_token_ikke_i_repr_eller_adresse() -> None:
+    k = _lag("databricks", DATABRICKS_URL)
+    for tekst in (repr(k), str(k), repr(k.engine), str(k.engine.url), repr(k.engine.url)):
+        assert TOKEN not in tekst
+        assert "adb-1.azuredatabricks.net" in tekst or "DatabricksKobling" in tekst
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"databricks:/token:{TOKEN}@vert",
+        f"ikke en adresse {TOKEN}",
+        f"databricks://token:{TOKEN}@vert:ikkeport?http_path=/x",
+    ],
+)
+def test_adresse_som_ikke_kan_tolkes_viser_ikke_tokenet(url: str) -> None:
+    with pytest.raises(KoblingsFeil) as e:
+        k = _lag("databricks", url)
+        k.engine  # noqa: B018  # noen feil kommer først når motoren lages
+        k.kjor("SELECT 1", {}, maks_rader=1, tidsavbrudd_s=1, kjoring_id=KID)
+    assert TOKEN not in str(e.value)
+    assert e.value.__cause__ is None
+
+
+@pytest.mark.parametrize("navn", ["access_token", "token", "client_secret", "password"])
+def test_hemmelighet_i_sporrestrengen_avvises(navn: str) -> None:
+    with pytest.raises(KoblingsFeil, match="spørrestrengen") as e:
+        _lag("databricks", f"databricks://vert?http_path=/x&{navn}={TOKEN}")
+    assert TOKEN not in str(e.value)
+
+
+def test_passord_ikke_i_feilmelding_naar_tilkoblingen_feiler(caplog: pytest.LogCaptureFixture) -> None:
+    passord = "hemmelig-passord-som-ikke-skal-lekke"
+    k = _lag("postgres", f"postgresql+psycopg://datasheet_leser:{passord}@127.0.0.1:1/varehus")
+    with caplog.at_level("DEBUG"), pytest.raises(KoblingsFeil) as e:
+        k.kjor("SELECT 1", {}, maks_rader=1, tidsavbrudd_s=1, kjoring_id=KID)
+    assert passord not in str(e.value)
+    assert passord not in caplog.text
+    assert e.value.__cause__ is None and e.value.__suppress_context__
+
+
+class _Driverfeil(Exception):
+    pass
+
+
+@pytest.mark.parametrize("kodet", [TOKEN, f"token%3A{TOKEN}", "Bearer " + TOKEN])
+def test_feil_fra_driveren_vaskes_for_tokenet(monkeypatch: pytest.MonkeyPatch, kodet: str) -> None:
+    """Om driveren skulle ta med adressen eller tokenet i en feilmelding, både ved pålogging og som
+    DBAPI-feil under kjøringen."""
+    k = _lag("databricks", DATABRICKS_URL)
+
+    def feiler(*_: Any, **__: Any) -> Any:
+        raise _Driverfeil(f"kunne ikke koble til https://adb-1.azuredatabricks.net med {kodet}")
+
+    monkeypatch.setattr(k.engine, "connect", feiler)
+    with pytest.raises(KoblingsFeil) as e:
+        k.kjor("SELECT 1", {}, maks_rader=1, tidsavbrudd_s=1, kjoring_id=KID)
+    assert TOKEN not in str(e.value) and "***" in str(e.value)
+
+    def dbapi_feil(*_: Any, **__: Any) -> Any:
+        raise DBAPIError("SELECT 1", {}, _Driverfeil(f"401 Unauthorized for token {kodet}"))
+
+    monkeypatch.setattr(k.engine, "connect", dbapi_feil)
+    with pytest.raises(KoblingsFeil) as e:
+        k.kjor("SELECT 1", {}, maks_rader=1, tidsavbrudd_s=1, kjoring_id=KID)
+    assert TOKEN not in str(e.value)
+    assert e.value.__cause__ is None
