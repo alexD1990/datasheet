@@ -7,7 +7,7 @@ Laget: 2026-12-10
 Regler som håndheves i databasen, ikke bare i API-et:
 
 - `kjoring` er bare tillegg: en trigger avviser UPDATE, DELETE og TRUNCATE. Hash-kjeden
-  (`forrige_hash`, `hash`) fylles av API-et fra fase 1; feltene er på plass nå.
+  (`forrige_hash`, `hash`) fylles av API-et; `sql_hash` er SHA-256 av SQL-teksten som ble kjørt.
 - En spørringsversjon er låst så snart den ikke lenger er et utkast (B9). Nye versjoner må
   være utkast. Bare disse statusovergangene er lov, og de kan ikke endre andre felt enn
   status og godkjenningsfeltene (`godkjent_av`, `godkjent`):
@@ -142,11 +142,16 @@ def upgrade() -> None:
         sa.Column("antall_rader", sa.Integer, nullable=True),
         sa.Column("varighet_ms", sa.Integer, nullable=True),
         sa.Column("status", sa.Text, nullable=False),
+        # SHA-256 (heksadesimal) av SQL-teksten som faktisk ble kjørt. Er med i hash-kjeden.
+        sa.Column("sql_hash", sa.CHAR(64), nullable=False),
         # SHA-256 i heksadesimal. Første rad i kjeden har forrige_hash = 64 nuller.
         sa.Column("forrige_hash", sa.CHAR(64), nullable=False),
         sa.Column("hash", sa.CHAR(64), nullable=False, unique=True),
         sa.CheckConstraint(f"status IN {KJORINGSSTATUS}", name="gyldig_status"),
-        sa.CheckConstraint("forrige_hash ~ '^[0-9a-f]{64}$' AND hash ~ '^[0-9a-f]{64}$'", name="gyldig_hash"),
+        sa.CheckConstraint(
+            "forrige_hash ~ '^[0-9a-f]{64}$' AND hash ~ '^[0-9a-f]{64}$' AND sql_hash ~ '^[0-9a-f]{64}$'",
+            name="gyldig_hash",
+        ),
     )
     op.create_index("kjoring_tid", "kjoring", ["tid"])
     op.create_index("kjoring_bruker_tid", "kjoring", ["bruker", "tid"])

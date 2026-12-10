@@ -6,6 +6,7 @@ database med data du vil beholde.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,6 +20,7 @@ from sqlalchemy.exc import DBAPIError
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 TABELLER = {"kobling", "sporring", "sporring_versjon", "parameter", "tilgang", "kjoring", "avvik"}
 NULLHASH = "0" * 64
+SQLHASH = hashlib.sha256(b"SELECT 1").hexdigest()
 
 
 def _alembic(url: str) -> Config:
@@ -75,7 +77,9 @@ def test_migrering_opp_og_ned(metadata_url: str) -> None:
 def test_kjoring_har_uuid_og_hashfelter(engine: Engine) -> None:
     kolonner = {k["name"]: k for k in inspect(engine).get_columns("kjoring")}
     assert str(kolonner["kjoring_id"]["type"]) == "UUID"
-    assert {"forrige_hash", "hash", "parametre", "formaal", "antall_rader", "varighet_ms"} <= set(kolonner)
+    assert {"forrige_hash", "hash", "sql_hash", "parametre", "formaal", "antall_rader", "varighet_ms"} <= set(
+        kolonner
+    )
     assert "dataklasse" in {k["name"] for k in inspect(engine).get_columns("sporring_versjon")}
 
 
@@ -121,14 +125,14 @@ def _versjon(conn: Connection, status: str = "utkast") -> int:
     return v
 
 
-def _kjoring(conn: Connection, versjon_id: int) -> int:
+def _kjoring(conn: Connection, versjon_id: int, forrige: str | None = None) -> int:
     return conn.execute(
         text(
             "INSERT INTO kjoring (bruker, versjon_id, parametre, formaal, antall_rader, varighet_ms, status, "
-            "forrige_hash, hash) VALUES ('saksbehandler', :v, '{\"aar\": 2025}', 'sak 2026/123', 3, 41, 'ok', "
-            ":f, :h) RETURNING id"
+            "sql_hash, forrige_hash, hash) VALUES ('saksbehandler', :v, '{\"aar\": 2025}', 'sak 2026/123', 3, 41, "
+            "'ok', :s, :f, :h) RETURNING id"
         ),
-        {"v": versjon_id, "f": NULLHASH, "h": uuid.uuid4().hex * 2},
+        {"v": versjon_id, "s": SQLHASH, "f": forrige or uuid.uuid4().hex * 2, "h": uuid.uuid4().hex * 2},
     ).scalar_one()
 
 
@@ -175,9 +179,21 @@ def test_kjoring_avviser_ugyldig_hash(engine: Engine) -> None:
         versjon = _versjon(conn, "publisert")
     _feiler(
         engine,
-        "INSERT INTO kjoring (bruker, versjon_id, status, forrige_hash, hash) VALUES ('x', :v, 'ok', :f, 'abc')",
-        {"v": versjon, "f": NULLHASH},
+        "INSERT INTO kjoring (bruker, versjon_id, status, sql_hash, forrige_hash, hash) "
+        "VALUES ('x', :v, 'ok', :s, :f, 'abc')",
+        {"v": versjon, "s": SQLHASH, "f": NULLHASH},
     )
+
+
+def test_kjoring_krever_gyldig_sql_hash(engine: Engine) -> None:
+    with engine.begin() as conn:
+        versjon = _versjon(conn, "publisert")
+    sql = (
+        "INSERT INTO kjoring (bruker, versjon_id, status, sql_hash, forrige_hash, hash) "
+        "VALUES ('x', :v, 'ok', :s, :f, :h)"
+    )
+    assert "sql_hash" in _feiler(engine, sql, {"v": versjon, "s": None, "f": "1" * 64, "h": "2" * 64})
+    _feiler(engine, sql, {"v": versjon, "s": "SELECT 1", "f": "1" * 64, "h": "2" * 64})
 
 
 # --- versjoner er låst når de ikke lenger er utkast (B9) ---
