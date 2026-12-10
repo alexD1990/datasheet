@@ -7,15 +7,24 @@ versjoner, lovlige overganger, ingen egen godkjenning).
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
 from .nokkeltyper import NOKKELTYPER
-from .sqlkontroll import kontroller
+from .sqlkontroll import UlovligSql, kontroller
 
 PARAMETERTYPER = ("tekst", "tall", "dato", "fnr", "orgnr", "kontonr")
+_PARAMETERNAVN = re.compile(r"[a-z][a-z0-9_]{0,62}")
+_STATUSNAVN = {
+    "utkast": "utkast",
+    "til_godkjenning": "til godkjenning",
+    "publisert": "publisert",
+    "trukket": "trukket",
+}
 
 
 class KatalogFeil(ValueError):
@@ -92,15 +101,7 @@ def opprett_utkast(
     inn_nokkeltype: str | None = None,
 ) -> int:
     """Lagrer et nytt utkast etter SQL-kontroll. `opprettet_av` er `bruker_id` (B10)."""
-    if inn_nokkeltype is not None and inn_nokkeltype not in NOKKELTYPER:
-        raise KatalogFeil(f"ukjent nøkkeltype {inn_nokkeltype!r}")
-    if not dataklasse.strip():
-        raise KatalogFeil("dataklasse må fylles ut")
-    for p in parametere:
-        if p.type not in PARAMETERTYPER:
-            raise KatalogFeil(f"parameteren {p.navn} har ukjent type {p.type!r}")
-    dialekt = _dialekt(conn, kobling_id)
-    kontroller(sql, dialekt, (p.navn for p in parametere), berikelse=inn_nokkeltype is not None)
+    _kontroller_utkast(conn, sql, kobling_id, dataklasse, parametere, inn_nokkeltype)
 
     versjon = conn.execute(
         text("SELECT coalesce(max(versjon), 0) + 1 FROM sporring_versjon WHERE sporring_id = :s"),
@@ -121,6 +122,40 @@ def opprett_utkast(
             "o": opprettet_av,
         },
     ).scalar_one()
+    _lagre_parametere(conn, versjon_id, parametere)
+    return versjon_id
+
+
+def _kontroller_utkast(
+    conn: Connection,
+    sql: str,
+    kobling_id: int,
+    dataklasse: str,
+    parametere: Sequence[ParameterDef],
+    inn_nokkeltype: str | None,
+) -> None:
+    if inn_nokkeltype is not None and inn_nokkeltype not in NOKKELTYPER:
+        raise KatalogFeil(f"ukjent nøkkeltype {inn_nokkeltype!r}")
+    if not dataklasse.strip():
+        raise KatalogFeil("dataklasse må fylles ut")
+    navn = [p.navn for p in parametere]
+    if len(set(navn)) != len(navn):
+        raise KatalogFeil("to parametere har samme navn")
+    for p in parametere:
+        if p.type not in PARAMETERTYPER:
+            raise KatalogFeil(f"parameteren {p.navn} har ukjent type {p.type!r}")
+        if not _PARAMETERNAVN.fullmatch(p.navn):
+            raise KatalogFeil(
+                f"parameternavnet {p.navn!r} er ugyldig; bruk små bokstaver a–z, sifre og _ (ikke æøå)"
+            )
+    dialekt = _dialekt(conn, kobling_id)
+    try:
+        kontroller(sql, dialekt, navn, berikelse=inn_nokkeltype is not None)
+    except UlovligSql as e:
+        raise KatalogFeil(f"SQL-en besto ikke kontrollen: {e}") from None
+
+
+def _lagre_parametere(conn: Connection, versjon_id: int, parametere: Sequence[ParameterDef]) -> None:
     for p in parametere:
         conn.execute(
             text(
@@ -129,7 +164,63 @@ def opprett_utkast(
             ),
             {"v": versjon_id, "n": p.navn, "t": p.type, "p": p.pakrevd, "l": p.er_liste, "b": p.beskrivelse},
         )
-    return versjon_id
+
+
+def endre_utkast(
+    conn: Connection,
+    versjon_id: int,
+    *,
+    sql: str,
+    kobling_id: int,
+    dataklasse: str,
+    parametere: Sequence[ParameterDef] = (),
+    inn_nokkeltype: str | None = None,
+) -> None:
+    """Endrer et utkast etter de samme kontrollene som ved opprettelse. Låste versjoner avvises her
+    med en norsk melding, og av databasen (B9) uansett."""
+    v = hent_versjon(conn, versjon_id)
+    if v.status != "utkast":
+        raise KatalogFeil(
+            f"versjon {v.versjon} er {_STATUSNAVN[v.status]} og kan ikke endres; lag en ny versjon"
+        )
+    _kontroller_utkast(conn, sql, kobling_id, dataklasse, parametere, inn_nokkeltype)
+    conn.execute(
+        text(
+            "UPDATE sporring_versjon SET sql = :sql, kobling_id = :k, inn_nokkeltype = :n, dataklasse = :d "
+            "WHERE id = :v AND status = 'utkast'"
+        ),
+        {"v": versjon_id, "sql": sql, "k": kobling_id, "n": inn_nokkeltype, "d": dataklasse},
+    )
+    conn.execute(text("DELETE FROM parameter WHERE versjon_id = :v"), {"v": versjon_id})
+    _lagre_parametere(conn, versjon_id, parametere)
+
+
+def ny_versjon_fra(conn: Connection, versjon_id: int, opprettet_av: str) -> int:
+    """Nytt utkast som kopi av en eksisterende versjon (typisk den publiserte). Det kan bare være ett
+    åpent utkast eller én versjon til godkjenning per spørring."""
+    v = hent_versjon(conn, versjon_id)
+    apen = conn.execute(
+        text(
+            "SELECT versjon, status FROM sporring_versjon WHERE sporring_id = :s "
+            "AND status IN ('utkast', 'til_godkjenning') ORDER BY versjon LIMIT 1"
+        ),
+        {"s": v.sporring_id},
+    ).first()
+    if apen is not None:
+        raise KatalogFeil(
+            f"Spørringen har allerede versjon {apen.versjon} som {_STATUSNAVN[apen.status]}; "
+            "endre eller trekk den først"
+        )
+    return opprett_utkast(
+        conn,
+        sporring_id=v.sporring_id,
+        sql=v.sql,
+        kobling_id=v.kobling_id,
+        dataklasse=v.dataklasse,
+        opprettet_av=opprettet_av,
+        parametere=v.parametere,
+        inn_nokkeltype=v.inn_nokkeltype,
+    )
 
 
 def send_til_godkjenning(conn: Connection, versjon_id: int) -> None:
@@ -144,6 +235,33 @@ def trekk(conn: Connection, versjon_id: int) -> None:
     _sett_status(conn, versjon_id, fra="publisert", til="trukket")
 
 
+def registrer_hendelse(
+    conn: Connection,
+    versjon_id: int,
+    hendelse: str,
+    *,
+    bruker_id: str,
+    bruker: str,
+    begrunnelse: str | None = None,
+    foreslatte_grupper: Sequence[dict[str, str]] = (),
+) -> None:
+    """Hendelse i godkjenningsflyten (`godkjenning`, bare tillegg)."""
+    conn.execute(
+        text(
+            "INSERT INTO godkjenning (versjon_id, hendelse, bruker_id, bruker, begrunnelse, foreslatte_grupper) "
+            "VALUES (:v, :h, :bi, :b, :g, CAST(:f AS jsonb))"
+        ),
+        {
+            "v": versjon_id,
+            "h": hendelse,
+            "bi": bruker_id,
+            "b": bruker,
+            "g": begrunnelse,
+            "f": json.dumps(list(foreslatte_grupper), ensure_ascii=False),
+        },
+    )
+
+
 def publiser(
     conn: Connection, versjon_id: int, *, godkjent_av: str, tillatte_dataklasser: Iterable[str]
 ) -> None:
@@ -151,12 +269,15 @@ def publiser(
     dataklassen må være godkjent i oppsettet (B12), og forrige publiserte versjon trekkes."""
     v = hent_versjon(conn, versjon_id)
     if v.status != "til_godkjenning":
-        raise KatalogFeil(f"versjonen er {v.status}, ikke til godkjenning")
+        raise KatalogFeil(f"versjonen er {_STATUSNAVN[v.status]}, ikke til godkjenning")
     if godkjent_av == v.opprettet_av:
-        raise KatalogFeil("ingen kan godkjenne sin egen versjon")
+        raise KatalogFeil("Du kan ikke godkjenne en versjon du har laget selv (fireøyneprinsippet)")
     if v.dataklasse not in set(tillatte_dataklasser):
         raise KatalogFeil(f"dataklassen {v.dataklasse!r} er ikke godkjent for kanalen (B12)")
-    kontroller(v.sql, v.dialekt, (p.navn for p in v.parametere), berikelse=v.inn_nokkeltype is not None)
+    try:
+        kontroller(v.sql, v.dialekt, (p.navn for p in v.parametere), berikelse=v.inn_nokkeltype is not None)
+    except UlovligSql as e:
+        raise KatalogFeil(f"SQL-en besto ikke kontrollen: {e}") from None
     forrige = conn.execute(
         text("SELECT id FROM sporring_versjon WHERE sporring_id = :s AND status = 'publisert' FOR UPDATE"),
         {"s": v.sporring_id},
@@ -173,14 +294,34 @@ def publiser(
 
 
 def gi_tilgang(
-    conn: Connection, sporring_id: int, ad_gruppe: str, *, krever_formaal: bool = True, maks_rader: int = 1000
+    conn: Connection,
+    sporring_id: int,
+    ad_gruppe: str,
+    *,
+    krever_formaal: bool = True,
+    maks_rader: int = 1000,
+    visningsnavn: str = "",
 ) -> None:
+    """Gir en gruppe tilgang, eller endrer tilgangen hvis den finnes. `ad_gruppe` er objekt-ID-en i
+    Entra (navnet i Keycloak); `visningsnavn` skrives inn av dataansvarlig, fordi API-et ikke slår
+    opp gruppenavn utenfor sikker sone."""
     conn.execute(
         text(
-            "INSERT INTO tilgang (sporring_id, ad_gruppe, krever_formaal, maks_rader) VALUES (:s, :g, :f, :m) "
-            "ON CONFLICT (sporring_id, ad_gruppe) DO UPDATE SET krever_formaal = :f, maks_rader = :m"
+            "INSERT INTO tilgang (sporring_id, ad_gruppe, krever_formaal, maks_rader, visningsnavn) "
+            "VALUES (:s, :g, :f, :m, :n) "
+            "ON CONFLICT (sporring_id, ad_gruppe) DO UPDATE SET krever_formaal = :f, maks_rader = :m, visningsnavn = :n"
         ),
-        {"s": sporring_id, "g": ad_gruppe, "f": krever_formaal, "m": maks_rader},
+        {"s": sporring_id, "g": ad_gruppe, "f": krever_formaal, "m": maks_rader, "n": visningsnavn},
+    )
+
+
+def fjern_tilgang(conn: Connection, sporring_id: int, ad_gruppe: str) -> bool:
+    return (
+        conn.execute(
+            text("DELETE FROM tilgang WHERE sporring_id = :s AND ad_gruppe = :g"),
+            {"s": sporring_id, "g": ad_gruppe},
+        ).rowcount
+        == 1
     )
 
 
@@ -275,4 +416,9 @@ def _sett_status(conn: Connection, versjon_id: int, *, fra: str, til: str) -> No
         {"v": versjon_id, "fra": fra, "til": til},
     ).rowcount
     if endret != 1:
-        raise KatalogFeil(f"versjon {versjon_id} er ikke {fra}")
+        naa = conn.execute(
+            text("SELECT status FROM sporring_versjon WHERE id = :v"), {"v": versjon_id}
+        ).scalar()
+        if naa is None:
+            raise KatalogFeil(f"versjon {versjon_id} finnes ikke")
+        raise KatalogFeil(f"versjonen er {_STATUSNAVN.get(naa, naa)}, ikke {_STATUSNAVN[fra]}")

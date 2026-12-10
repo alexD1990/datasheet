@@ -20,10 +20,12 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import katalog, logg
+from .admin import admin
 from .config import Innstillinger
 from .kjoring import Avvist, Kjoremotor, Koblingslager, Svar
 from .nokkeltyper import NOKKELTYPER
 from .palogging import Bruker, Nokkelsett, Tokenkontroll, hent_bruker
+from .roller import Styring, roller
 
 log = logging.getLogger("datasheet")
 
@@ -43,10 +45,14 @@ def helse(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok", "metadatabase": "ok"})
 
 
+class MegUt(Bruker):
+    roller: list[str]
+
+
 @v1.get("/meg")
-def meg(bruker: Annotated[Bruker, Depends(hent_bruker)]) -> Bruker:
-    """Hvem tokenet tilhører og hvilke grupper det gir."""
-    return bruker
+def meg(request: Request, bruker: Annotated[Bruker, Depends(hent_bruker)]) -> MegUt:
+    """Hvem tokenet tilhører, hvilke grupper det gir og rollene i admin og styring."""
+    return MegUt(**bruker.model_dump(), roller=roller(bruker, request.app.state.innstillinger))
 
 
 # --- katalog og kjøring ---
@@ -173,11 +179,9 @@ class VerifiseringUt(BaseModel):
 
 
 @v1.get("/styring/logg/verifiser")
-def verifiser_logg(request: Request, bruker: InnloggetBruker) -> VerifiseringUt:
-    """Sjekker at hash-kjeden i revisjonsloggen er hel. Bare for gruppene i `DATASHEET_STYRING_GRUPPER`."""
+def verifiser_logg(request: Request, bruker: Styring) -> VerifiseringUt:
+    """Sjekker at hash-kjeden i revisjonsloggen er hel. Bare for rollen styring."""
     i: Innstillinger = request.app.state.innstillinger
-    if not set(bruker.grupper) & i.styringsgrupper:
-        raise HTTPException(403, "Du har ikke tilgang til styringsflaten")
     v = logg.verifiser(request.app.state.metadata, i.logg_nokkel)
     log.info("Logg verifisert av %s: ok=%s antall=%s", bruker.bruker_id, v.ok, v.antall)
     return VerifiseringUt(
@@ -234,4 +238,5 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
             max_age=600,
         )
     app.include_router(v1)
+    app.include_router(admin)
     return app

@@ -26,6 +26,7 @@ def test_gyldig_token_gir_bruker_og_grupper(klient: TestClient, utsteder: Utsted
         "bruker": "saksbehandler",
         "navn": "Sara Saksbehandler",
         "grupper": ["alle", "saksbehandlere"],
+        "roller": [],
     }
 
 

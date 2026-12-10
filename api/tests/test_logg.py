@@ -104,6 +104,7 @@ def test_hashen_dekker_alle_felt_i_utvalget(api: Engine, versjon: int) -> None:
         ("sql_hash", logg.sha256("SELECT 2")),
         ("forrige_hash", "1" * 64),
         ("grunn", "lagt til i ettertid"),
+        ("test", True),
     ]:
         assert logg.beregn_hash({**rad, felt: ny_verdi}, NOKKEL) != lagret.hash, felt
 
@@ -284,9 +285,37 @@ def _sha256_uten_nokkel(rad: dict) -> str:
     return logg.sha256(json.dumps(objekt, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 
 
-def test_rader_skrives_med_versjon_2(api: Engine, kjede: list[logg.LagretKjoring]) -> None:
+def test_rader_skrives_med_versjon_3(api: Engine, kjede: list[logg.LagretKjoring]) -> None:
     with api.connect() as conn:
-        assert conn.execute(text("SELECT DISTINCT hash_versjon FROM kjoring")).scalars().all() == [2]
+        assert conn.execute(text("SELECT DISTINCT hash_versjon FROM kjoring")).scalars().all() == [3]
+
+
+def test_testmerket_dekkes_av_hashen(eier: Engine, api: Engine, versjon: int) -> None:
+    lagret = logg.skriv(api, logg.NyKjoring(**{**_ny(versjon).__dict__, "test": True}), NOKKEL)
+    with api.connect() as conn:
+        assert conn.execute(text("SELECT test FROM kjoring WHERE id = :i"), {"i": lagret.id}).scalar_one()
+    assert logg.verifiser(api, NOKKEL).ok
+    _som_eier_uten_triggere(eier, "UPDATE kjoring SET test = false WHERE id = :i", {"i": lagret.id})
+    assert [f["id"] for f in logg.verifiser(api, NOKKEL).feil] == [lagret.id]
+
+
+def test_rader_med_versjon_2_verifiseres_fortsatt(
+    eier: Engine, api: Engine, kjede: list[logg.LagretKjoring]
+) -> None:
+    """Rader fra fase 1 og 2 (versjon 2, uten testmerke) er gyldige, men ikke med testmerke."""
+    _skriv_om_kjeden_fra(eier, kjede[0].id, lambda r: logg.beregn_hash(r, NOKKEL), hash_versjon=2)
+    assert logg.verifiser(api, NOKKEL).ok
+    with api.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT hash_versjon FROM kjoring WHERE id = :i"), {"i": kjede[0].id}
+            ).scalar_one()
+            == 2
+        )
+    _som_eier_uten_triggere(eier, "UPDATE kjoring SET test = true WHERE id = :i", {"i": kjede[0].id})
+    assert [(f["id"], f["feil"][:29]) for f in logg.verifiser(api, NOKKEL).feil] == [
+        (kjede[0].id, "innholdet er endret: testmerk")
+    ]
 
 
 def test_hashen_er_hmac_med_nokkelen(api: Engine, versjon: int) -> None:
@@ -342,7 +371,7 @@ def test_eier_kan_ikke_legge_til_rader(eier: Engine, api: Engine, kjede: list[lo
             text(
                 "INSERT INTO kjoring (kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, status, "
                 "sql_hash, forrige_hash, hash_versjon, hash) VALUES (:kjoring_id, :tid, :bruker_id, :bruker, "
-                ":versjon_id, CAST(:p AS jsonb), :formaal, :status, :sql_hash, :forrige_hash, 2, :hash)"
+                ":versjon_id, CAST(:p AS jsonb), :formaal, :status, :sql_hash, :forrige_hash, 3, :hash)"
             ),
             {**rad, "p": json.dumps(rad["parametre"])},
         )
@@ -351,10 +380,10 @@ def test_eier_kan_ikke_legge_til_rader(eier: Engine, api: Engine, kjede: list[lo
 
 
 def test_ukjent_versjon_avvises(eier: Engine, api: Engine, kjede: list[logg.LagretKjoring]) -> None:
-    _som_eier_uten_triggere(eier, "UPDATE kjoring SET hash_versjon = 3 WHERE id = :i", {"i": kjede[3].id})
+    _som_eier_uten_triggere(eier, "UPDATE kjoring SET hash_versjon = 4 WHERE id = :i", {"i": kjede[3].id})
     v = logg.verifiser(api, NOKKEL)
     assert [(f["id"], f["feil"]) for f in v.feil] == [
-        (kjede[3].id, "ukjent hash-versjon 3: raden kan ikke verifiseres")
+        (kjede[3].id, "ukjent hash-versjon 4: raden kan ikke verifiseres")
     ]
 
 

@@ -367,11 +367,11 @@ Status: i arbeid (branch `fase-3-admin-styring`, laget fra `fase-2-excel-tillegg
 Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_GRUPPER`, `DATASHEET_STYRING_GRUPPER`); hvert endepunkt krever en rolle, ellers 403. Ingen oppslag ut av sonen: gruppenavn skrives inn av dataansvarlig. Admin-web i `admin/`, servert av API-bildet under `/admin/`.
 
 - [x] Migrering `0005`: visningsnavn på tilgang, testmerke i `kjoring` (hash-versjon 3), `godkjenning` (bare tillegg), `styringslogg` (bare tillegg, hash-kjede), `avvik` utvidet, `overvaket_nokkel`; rettigheter for `datasheet_api`
-- [ ] Roller i oppsettet, `/meg` med roller, 403 uten rolle
-- [ ] API: utkast (opprett, endre, ny versjon fra eksisterende) med SQL-, parameter- og nøkkeltypekontroll
-- [ ] API: godkjenningsflyt (send, godkjenn, avvis med begrunnelse, trekk tilbake, trekk publisert) med norske feilmeldinger
-- [ ] API: tilganger med gruppe-ID, visningsnavn, formålskrav og radgrense
-- [ ] API: testkjøring med lav radgrense, logget og merket som test; advarsel ved flere rader per nøkkel (B19)
+- [x] Roller i oppsettet, `/meg` med roller, 403 uten rolle
+- [x] API: utkast (opprett, endre, ny versjon fra eksisterende) med SQL-, parameter- og nøkkeltypekontroll
+- [x] API: godkjenningsflyt (send, godkjenn, avvis med begrunnelse, trekk tilbake, trekk publisert) med norske feilmeldinger
+- [x] API: tilganger med gruppe-ID, visningsnavn, formålskrav og radgrense
+- [x] API: testkjøring med lav radgrense, logget og merket som test; advarsel ved flere rader per nøkkel (B19)
 - [ ] API: styringslogg, logg med søk og filter, CSV-eksport uten formelinjeksjon, verifisering av begge kjedene
 - [ ] API: statistikk per spørring, bruker og uke
 - [ ] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
