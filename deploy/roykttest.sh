@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Røyktest for fase 0: starter docker compose, venter på helsesjekkene, henter et token for
-# saksbehandler fra Keycloak, kaller /api/v1/meg og sjekker at gruppen kommer tilbake.
+# Røyktest (port 0 og port 1): starter docker compose, venter på helsesjekkene og prøver API-et
+# med testbrukerne fra Keycloak: /meg, katalogen, en kjøring med parameterskjema, en berikelse
+# med en ugyldig nøkkel, at analytiker nektes, og at revisjonsloggen verifiseres som hel.
 #
 #   bash deploy/roykttest.sh          # lar miljøet kjøre videre etterpå
 #   bash deploy/roykttest.sh --ned    # stopper miljøet til slutt (beholder dataene)
@@ -28,6 +29,32 @@ feil() {
 
 # Leser én verdi fra env-filen uten å kjøre filen som skript.
 env_verdi() { sed -n "s/^$1=//p" "$ENV_FIL" | tail -n1; }
+
+# Leser JSON fra stdin og skriver uttrykket (Python, med svaret som `s`).
+json_hent() { python3 -c "import json,sys; s=json.load(sys.stdin); print($1)"; }
+
+# Henter et tilgangstoken fra Keycloak for en testbruker.
+hent_token() {
+    local bruker=$1 passord svar
+    passord=$(env_verdi "$2")
+    [[ -n "$passord" ]] || feil "$2 mangler i $(basename "$ENV_FIL")"
+    svar=$(curl -s -X POST "$KEYCLOAK/realms/datasheet/protocol/openid-connect/token" \
+        --data-urlencode grant_type=password \
+        --data-urlencode client_id=datasheet-roykttest \
+        --data-urlencode "username=$bruker" \
+        --data-urlencode "password=$passord" \
+        --data-urlencode scope=openid)
+    printf '%s' "$svar" | json_hent 's["access_token"]' 2>/dev/null || feil "fikk ikke token for $bruker: $svar"
+}
+
+# POST med JSON og token. Legger svaret i $SVAR og statuskoden i $KODE.
+post() {
+    local r
+    r=$(curl -s -w '\n%{http_code}' -X POST -H "Authorization: Bearer $1" -H 'Content-Type: application/json' \
+        --data "$3" "$API$2")
+    KODE=${r##*$'\n'}
+    SVAR=${r%$'\n'*}
+}
 
 if [[ "${1:-}" == "--ned" ]]; then
     trap 'echo "Stopper miljøet"; dc stop >/dev/null' EXIT
@@ -57,6 +84,8 @@ ok "alle tjenester er friske: ${TJENESTER[*]}"
 
 [[ "$(dc ps -a --format '{{.State}} {{.ExitCode}}' migrering)" == "exited 0" ]] || feil "migreringen gikk ikke gjennom"
 ok "migreringen gikk gjennom"
+[[ "$(dc ps -a --format '{{.State}} {{.ExitCode}}' demosporringer)" == "exited 0" ]] || feil "demospørringene ble ikke laget"
+ok "demospørringene er laget"
 
 svar=$(curl -sf "$API/api/v1/helse") || feil "/api/v1/helse svarer ikke"
 [[ "$svar" == *'"status":"ok"'* ]] || feil "/api/v1/helse: $svar"
@@ -70,22 +99,62 @@ kode=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ikke.et.
 [[ "$kode" == "401" ]] || feil "/api/v1/meg med ugyldig token ga $kode, ventet 401"
 ok "/api/v1/meg med ugyldig token gir 401"
 
-passord=$(env_verdi TEST_SAKSBEHANDLER_PASSORD)
-[[ -n "$passord" ]] || feil "TEST_SAKSBEHANDLER_PASSORD mangler i $(basename "$ENV_FIL")"
-tokensvar=$(curl -s -X POST "$KEYCLOAK/realms/datasheet/protocol/openid-connect/token" \
-    --data-urlencode grant_type=password \
-    --data-urlencode client_id=datasheet-roykttest \
-    --data-urlencode username=saksbehandler \
-    --data-urlencode "password=$passord" \
-    --data-urlencode scope=openid)
-token=$(printf '%s' "$tokensvar" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
-[[ -n "$token" ]] || feil "fikk ikke token fra Keycloak: $tokensvar"
+token=$(hent_token saksbehandler TEST_SAKSBEHANDLER_PASSORD)
 ok "hentet token for saksbehandler fra Keycloak"
 
 meg=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/meg") || feil "/api/v1/meg avviste tokenet"
 [[ "$meg" == *'"bruker":"saksbehandler"'* ]] || feil "/api/v1/meg ga feil bruker: $meg"
 [[ "$meg" == *'"grupper":["saksbehandlere"]'* ]] || feil "/api/v1/meg ga ikke gruppen saksbehandlere: $meg"
 ok "/api/v1/meg: $meg"
+
+# --- port 1: katalog, kjøring, berikelse, tilgang og logg ---
+
+katalog=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/katalog") || feil "/api/v1/katalog svarer ikke"
+antall=$(printf '%s' "$katalog" | json_hent 'len(s)')
+[[ "$antall" == "3" ]] || feil "katalogen for saksbehandler har $antall spørringer, ventet 3: $katalog"
+ok "katalogen viser saksbehandler 3 spørringer"
+id_for() { printf '%s' "$katalog" | json_hent "next(o['id'] for o in s if o['navn'] == '$1')"; }
+id_person=$(id_for "Person fra fødselsnummer")
+id_virksomhet=$(id_for "Virksomheter stiftet i en periode")
+
+fnr=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/katalog?nokkeltype=fnr" | json_hent '[o["navn"] for o in s]')
+[[ "$fnr" == "['Person fra fødselsnummer']" ]] || feil "katalogen filtrert på fnr: $fnr"
+ok "katalogen filtrert på fnr gir bare personberikelsen"
+
+post "$token" "/api/v1/kjor/$id_virksomhet" '{"parametre": {"fra": "2000-01-01", "til": "2025-12-31", "orgform": "AS"}}'
+svar=$SVAR
+[[ "$KODE" == "200" ]] || feil "kjøring ga $KODE: $svar"
+rader=$(printf '%s' "$svar" | json_hent 's["antall_rader"] if all(r[2] == "AS" for r in s["rader"]) else -1')
+((rader > 0)) || feil "kjøringen ga ingen rader eller feil orgform: $svar"
+ok "kjøring med parameterskjema: $rader virksomheter (AS)"
+
+mapfile -t personer < <(dc exec -T varehus psql -U varehus -d varehus -tAc "SELECT fnr FROM datasheet.person ORDER BY fnr LIMIT 2")
+((${#personer[@]} == 2)) || feil "fant ikke fødselsnumre i demo-varehuset"
+nokler="[\"${personer[0]}\", \"${personer[1]:0:6} ${personer[1]:6}\", \"12345678901\"]"
+post "$token" "/api/v1/berik/$id_person" "{\"nokler\": $nokler}"
+svar=$SVAR
+[[ "$KODE" == "400" && "$svar" == *"Formål"* ]] || feil "berikelse uten formål ga $KODE: $svar"
+ok "berikelse uten formål avvises (400)"
+post "$token" "/api/v1/berik/$id_person" "{\"nokler\": $nokler, \"formaal\": \"Røyktest 1\"}"
+svar=$SVAR
+[[ "$KODE" == "200" ]] || feil "berikelse ga $KODE: $svar"
+resultat=$(printf '%s' "$svar" | json_hent '(len(s["rader"]), [u["verdi"] for u in s["ugyldige_nokler"]], s["kolonner"][0])')
+[[ "$resultat" == "(2, ['12345678901'], 'nokkel')" ]] || feil "berikelsen ga uventet svar: $svar"
+ok "berikelse: 2 personer, 1 ugyldig nøkkel med grunn"
+
+analytiker=$(hent_token analytiker TEST_ANALYTIKER_PASSORD)
+post "$analytiker" "/api/v1/kjor/$id_virksomhet" '{"parametre": {"fra": "2000-01-01", "til": "2025-12-31"}}'
+svar=$SVAR
+[[ "$KODE" == "403" ]] || feil "analytiker fikk $KODE, ventet 403: $svar"
+ok "analytiker nektes kjøring (403)"
+kode=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$API/api/v1/styring/logg/verifiser")
+[[ "$kode" == "403" ]] || feil "saksbehandler fikk $kode på styringsflaten, ventet 403"
+ok "saksbehandler nektes styringsflaten (403)"
+
+dataansvarlig=$(hent_token dataansvarlig TEST_DATAANSVARLIG_PASSORD)
+svar=$(curl -sf -H "Authorization: Bearer $dataansvarlig" "$API/api/v1/styring/logg/verifiser") || feil "verifisering feilet"
+[[ "$(printf '%s' "$svar" | json_hent 's["ok"] and s["antall"] >= 4')" == "True" ]] || feil "loggen er ikke hel: $svar"
+ok "revisjonsloggen er hel: $(printf '%s' "$svar" | json_hent 'str(s["antall"]) + " rader, siste hash " + s["siste_hash"][:12]')"
 
 side=$(curl -sf "$ADDIN/") || feil "addin-web svarer ikke"
 [[ "$side" == *"Datasheet"* ]] || feil "addin-web serverer ikke plassholdersiden"
