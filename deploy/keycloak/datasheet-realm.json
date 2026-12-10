@@ -1,0 +1,142 @@
+{
+  "realm": "datasheet",
+  "displayName": "Datasheet (lokal utvikling)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "nb",
+    "en"
+  ],
+  "defaultLocale": "nb",
+  "groups": [
+    {
+      "name": "saksbehandlere",
+      "path": "/saksbehandlere"
+    },
+    {
+      "name": "analytikere",
+      "path": "/analytikere"
+    },
+    {
+      "name": "dataansvarlige",
+      "path": "/dataansvarlige"
+    }
+  ],
+  "users": [
+    {
+      "username": "saksbehandler",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sara",
+      "lastName": "Saksbehandler",
+      "email": "saksbehandler@datasheet.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test-saksbehandler-ikke-hemmelig",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/saksbehandlere"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "analytiker",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Anders",
+      "lastName": "Analytiker",
+      "email": "analytiker@datasheet.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test-analytiker-ikke-hemmelig",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/analytikere"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "dataansvarlig",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Dina",
+      "lastName": "Dataansvarlig",
+      "email": "dataansvarlig@datasheet.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test-dataansvarlig-ikke-hemmelig",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dataansvarlige"
+      ],
+      "requiredActions": []
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "datasheet-addin",
+      "name": "Datasheet Excel-tillegg og admin-web",
+      "description": "Offentlig klient. Passordinnlogging (direct access grants) er bare slått på for lokal test og røyktest.",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://localhost:3000/*",
+        "http://localhost:8000/*"
+      ],
+      "webOrigins": [
+        "https://localhost:3000",
+        "http://localhost:8000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "grupper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "publikum-datasheet-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "datasheet-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}
