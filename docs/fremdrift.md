@@ -252,11 +252,11 @@ All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), 
 - [x] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
 - [x] Nøkkeltyper og gjenkjenning av typen i en markering
 - [x] API-klient og norske feilmeldinger (401, 403, 429, 502, 504, nett)
-- [ ] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
-- [ ] «Berik kolonne» fra oppgaveruten og høyreklikk
-- [ ] «Oppdater»
+- [x] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
+- [x] «Berik kolonne» fra oppgaveruten og høyreklikk
+- [x] «Oppdater»
 - [ ] Manifest med oppgaverute og høyreklikkmeny; adressen settes ved bygging eller utrulling; validering
-- [ ] Nettleservariant med falsk arbeidsbok
+- [x] Nettleservariant med falsk arbeidsbok
 - [ ] `addin-web`: byggesteg, oppsett og manifest fra miljøet, CSP bare for det som trengs
 - [ ] HTTPS i utvikling: Vite leser sertifikatstien fra miljøet
 - [ ] Playwright mot compose; røyktesten sjekker oppgaverute og manifest

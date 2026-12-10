@@ -1,0 +1,10 @@
+{
+  "api": "http://localhost:8000",
+  "palogging": "keycloak",
+  "keycloak": {
+    "utsteder": "http://localhost:8080/realms/datasheet",
+    "klientId": "datasheet-addin",
+    "scope": "openid"
+  },
+  "maksNoklerPerKall": 5000
+}
