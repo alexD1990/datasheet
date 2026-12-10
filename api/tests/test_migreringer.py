@@ -196,6 +196,20 @@ def test_kjoring_krever_gyldig_sql_hash(engine: Engine) -> None:
     _feiler(engine, sql, {"v": versjon, "s": "SELECT 1", "f": "1" * 64, "h": "2" * 64})
 
 
+def test_kjeden_kan_ikke_forgrene_seg(engine: Engine) -> None:
+    forrige = uuid.uuid4().hex * 2
+    with engine.begin() as conn:
+        versjon = _versjon(conn, "publisert")
+        _kjoring(conn, versjon, forrige=forrige)
+    melding = _feiler(
+        engine,
+        "INSERT INTO kjoring (bruker, versjon_id, status, sql_hash, forrige_hash, hash) "
+        "VALUES ('x', :v, 'ok', :s, :f, :h)",
+        {"v": versjon, "s": SQLHASH, "f": forrige, "h": uuid.uuid4().hex * 2},
+    )
+    assert "forrige_hash" in melding
+
+
 # --- versjoner er låst når de ikke lenger er utkast (B9) ---
 
 

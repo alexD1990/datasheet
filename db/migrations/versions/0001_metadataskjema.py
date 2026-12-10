@@ -145,7 +145,8 @@ def upgrade() -> None:
         # SHA-256 (heksadesimal) av SQL-teksten som faktisk ble kjørt. Er med i hash-kjeden.
         sa.Column("sql_hash", sa.CHAR(64), nullable=False),
         # SHA-256 i heksadesimal. Første rad i kjeden har forrige_hash = 64 nuller.
-        sa.Column("forrige_hash", sa.CHAR(64), nullable=False),
+        # Unik, så kjeden ikke kan forgrene seg: hver rad har høyst én etterfølger.
+        sa.Column("forrige_hash", sa.CHAR(64), nullable=False, unique=True),
         sa.Column("hash", sa.CHAR(64), nullable=False, unique=True),
         sa.CheckConstraint(f"status IN {KJORINGSSTATUS}", name="gyldig_status"),
         sa.CheckConstraint(
