@@ -13,14 +13,30 @@ export function envVerdi(navn: string): string {
   return linje.slice(navn.length + 1).trim();
 }
 
-export function personFnr(antall: number): string[] {
+/** Kjører en fast SQL-setning i demo-varehuset (bare testdata, ingen brukerdata i SQL-en). */
+function varehus(sql: string): string[] {
   const env = existsSync(`${DEPLOY}/.env`) ? `${DEPLOY}/.env` : `${DEPLOY}/.env.example`;
   const ut = execFileSync(
     "docker",
-    ["compose", "-f", `${DEPLOY}/docker-compose.yml`, "--env-file", env, "exec", "-T", "varehus", "psql", "-U", "varehus", "-d", "varehus", "-tAc", `SELECT fnr FROM datasheet.person ORDER BY fnr LIMIT ${String(antall)}`],
+    ["compose", "-f", `${DEPLOY}/docker-compose.yml`, "--env-file", env, "exec", "-T", "varehus", "psql", "-U", "varehus", "-d", "varehus", "-tAc", sql],
     { encoding: "utf8" },
   );
   return ut.split("\n").map((s) => s.trim()).filter(Boolean);
+}
+
+export function personFnr(antall: number): string[] {
+  return varehus(`SELECT fnr FROM datasheet.person ORDER BY fnr LIMIT ${String(antall)}`);
+}
+
+/** Et orgnr med akkurat én konto og et med flere, med antallet. */
+export function orgnrMedKontoer(): { ett: string; flere: string; antall: number } {
+  const linjer = varehus(
+    "(SELECT eier_orgnr, count(*) FROM datasheet.konto_eier WHERE eier_orgnr IS NOT NULL GROUP BY 1 HAVING count(*) = 1 ORDER BY 1 LIMIT 1) " +
+      "UNION ALL (SELECT eier_orgnr, count(*) FROM datasheet.konto_eier WHERE eier_orgnr IS NOT NULL GROUP BY 1 HAVING count(*) > 1 ORDER BY 1 LIMIT 1)",
+  ).map((l) => l.split("|"));
+  const [ett, flere] = linjer;
+  if (!ett?.[0] || !flere?.[0] || !flere[1]) throw new Error("fant ikke orgnr med kontoer i demo-varehuset");
+  return { ett: ett[0], flere: flere[0], antall: Number(flere[1]) };
 }
 
 /** Logger inn i nettleservarianten gjennom Keycloak-vinduet. */

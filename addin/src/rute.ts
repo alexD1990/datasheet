@@ -487,9 +487,9 @@ export class Oppgaverute {
       await this.a.excel.merk(m.ark, utfall.ugyldige.map((i) => ({ rad: m.rad + i, kolonne: kol + bredde - 1 })));
     }
     const tekst = [
-      `${utfall.antallTreff + utfall.antallFlereTreff} med treff`,
+      `${String(utfall.antallTreff)} med treff`,
       utfall.antallUtenTreff ? `${utfall.antallUtenTreff} uten treff` : "",
-      utfall.antallFlereTreff ? `${utfall.antallFlereTreff} med flere treff (viser første)` : "",
+      utfall.antallFlereTreff ? `${String(utfall.antallFlereTreff)} med flere treff (ikke fylt ut – bruk Hent data)` : "",
       utfall.ugyldige.length ? `${utfall.ugyldige.length} ugyldige (merket i kolonnen ${utfall.kolonner.at(-1) ?? ""})` : "",
     ].filter(Boolean);
     this.vis(utfall.ugyldige.length ? "advarsel" : "ok", {

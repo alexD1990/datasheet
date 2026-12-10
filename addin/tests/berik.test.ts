@@ -32,10 +32,13 @@ describe("kobling av berikelsesrader via nokkel", () => {
     expect([u.antallTreff, u.antallUtenTreff, u.antallFlereTreff]).toEqual([3, 1, 0]);
   });
 
-  it("flere treff: første rad og antall i statuskolonnen; radene i arket flyttes aldri", () => {
-    const u = koble([a], analyser([a]), [svar([[a, "Ola", "N"], [a, "Ola", "M"]])]);
-    expect(u.rader).toEqual([["Ola", "N", "2 treff, viser første"]]);
-    expect(u.antallFlereTreff).toBe(1);
+  it("flere treff (B19): ingen verdier, bare antall i statuskolonnen; radene i arket flyttes aldri", () => {
+    const u = koble([a, b], analyser([a, b]), [svar([[a, "Ola", "N"], [b, "Kari", "N"], [a, "Ola", "M"], [a, "Per", "M"]])]);
+    expect(u.rader).toEqual([
+      [null, null, "3 treff – bruk Hent data"],
+      ["Kari", "N", null],
+    ]);
+    expect([u.antallTreff, u.antallFlereTreff]).toEqual([1, 1]);
   });
 
   it("serveren har det siste ordet om ugyldige nøkler", () => {

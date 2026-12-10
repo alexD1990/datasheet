@@ -1,6 +1,6 @@
 // Ende-til-ende i nettleservarianten mot compose: Keycloak, ekte API og demo-varehuset.
 import { expect, test } from "@playwright/test";
-import { celle, fyll, loggInn, marker, personFnr } from "./hjelp";
+import { celle, fyll, loggInn, marker, orgnrMedKontoer, personFnr } from "./hjelp";
 
 // Excel tillater høyst 31 tegn i et arknavn.
 const ARK = "Virksomheter stiftet i en perio";
@@ -73,6 +73,31 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   await expect(melding.getByTestId("kjoring-id")).not.toHaveText(forsteKjoring ?? "");
   await expect(celle(side, "A1")).toHaveText("orgnr");
   await expect(celle(side, "C2")).toHaveText("AS");
+});
+
+test("flere treff per nøkkel fyller ingen verdier (B19)", async ({ page: side }) => {
+  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  const rute = side.getByRole("complementary", { name: "Oppgaverute" });
+  const { ett, flere, antall } = orgnrMedKontoer();
+  await fyll(side, "A1", [["Organisasjonsnummer"], [ett], [flere]]);
+  await marker(side, "A1:A3");
+  await rute.getByRole("tab", { name: "Berik kolonne" }).click();
+  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
+  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveText(["Kontoer for organisasjonsnummer"]);
+  await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 2");
+  await rute.getByRole("button", { name: "Berik kolonne" }).click();
+  await expect(side.getByTestId("melding")).toContainText("1 med flere treff");
+  await expect(celle(side, "B1")).toHaveText("kontonummer");
+  await expect(celle(side, "B2")).not.toBeEmpty();
+  await expect(celle(side, "B3")).toBeEmpty();
+  await expect(celle(side, "C3")).toBeEmpty();
+  const status = await side.evaluate(() => {
+    const x = (window as unknown as { datasheetExcel: { finnArk: (n: string) => { verdi: (r: number, k: number) => unknown; storrelse: () => { kolonner: number } } } }).datasheetExcel;
+    const ark = x.finnArk("Ark1");
+    const k = ark.storrelse().kolonner - 1;
+    return [ark.verdi(1, k), ark.verdi(2, k)];
+  });
+  expect(status).toEqual([null, `${String(antall)} treff – bruk Hent data`]);
 });
 
 test("manglende formål blir stoppet", async ({ page: side }) => {

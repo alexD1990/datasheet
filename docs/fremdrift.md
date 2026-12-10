@@ -264,6 +264,14 @@ All Excel-kode ligger bak grensesnittet `ExcelFlate` (Office.js og en falsk i mi
 - [x] Dokumentasjon og «Det Alex må gjøre»
 - [ ] **Port 2** (ekte bruker i ekte Excel med Entra): ikke mulig i denne økten
 
+### Rettelser etter gjennomgang
+
+- [x] A1 B18–B20 i `docs/beslutninger.md`; retningsregelen i CLAUDE.md presisert
+- [x] A2 B19 i tillegget: flere treff fyller ingen verdier, statuskolonnen sier «N treff – bruk Hent data» (Vitest og Playwright)
+- [ ] A3 «Oppdater» uten plass tilbyr nytt ark
+- [ ] A4 Node 22 i bygg, CI og `engines`/`.nvmrc`; nyere verktøy
+- [ ] Alt grønt: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer
+
 ### Valg tatt underveis
 
 - V56 – Tillegget er skrevet i vanlig TypeScript med DOM, uten rammeverk (React, Fluent UI). Den eneste kjøretidsavhengigheten er `@azure/msal-browser`, og den lastes bare når Entra er valgt. Alternativer: React med Fluent UI. Hvorfor: oppgaven ba om få avhengigheter; oppgaveruten er liten, og hver avhengighet må godkjennes av kundens sikkerhetsfolk. Bør bli beslutning: nei

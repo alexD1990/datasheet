@@ -5,11 +5,16 @@
 // - Tomme celler hoppes over og får tomme celler i de nye kolonnene.
 // - Første celle i markeringen er en overskrift hvis den har bokstaver og ikke er en gyldig nøkkel.
 // - Typen er den flest verdier er gyldige for. Likt: fnr, så orgnr, så kontonr.
-// - Én treff: verdiene. Ingen treff: «Ingen treff» i statuskolonnen. Flere treff: verdiene fra
-//   første rad og «N treff, viser første» i statuskolonnen. Radene i arket flyttes aldri.
+// - Én treff: verdiene. Ingen treff: «Ingen treff» i statuskolonnen. Flere treff (B19): ingen
+//   verdier, og «N treff – bruk Hent data» i statuskolonnen. Uten ORDER BY er «første rad»
+//   tilfeldig, og en verdi som ser riktig ut, men er feil, er verre enn en tom celle.
+//   Radene i arket flyttes aldri, og rader settes aldri inn.
 // - Ugyldige nøkler (fra serveren, som har det siste ordet): «Ugyldig: <grunn>» i statuskolonnen.
 import type { Celleverdi } from "./excel/flate";
 import { NOKKELTYPER, erTom, proev, type Nokkeltype } from "./nokkeltyper";
+
+/** Statusteksten ved flere treff for én nøkkel (B19). */
+export const flereTreff = (n: number): string => `${String(n)} treff – bruk Hent data`;
 
 export const STATUSKOLONNE = "Datasheet-status";
 
@@ -130,7 +135,7 @@ export function koble(
       rader.push([...(funnet[0] ?? tom()), null]);
     } else {
       antallFlereTreff++;
-      rader.push([...(funnet[0] ?? tom()), `${funnet.length} treff, viser første`]);
+      rader.push([...tom(), flereTreff(funnet.length)]);
     }
   });
   return { kolonner: [...nye, STATUSKOLONNE], rader, ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
