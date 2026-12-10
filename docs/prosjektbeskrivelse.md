@@ -88,6 +88,7 @@ Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus. Sj
 | --- | --- | --- |
 | GET | `/api/v1/katalog` | Spørringer brukeren har tilgang til |
 | GET | `/api/v1/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne |
+| GET | `/api/v1/katalog/{id}` | Én spørring med parameterskjemaet (brukes når en tabell oppdateres) |
 | POST | `/api/v1/kjor/{id}` | `{parametre, formaal}` → rader |
 | POST | `/api/v1/berik/{id}` | `{nokler, formaal}` → rader per nøkkel |
 

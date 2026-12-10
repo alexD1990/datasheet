@@ -122,13 +122,26 @@ def hent_katalog(
     i: Innstillinger = request.app.state.innstillinger
     with request.app.state.metadata.connect() as conn:
         oppforinger = katalog.hent_katalog(conn, bruker.grupper, i.dataklasser, nokkeltype)
-    return [
-        KatalogUt(
-            **{k: v for k, v in o.__dict__.items() if k != "parametere"},
-            parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
-        )
-        for o in oppforinger
-    ]
+    return [_katalog_ut(o) for o in oppforinger]
+
+
+@v1.get("/katalog/{sporring_id}")
+def hent_katalogoppforing(request: Request, sporring_id: int, bruker: InnloggetBruker) -> KatalogUt:
+    """Én publisert spørring med parameterskjemaet, hvis brukeren har tilgang til den. Ellers 404,
+    så ID-er ikke avslører hva som finnes."""
+    i: Innstillinger = request.app.state.innstillinger
+    with request.app.state.metadata.connect() as conn:
+        oppforinger = katalog.hent_katalog(conn, bruker.grupper, i.dataklasser, sporring_id=sporring_id)
+    if not oppforinger:
+        raise HTTPException(404, "Fant ingen spørring med denne ID-en som du har tilgang til")
+    return _katalog_ut(oppforinger[0])
+
+
+def _katalog_ut(o: katalog.KatalogOppforing) -> KatalogUt:
+    return KatalogUt(
+        **{k: v for k, v in o.__dict__.items() if k != "parametere"},
+        parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
+    )
 
 
 @v1.post("/kjor/{sporring_id}")

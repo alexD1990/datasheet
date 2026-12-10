@@ -221,8 +221,10 @@ def hent_katalog(
     grupper: Sequence[str],
     tillatte_dataklasser: Iterable[str],
     nokkeltype: str | None = None,
+    sporring_id: int | None = None,
 ) -> list[KatalogOppforing]:
-    """Publiserte spørringer som minst én av gruppene har tilgang til, med godkjent dataklasse."""
+    """Publiserte spørringer som minst én av gruppene har tilgang til, med godkjent dataklasse.
+    Med `sporring_id`: bare den spørringen (tom liste hvis brukeren ikke kan se den)."""
     rader = conn.execute(
         text(
             "SELECT s.id, s.navn, s.beskrivelse, s.domene, v.versjon, v.inn_nokkeltype, v.dataklasse, "
@@ -231,9 +233,15 @@ def hent_katalog(
             "JOIN tilgang t ON t.sporring_id = s.id AND t.ad_gruppe = ANY(:grupper) "
             "WHERE v.dataklasse = ANY(:klasser) "
             "AND (CAST(:nokkeltype AS text) IS NULL OR v.inn_nokkeltype = :nokkeltype) "
+            "AND (CAST(:sporring_id AS integer) IS NULL OR s.id = :sporring_id) "
             "GROUP BY s.id, v.id ORDER BY s.navn"
         ),
-        {"grupper": list(grupper), "klasser": list(tillatte_dataklasser), "nokkeltype": nokkeltype},
+        {
+            "grupper": list(grupper),
+            "klasser": list(tillatte_dataklasser),
+            "nokkeltype": nokkeltype,
+            "sporring_id": sporring_id,
+        },
     ).all()
     return [
         KatalogOppforing(

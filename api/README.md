@@ -7,6 +7,7 @@ FastAPI-tjenesten som står i kundens sikre sone. Alle ruter ligger under `/api/
 | `GET /api/v1/helse` | 200 når metadatabasen svarer, ellers 503 |
 | `GET /api/v1/meg` | Kontrollerer tokenet og returnerer `bruker_id` (stabil), `bruker`, `navn` og `grupper` |
 | `GET /api/v1/katalog` | Publiserte spørringer brukeren har tilgang til; `?nokkeltype=fnr\|orgnr\|kontonr` gir berikelsene for en nøkkeltype |
+| `GET /api/v1/katalog/{id}` | Én spørring med parameterskjemaet; 404 hvis den ikke finnes eller brukeren ikke har tilgang |
 | `POST /api/v1/kjor/{id}` | Kjører en spørring med parameterskjema: `{"parametre": {...}, "formaal": "..."}` |
 | `POST /api/v1/berik/{id}` | Beriker en nøkkelliste: `{"nokler": [...], "parametre": {...}, "formaal": "..."}`; svaret har `ugyldige_nokler` |
 | `GET /api/v1/styring/logg/verifiser` | Sjekker hash-kjeden i revisjonsloggen. Bare for gruppene i `DATASHEET_STYRING_GRUPPER` |

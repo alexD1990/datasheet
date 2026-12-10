@@ -245,7 +245,7 @@ Status: i arbeid (branch `fase-2-excel-tillegg`). Bygges slik at alt kan kjøres
 All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), all pålogging bak `Palogging` (Keycloak med PKCE og Entra med Nested App Authentication). Resten av tillegget kjenner bare grensesnittene.
 
 - [ ] API: CORS med tillatte opphav fra oppsettet, uten jokertegn
-- [ ] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
+- [x] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
 - [ ] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
 - [ ] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
 - [ ] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
