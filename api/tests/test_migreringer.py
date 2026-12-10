@@ -30,11 +30,8 @@ def _alembic(url: str) -> Config:
 
 
 @pytest.fixture(scope="module")
-def engine(metadata_url: str) -> Iterator[Engine]:
-    cfg = _alembic(metadata_url)
-    command.downgrade(cfg, "base")
-    command.upgrade(cfg, "head")
-    e = create_engine(metadata_url)
+def engine(ny_metadatabase: str) -> Iterator[Engine]:
+    e = create_engine(ny_metadatabase)
     yield e
     e.dispose()
 

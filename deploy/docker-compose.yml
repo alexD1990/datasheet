@@ -8,7 +8,9 @@
 
 name: datasheet
 
-x-metadata-url: &metadata-url postgresql+psycopg://datasheet:${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}@metadata:5432/datasheet
+# Migreringene kjører som eieren av skjemaet; API-et som datasheet_api, som ikke eier noe (B9).
+x-metadata-eier-url: &metadata-eier-url postgresql+psycopg://datasheet:${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}@metadata:5432/datasheet
+x-metadata-api-url: &metadata-api-url postgresql+psycopg://datasheet_api:${DATASHEET_API_DB_PASSORD:?Sett DATASHEET_API_DB_PASSORD i deploy/.env}@metadata:5432/datasheet
 
 services:
   metadata:
@@ -17,8 +19,10 @@ services:
       POSTGRES_USER: datasheet
       POSTGRES_PASSWORD: ${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}
       POSTGRES_DB: datasheet
+      DATASHEET_API_DB_PASSORD: ${DATASHEET_API_DB_PASSORD:?Sett DATASHEET_API_DB_PASSORD i deploy/.env}
     volumes:
       - metadata-data:/var/lib/postgresql/data
+      - ./metadata/api-bruker.sh:/docker-entrypoint-initdb.d/api-bruker.sh:ro
     ports:
       - "127.0.0.1:5434:5432"
     healthcheck:
@@ -81,7 +85,7 @@ services:
     pull_policy: never
     command: ["alembic", "upgrade", "head"]
     environment:
-      DATASHEET_METADATA_URL: *metadata-url
+      DATASHEET_METADATA_URL: *metadata-eier-url
     depends_on:
       metadata:
         condition: service_healthy
@@ -93,7 +97,7 @@ services:
       context: ..
       dockerfile: api/Dockerfile
     environment:
-      DATASHEET_METADATA_URL: *metadata-url
+      DATASHEET_METADATA_URL: *metadata-api-url
       DATASHEET_OIDC_ISSUER: http://localhost:8080/realms/datasheet
       DATASHEET_OIDC_AUDIENCE: datasheet-api
       DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
