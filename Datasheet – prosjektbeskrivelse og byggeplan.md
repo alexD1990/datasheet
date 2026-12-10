@@ -1,0 +1,270 @@
+# Datasheet – prosjektbeskrivelse og byggeplan
+
+Dec 10, 2026 · @Alex · Arbeidsnavn
+
+## Sammendrag
+
+Datasheet gir saksbehandlere svar fra datavarehuset rett i Excel, uten SQL og uten egen databasetilgang. Analytikere skriver og vedlikeholder godkjente spørringer, dataansvarlige styrer hvem som får kjøre dem, og hver kjøring logges med formål.
+
+Løsningen er selvhostet: den kjører i kundens eget nettverk, og data forlater aldri virksomheten. Tjenesten står i sikker sone ved siden av datavarehuset, og saksbehandleren får svar på laptopen gjennom en godkjent kanal, slik OBI gjør i dag. Den bygger videre på kontoscript, som allerede viser kjernegrepet: marker en kolonne, høyreklikk og få den beriket med data fra databasen.
+
+Målet med første versjon er en pilot hos én kunde, med 10–20 spørringer i bruk av ekte saksbehandlere.
+
+## Problem og målgruppe
+
+Saksbehandlere trenger data fra datavarehuset, men har verken tilgang eller kunnskap til å kjøre SQL. De må gå via en analytiker, venter lenge og får ofte aldri svar. Analytikerne bruker samtidig mye tid på enkeltuttrekk.
+
+Microsofts egne verktøy (Power Query) løser ikke dette: de krever at hver bruker har lesetilgang til tabellene, og det er nettopp det dataansvarlig ikke vil gi. I store etater forlater skarpe data dessuten bare sikker sone (VDI) gjennom godkjente kanaler. OBI (Oracle Business Intelligence) er en slik kanal i dag, men gir bare ferdige tabeller filtrert på enkle kriterier som årstall.
+
+| Rolle | Hva de trenger | Hvor de jobber |
+| --- | --- | --- |
+| Saksbehandler | Berike egne lister (fødselsnr., orgnr., kontonr.) og hente ferdige uttrekk | Excel-tillegget |
+| Analytiker | Skrive spørringen én gang og slippe gjentatte forespørsler | Admin-web |
+| Dataansvarlig | Kontroll på hvem som ser hva, og et revisjonsspor som tåler kontroll | Styringsflaten |
+| IT/drift | Noe som er lett å installere, oppdatere og sikre | Docker/Kubernetes |
+
+Kjøperen er dataansvarlig og IT, ikke saksbehandleren. Målgruppen er etater og banker: der finnes strenge krav til hvem som ser hva, mange saksbehandlere og analytikere som er en flaskehals. Banker kan være en raskere vei inn (antihvitvasking, kundekontroll), og bankallianser som SpareBank 1 og Eika kan gi mange banker gjennom én avtale. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen, fordi Power Query og Power BI dekker mye av behovet der.
+
+## Løsning og prinsipper
+
+Fem prinsipper styrer alle designvalg:
+
+1. **Tilgang til spørring, ikke til tabell.** Brukeren får lov til å kjøre en godkjent spørring. API-et kjører den med en egen tjenestekonto som bare kan lese.
+2. **Berikelse først.** Saksbehandleren starter fra sin egen liste. Hver spørring erklærer en *nøkkeltype* den tar inn (fødselsnr., orgnr., kontonr.). Når brukeren markerer en kolonne, foreslår tillegget bare berikelser som passer og som brukeren har tilgang til.
+3. **Alt logges, med formål.** Hver kjøring får bruker, tidspunkt, spørringsversjon, parametere, formål eller saksnummer og antall rader. Selve resultatdataene lagres ikke.
+4. **Fireøyneprinsippet.** Analytikeren skriver, dataansvarlig godkjenner. Publiserte versjoner kan ikke endres; en endring gir en ny versjon.
+5. **Selvhostet og stille.** Alt kjører i kundens eget miljø, på egne servere eller i kundens egen Azure-tenant, kan installeres uten internett og kontakter aldri leverandøren. API-et står i sikker sone ved siden av datavarehuset, så databasekoblingen forlater aldri sonen; bare svar på godkjente spørringer går ut, slik som i dagens OBI-kanal.
+
+## Arkitektur
+
+Spørringstjenesten står i sikker sone ved siden av datavarehuset, på samme måte som en OBI-server. Den er eneste vei til datavarehuset.
+
+&#91;embedded content: Datasheet-arkitektur · 3 brukerflater, 1 tjeneste, 2 databaser\]
+
+Excel-tillegget er HTML/JS som lastes fra kundens egen server og rulles ut sentralt via Microsoft 365-admin eller en delt nettverksmappe. Saksbehandlerens PC når API-et bare gjennom en sikker inngang og får bare svar på godkjente spørringer, aldri databasekoblingen. Analytiker og dataansvarlig jobber i sikker sone.
+
+### Arbeidsdeling med kunden
+
+Datasheet leverer API-et i sikker sone, Excel-tillegget, admin og styringsflate, og en godkjenningspakke. Kunden eier og godkjenner åpningen fra laptop gjennom sin sikre inngang til API-et, og hvilke typer data som får gå gjennom den. Hver etat må godkjenne åpningen selv, slik alle slike kanaler fungerer, også OBI.
+
+- **Retning:** laptopen kaller inn gjennom kundens sikre inngang. API-et åpner aldri forbindelser ut av sonen.
+- **Eksisterende inngang:** målet er et nytt endepunkt bak inngangen etaten allerede bruker for OBI, eller for BI-verktøyet som erstatter det, ikke en ny tunnel.
+- **Hvem bruker hva hvor:** Excel-tillegget brukes fra laptopen. Admin-web og styringsflate brukes fra nettleseren i VDI, slik analytikere bruker Databricks i dag.
+- **Tilleggsfilene:** HTML/JS for tillegget inneholder ingen data og kan ligge på en vanlig intern webserver. Bare dataforespørslene går gjennom den godkjente åpningen.
+
+### Drift hos en etat på Azure Databricks
+
+Etter migreringen fra Oracle strekker sikker sone seg inn i etatens private Azure-nett. Databricks kan bare nås fra sikker sone, for eksempel fra nettleseren i VDI, og ikke fra laptopen.
+
+| Driftsform | Hvor den kjører | Passer for |
+| --- | --- | --- |
+| Container i sikker sone (førstevalg) | Lokalt eller i etatens private Azure-nett (Azure Container Apps eller Kubernetes), med privat forbindelse til Databricks SQL warehouse | Etater og banker |
+| Databricks App | Inne i Databricks-arbeidsområdet | Kunder der laptopen kan nå arbeidsområdet. Virker neppe der Databricks er låst til sikker sone |
+
+- **Tilgang i Unity Catalog:** godkjente views legges i et eget skjema (for eksempel `datasheet`), og tjenestekontoen får bare lese det. Dataansvarlig ser der nøyaktig hva Datasheet kan nå.
+- **Logg i to lag:** Unity Catalog logger spørringene fra tjenestekontoen, og Datasheet logger hvem som spurte og hvorfor.
+- **Én pålogging:** Databricks, Excel og Datasheet bruker alle Entra ID, og etatens regler for betinget tilgang gjelder automatisk.
+- **Uten internett i sonen:** API-et må kunne kontrollere Entra-tokens. Bekreft at Microsofts påloggingstjenester er åpnet fra sonen; ellers lastes nøklene inn manuelt. Containerbilder ligger i kundens interne register, og utrulling skjer via kundens egen pipeline (for eksempel GitHub Enterprise).
+
+## Datamodell og API
+
+Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus. Sju tabeller dekker MVP-en:
+
+| Tabell | Viktigste felter | Merknad |
+| --- | --- | --- |
+| `sporring` | id, navn, beskrivelse, domene, eier | Den stabile identiteten |
+| `sporring_versjon` | sporring\_id, versjon, sql, kobling\_id, status, inn\_nokkeltype, dataklasse, opprettet\_av, godkjent\_av | Status: utkast → til godkjenning → publisert → trukket. Låst når publisert |
+| `parameter` | versjon\_id, navn, type, påkrevd, er\_liste, beskrivelse | Typer: tekst, tall, dato, fnr, orgnr, kontonr |
+| `tilgang` | sporring\_id, ad\_gruppe, krever\_formaal, maks\_rader | Tilgang gis til grupper, aldri enkeltpersoner |
+| `kobling` | id, navn, dialekt, hemmelighet\_ref | Passord ligger i hemmelighetslager, ikke i tabellen |
+| `kjoring` | tid, bruker, versjon\_id, parametre, formaal, antall\_rader, varighet\_ms, status, forrige\_hash, hash | Bare tillegg, aldri endring. Hash-kjede avslører sletting |
+| `avvik` | kjoring\_id, regel, alvorlighet, behandlet\_av | Fylles av enkle avviksregler |
+
+**Konvensjon for berikelse.** En berikelsesspørring tar inn listen `:nokler` og må returnere en kolonne `nokkel`. Da kan tillegget koble svaret tilbake til riktig rad. I Postgres brukes `= ANY(:nokler)`; for andre databaser deler API-et listen opp i bolker.
+
+**Endepunkter for Excel-tillegget**
+
+| Metode | Sti | Hva |
+| --- | --- | --- |
+| GET | `/api/katalog` | Spørringer brukeren har tilgang til |
+| GET | `/api/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne |
+| POST | `/api/kjor/{id}` | `{parametre, formaal}` → rader |
+| POST | `/api/berik/{id}` | `{nokler, formaal}` → rader per nøkkel |
+
+**Endepunkter for admin og styring**
+
+| Metode | Sti | Hva |
+| --- | --- | --- |
+| POST/PUT | `/api/admin/sporringer` | Opprette og endre utkast |
+| POST | `/api/admin/sporringer/{id}/test` | Testkjøring med lav radgrense (logges) |
+| POST | `/api/admin/versjoner/{id}/send`, `/godkjenn`, `/avvis` | Godkjenningsflyten |
+| PUT | `/api/admin/tilganger/{id}` | Grupper, formålskrav og radgrense |
+| GET | `/api/styring/logg` | Søk på bruker, spørring, periode; eksport til CSV |
+| GET | `/api/styring/logg/verifiser` | Sjekker at hash-kjeden er hel |
+| GET | `/api/styring/statistikk` | Bruk per spørring, bruker og uke |
+
+## Sikkerhet og personvern
+
+Sikkerheten er det kunden kjøper, så den bygges inn fra fase 1, ikke til slutt.
+
+- **SQL:** bare én `SELECT`/`WITH`-setning per spørring, kontrollert med en SQL-parser ved lagring. Parametere bindes alltid og limes aldri inn i teksten.
+- **Databasetilgang:** tjenestekontoen har bare lesetilgang, helst bare til views. I Databricks er dette en service principal med SELECT på godkjente views i Unity Catalog. Én konto per datadomene gir mindre skade om én lekker.
+- **Grenser:** tidsavbrudd per kjøring, radgrense per tilgang og en grense for antall kjøringer per bruker per time.
+- **Pålogging:** Entra ID (Microsoft 365) med kundens MFA, for eksempel Microsoft Authenticator. Tillegget bruker single sign-on, så brukeren slipper å logge inn på nytt. Ingen egen brukerdatabase.
+- **Rettigheter på radnivå:** brukerens identitet og enhet sendes som skjulte parametere (`:bruker`, `:bruker_enhet`), så analytikeren kan begrense hva spørringen returnerer.
+- **Revisjonslogg:** bare tillegg, med hash-kjede. Resultatdata lagres ikke (dataminimering).
+- **Avviksregler (enkle i MVP):** mange oppslag på kort tid, oppslag utenfor arbeidstid, oppslag på egne ansatte eller kjente personer hvis kunden har en slik liste.
+- **Kundens personvernvurdering (DPIA):** lever en ferdig beskrivelse av dataflyt, lagring og logging som kunden kan bruke i sin egen vurdering.
+
+**Klassifisering per spørring.** Dataansvarlig angir hvilken dataklasse hver spørring gir ut. Kundens godkjenning av kanalen gjelder bestemte dataklasser, og Datasheet avviser spørringer som ligger utenfor.
+
+## Teknologivalg og repostruktur
+
+Stacken holdes lik kontoscript der det går, så mest mulig kan gjenbrukes.
+
+| Del | Valg | Hvorfor |
+| --- | --- | --- |
+| API | Python, FastAPI | Samme som kontoscript |
+| Databasekoblinger | SQLAlchemy Core + drivere per dialekt | Azure Databricks først, deretter Oracle; én kodevei for alle |
+| SQL-kontroll | sqlglot | Parser og sjekker SQL på tvers av dialekter |
+| Metadata | PostgreSQL + Alembic-migreringer | Samme som kontoscript |
+| Excel-tillegg | Office.js, TypeScript, Vite | Fungerer i Excel på PC, Mac og nett. Gjenbruker JS fra kontoscript |
+| Admin-web | TypeScript, Vite, enkel komponentbibliotek | Samme verktøy som tillegget |
+| Pålogging i utvikling | Keycloak i docker compose | Står i for Entra ID lokalt; test også mot en ekte Entra-tenant |
+| Leveranse | Docker-bilder, docker compose, senere Helm | Enkelt for pilot, skalerbart senere |
+| Test | pytest, Playwright | API- og grensesnittester |
+
+**Gjenbruk fra kontoscript:** `norsk.py` (MOD11 og normalisering av kontonumre) blir grunnlaget for nøkkeltypene. Den syntetiske generatoren blir et demo-datavarehus. Høyreklikk-logikken fra regnearket blir berikelsesflyten i tillegget.
+
+```
+datasheet/
+  api/app/
+    main.py            ruter
+    katalog.py         spørringer, versjoner, parametere
+    kjoring.py         validering, binding, grenser, utføring
+    tilgang.py         grupper, formålskrav
+    logg.py            revisjonslogg med hash-kjede
+    nokkeltyper.py     fnr, orgnr, kontonr (fra norsk.py)
+    koblinger/         én modul per databasedialekt
+    lisens.py          signert lisensfil, sjekkes lokalt
+  addin/               Office.js-tillegg + manifest.xml
+  admin/               admin-web og styringsflate
+  db/migrations/       Alembic
+  demo/varehus/        syntetisk datavarehus (fra kontoscript)
+  deploy/              docker-compose.yml, keycloak, senere helm/
+  docs/
+```
+
+## Byggeplan
+
+Fem byggefaser gir en pilotklar versjon etter omtrent 11–15 uker med fokusert arbeid; deretter følger en pilot på 6–8 uker. Tre porter avgjør om neste fase kan starte. Ukene er et grovt anslag for én utvikler og blir lengre på deltid.
+
+&#91;embedded content: Byggeplan · 6 faser, 3 porter\]
+
+### Fase 0 – Fundament (1–2 uker)
+
+- [ ] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus og Keycloak
+- [ ] Demo-varehus fylt med syntetiske data fra kontoscript-generatoren
+- [ ] Metadataskjema med Alembic-migreringer
+- [ ] CI som kjører tester og bygger Docker-bilder
+
+Ferdig når: `docker compose up` gir et kjørende miljø med testbrukere.
+
+### Fase 1 – Spørringsmotor (2–3 uker)
+
+- [ ] Katalog med spørringer, versjoner og typede parametere
+- [ ] SQL-kontroll med sqlglot (bare én SELECT)
+- [ ] Utføring med bundne parametere, tidsavbrudd og radgrense
+- [ ] Berikelse med `:nokler` og bolkvis oppdeling, først mot Databricks SQL warehouse
+- [ ] Nøkkeltyper med validering (fnr, orgnr, kontonr)
+- [ ] Tilgangssjekk på grupper fra påloggingstoken
+- [ ] Revisjonslogg med hash-kjede og verifisering
+
+Port 1: en publisert spørring kjøres trygt via API-et og logges. Tester viser at SQL-injeksjon og ulovlige setninger avvises.
+
+### Fase 2 – Excel-tillegg (3–4 uker)
+
+- [ ] Office.js-prosjekt med manifest, HTTPS i utvikling og sideloading
+- [ ] Pålogging med Entra ID single sign-on (Keycloak bare lokalt)
+- [ ] Panel «Hent data»: katalog, parameterskjema, resultat som Excel-tabell
+- [ ] «Berik kolonne» i høyreklikkmenyen, med gjenkjenning av nøkkeltype
+- [ ] Formålsfelt som huskes per økt
+- [ ] Oppdatering av en hentet tabell
+
+Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på under ett minutt uten hjelp.
+
+### Fase 3 – Admin og styring (3 uker)
+
+- [ ] SQL-redigering med testkjøring og forhåndsvisning
+- [ ] Parameter- og nøkkeltypeoppsett
+- [ ] Godkjenningsflyt: send, godkjenn, avvis, trekk tilbake
+- [ ] Tilgangsstyring på grupper
+- [ ] Logg med søk, filter og CSV-eksport
+- [ ] Enkel statistikk og avviksliste
+
+### Fase 4 – Sikkerhet og leveranse (2–3 uker)
+
+- [ ] Entra ID med single sign-on, testet med MFA og i VDI
+- [ ] Hemmeligheter fra miljø eller hemmelighetslager
+- [ ] Signert lisensfil, sjekket lokalt
+- [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline)
+- [ ] Godkjenningspakke: arkitektur og dataflyt, trusselmodell, maler for ROS og DPIA, liste over programvareavhengigheter (SBOM) og driftsdokumentasjon
+- [ ] Sikkerhetsgjennomgang og ekstern pentest hvis budsjettet tillater det
+
+Port 3: løsningen installeres fra bunnen i et lukket testmiljø etter dokumentasjonen alene.
+
+### Fase 5 – Pilot (6–8 uker)
+
+- [ ] Én avdeling, 10–20 saksbehandlere, 10–20 spørringer laget sammen med analytikerne
+- [ ] Ukentlig oppfølging og måling: ventetid før og etter, antall kjøringer, færre forespørsler til analytikerne
+
+## Utenfor MVP
+
+Dette venter til etter piloten, slik at første versjon blir ferdig:
+
+- Skriving tilbake til databasen fra Excel
+- Spørringer formulert med naturlig språk (KI som foreslår SQL til analytikeren)
+- Planlagte kjøringer og utsending av rapporter
+- Egne Excel-funksjoner som `=DATASHEET.HENT(...)`
+- Avansert avviksdeteksjon utover enkle regler
+- Høy tilgjengelighet, klynging og Helm-chart for Kubernetes; Databricks App som alternativ driftsform
+- Flere språk i grensesnittet
+- Sertifiseringer som ISO 27001
+
+## Risikoer, avklaringer og åpne spørsmål
+
+| Risiko | Konsekvens | Tiltak |
+| --- | --- | --- |
+| Kunden godkjenner ikke åpningen fra laptop til API-et | Saksbehandlere må fortsatt bruke VDI | Godkjenningspakke; nytt endepunkt bak eksisterende OBI-inngang; intern støttespiller som eier behovet |
+| Ingen pilotkunde | Produktet bygges uten ekte behov | Snakk med 3–5 saksbehandlere og én dataansvarlig før fase 2 |
+| Kunden kjører gammel Excel | Tillegget eller høyreklikkmenyen virker ikke | Avklar Excel-versjon tidlig; ha panelet som reserve for høyreklikk |
+| Leverandørrisiko (liten aktør) | Kunden tør ikke kjøpe | Deponering av kildekode og en driftspartner |
+| Microsoft eller Databricks tetter gapet | Svakere salgsargument | Hold fokus på berikelse, norske nøkkeltyper, sikker sone og revisjonslogg |
+| Treg offentlig anskaffelse | Lang tid uten inntekt | Pilot under terskelverdien; banker som parallell og raskere vei inn |
+
+Avklart:
+
+- **Sikker sone:** OBI brukes i dag utenfor sikker VDI, så det finnes allerede en godkjent kanal for data fra varehuset til saksbehandlere. Datasheet bruker samme mønster: API-et står i sikker sone, og bare svar går ut. Berikelse gir i tillegg *mindre* data ut enn OBI, fordi brukeren bare får radene for nøklene i egen sak.
+- **Målgruppe:** etater og banker. Mindre private bedrifter uten sikker sone er ikke hovedmålgruppen.
+- **Database:** Azure Databricks er første kobling (SQL warehouse og Unity Catalog), Oracle den andre. Mange andre virksomheter er fortsatt på Oracle, så begge trengs før bredt salg.
+- **Drift med Databricks:** Databricks kan bare nås fra sikker sone, så Datasheet kjører som container i sikker sone, lokalt eller i etatens private Azure-nett. Databricks App er et alternativ bare for kunder uten så strenge krav.
+- **Pålogging:** Entra ID (Microsoft 365) med kundens MFA. AD FS vurderes bare hvis en kunde krever det.
+- **Forretningsmodell:** kommersiell lisens, ikke open core.
+
+Åpne spørsmål:
+
+- Hvem godkjente OBI-kanalen, og hva kreves for å få godkjent et nytt endepunkt av samme type?
+- Hva erstatter OBI etter Oracle, og hvem jobber med det? Er Datasheet med i den samtalen, kan det godkjennes sammen med resten.
+- Hvem i etaten kan være intern støttespiller og eie behovet?
+- Er Microsofts påloggingstjenester (Entra) åpnet fra sikker sone, slik at API-et kan kontrollere tokens?
+- Hvis du er ansatt i målkunden: hva sier arbeidsavtalen om bierverv og rettigheter til ideer?
+- Er navnet Datasheet ledig som domene og varemerke? Et vanlig ord kan være vanskelig å registrere.
+- Hvordan skiller Datasheet seg fra Databricks' eget Excel-tillegg hos Databricks-kunder? Det tillegget krever at brukeren selv har lesetilgang i Unity Catalog; Datasheet gjør ikke det.
+
+## Neste steg
+
+- [ ] Sjekk arbeidsavtalen og navnet Datasheet
+- [ ] Finn ut hvem som godkjente OBI-kanalen, og hvem som jobber med erstatningen etter Oracle
+- [ ] Book samtaler med 3–5 saksbehandlere og én dataansvarlig; spør hvilke tre spørsmål de oftest venter på svar på
+- [ ] Opprett repoet og start fase 0
+- [ ] Skriv de tre første demospørringene mot demo-varehuset ut fra svarene
