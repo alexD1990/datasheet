@@ -208,6 +208,7 @@ Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på u
 - [ ] Entra ID med single sign-on, testet med MFA og i VDI
 - [ ] Hemmeligheter fra miljø eller hemmelighetslager
 - [ ] Revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder som ikke bryter kjeden (B14). Må være på plass før piloten
+- [ ] Bytte av HMAC-nøkkelen til revisjonsloggen (B15), for eksempel ved overgang til en ny periode (B14), uten at eldre perioder slutter å kunne verifiseres
 - [ ] Kontrollpunkter (antall rader og siste hash) jevnlig til kundens logginnsamling i sikker sone (B15), sammen med periodene, hvis det ikke er gjort i fase 3
 - [ ] Signert lisensfil, sjekket lokalt
 - [ ] Helm-chart for Kubernetes (AKS, OpenShift e.l.); Azure Container Apps som alternativ

@@ -250,4 +250,4 @@ Status: ikke startet
 
 Merk: Helm-chart, signerte bilder, SBOM, frakoblet installasjonspakke og oppgraderingstest (B5, B6).
 
-Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Begge står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.
+Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Bytte av HMAC-nøkkelen (B15) hører også sammen med periodene. Alle tre står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.
