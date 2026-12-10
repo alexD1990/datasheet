@@ -168,7 +168,8 @@ def api_db_url(metadata_url: str) -> str:
             if not conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'datasheet_api'")).first():
                 conn.exec_driver_sql("CREATE ROLE datasheet_api NOLOGIN")
             sql = conn.execute(
-                text("SELECT format('ALTER ROLE datasheet_api LOGIN PASSWORD %L', CAST(:p AS text))"), {"p": passord}
+                text("SELECT format('ALTER ROLE datasheet_api LOGIN PASSWORD %L', CAST(:p AS text))"),
+                {"p": passord},
             ).scalar_one()
             conn.exec_driver_sql(sql)
     finally:
