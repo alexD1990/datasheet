@@ -60,37 +60,7 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 
 ### Foreslåtte beslutninger
 
-Utkast. Ikke lagt inn i `docs/beslutninger.md`.
-
-#### B9 – Reglene håndheves også i databasen (utkast)
-
-Revisjonsloggen og publiserte spørringsversjoner er beskyttet med triggere i metadatabasen, ikke bare i API-et: `kjoring` avviser UPDATE, DELETE og TRUNCATE, og en publisert versjon kan bare trekkes. I produksjon kjører API-et med en egen databasebruker som ikke eier tabellene og bare har `SELECT`/`INSERT` på `kjoring`. Migreringene kjører med en annen bruker som eier skjemaet.
-
-*Hvorfor:* den som eier en tabell, kan slå av triggere. Skiller vi eier og API-bruker, kan verken en feil i API-et eller et innbrudd i API-et endre loggen. Dette er et sterkt salgsargument overfor dataansvarlig.
-
-#### B10 – Identitet og grupper fra tokenet (utkast)
-
-API-et godtar bare RS256-tokens med riktig utsteder og publikum. Brukeren er `preferred_username`; gruppene er `groups`. I Entra er `groups` objekt-ID-er, ikke navn, så `tilgang.ad_gruppe` lagrer objekt-ID-en, og admin-web viser navnet. Appregistreringen i Entra settes til å sende bare grupper som er tildelt appen, slik at tokenet ikke flyter over (over 200 grupper sender Entra ingen liste).
-
-*Hvorfor:* fase 1 bygger tilgangsstyringen på dette, og det er vanskelig å endre når kunder har lagt inn tilganger.
-
-#### B11 – Postgres 17 som minste versjon for metadatabasen (utkast)
-
-Metadatabasen krever PostgreSQL 17 eller nyere. Vi tester mot 17 i compose og CI.
-
-*Hvorfor:* kundens administrerte Postgres (B5) må være en versjon vi tester mot, og 17 finnes hos alle store leverandører.
-
-#### B12 – Godkjente dataklasser er driftsoppsett (utkast)
-
-Hvilke dataklasser kanalen er godkjent for, settes av kundens drift i oppsettet (for eksempel `DATASHEET_TILLATTE_DATAKLASSER`), ikke i admin-web. API-et avviser kjøring av en versjon med en dataklasse som ikke står på listen. `sporring_versjon.dataklasse` er fri tekst og må stemme med listen.
-
-*Hvorfor:* godkjenningen av kanalen er en beslutning kunden tar utenfor Datasheet (B2, B7). Analytiker og dataansvarlig skal ikke kunne utvide den selv.
-
-#### B13 – Forsyningskjede i CI (utkast)
-
-Fra fase 4 er alle GitHub Actions låst til commit-SHA og alle basisbilder til digest, i tillegg til versjonsnummer. Dependabot eller Renovate foreslår oppdateringer.
-
-*Hvorfor:* kunden kjører bildene i sikker sone og vil spørre hvordan de er bygd. Signering og SBOM (B6) henger bare på greip hvis byggesteget også er låst.
+Utkastene ble godkjent av Alex og står nå som B9–B13 i `docs/beslutninger.md` (med endringer: B9 låser fra `til_godkjenning`, B10 har stabil `bruker_id` og v2-tokens, B11 har minste versjon 16, B12 hindrer også publisering).
 
 ### Avvik
 
@@ -126,11 +96,31 @@ Testene: `cd api && uv sync`, last `api/.env.example` inn i miljøet (`set -a; .
 
 **Se på først:**
 
-1. Foreslåtte beslutninger B9–B13 over, særlig B10 (grupper som objekt-ID-er i Entra) og B12 (dataklasser).
+1. Foreslåtte beslutninger B9–B13 (nå godkjent og flyttet til `docs/beslutninger.md`).
 2. `db/migrations/versions/0001_metadataskjema.py`: datamodellen blir vanskelig å endre når den først er i bruk, fordi migreringer bare kan utvides.
 3. `api/app/palogging.py`: tokenkontroll og mellomlagring av nøkkelsettet.
 4. Om `.claude/settings.json` skal sjekkes inn (V23).
 5. At passordinnlogging i Keycloak-klienten (V17) aldri følger med til et ekte miljø.
+
+### Rettelser etter gjennomgang (del A)
+
+Rettet direkte i `0001_metadataskjema.py`, fordi ingenting er satt i drift. Én commit per punkt.
+
+- [x] A1 Versjonen er låst fra `til_godkjenning`; bare fire overganger; ingen egen godkjenning
+- [x] A2 `kjoring.sql_hash`
+- [x] A3 `UNIQUE (forrige_hash)`
+- [x] A4 `kjoring.bruker_id` og `DATASHEET_OIDC_BRUKER_ID_CLAIM`; `/meg` returnerer begge
+- [x] A5 Nøkkelsettet hentes uten lås; gruppeoverflyt avvises; Entra-oppsett i `deploy/README.md`
+- [x] A6 Egen klient `datasheet-roykttest`; passordinnlogging av i `datasheet-addin`
+- [x] A7 CI tester mot Postgres 16 og 17 (også kjørt lokalt mot 16)
+- [x] A8 `.claude/settings.json` i `.gitignore`
+
+Valg:
+
+- V27 – Gruppeoverflyt: svarer 403 med teksten «Tokenet har for mange grupper til at tilgangen kan avgjøres. Kontakt IT.» og logger en advarsel med `bruker_id`. Alternativer: 401 som andre ugyldige tokens. Hvorfor: tokenet er ekte, så en ny innlogging hjelper ikke; brukeren og IT må få vite hva som er galt. Bør bli beslutning: nei (dekket av B10)
+- V28 – `opprettet_av` og `godkjent_av` inneholder `bruker_id`, ikke brukernavn. Alternativer: brukernavn. Hvorfor: kontrollen mot egen godkjenning må bruke en ID som ikke kan endres. Bør bli beslutning: nei (følger av B10)
+- V29 – Nye versjoner må settes inn som `utkast` uten godkjenning, og godkjenningsfeltene kan bare settes ved `til_godkjenning → publisert`. Ved avvisning (`→ utkast`) kan de ikke settes. Alternativer: tillate innsetting med annen status. Hvorfor: ellers kunne man gå forbi godkjenningsflyten med en INSERT. Bør bli beslutning: nei (del av B9)
+- V30 – Nøkkelsettet: når en henting pågår, venter andre forespørsler bare hvis vi ikke har nøkler fra før. Ved nøkkelrotasjon kan en forespørsel med ny nøkkel-ID derfor bli avvist i de sekundene hentingen pågår. Alternativer: la alle med ukjent nøkkel-ID vente. Hvorfor: en treg identitetsleverandør skal ikke stoppe alle; rotasjon er sjelden og varsles på forhånd. Bør bli beslutning: nei
 
 ## Fase 1 – Spørringsmotor
 

@@ -59,3 +59,44 @@ API-et er tilstandsløst; all tilstand ligger i Postgres, så det kan kjøres i 
 ## B8 – Forretningsmodell og målgruppe (2026-12-10)
 
 Kommersiell lisens, ikke open core. Signert lisensfil som sjekkes lokalt, med myk håndheving (varsler, ikke stopp). Første målgruppe er bank og forsikring (gjerne via alliansene), deretter etater.
+
+## B9 – Reglene håndheves også i databasen (2026-12-10)
+
+Revisjonsloggen og spørringsversjonene er beskyttet med triggere i metadatabasen, ikke bare i API-et:
+
+- `kjoring` avviser UPDATE, DELETE og TRUNCATE.
+- En versjon er låst så snart den sendes til godkjenning. Bare overgangene `utkast → til_godkjenning`, `til_godkjenning → utkast` (avvist), `til_godkjenning → publisert` og `publisert → trukket` er lov, og en overgang kan bare endre status og godkjenningsfeltene. SQL, kobling, nøkkeltype, dataklasse og parametere kan bare endres i et utkast.
+- Ingen kan godkjenne sin egen versjon (`godkjent_av <> opprettet_av`).
+
+I produksjon kjører API-et med en egen databasebruker som ikke eier tabellene og bare har `SELECT`/`INSERT` på `kjoring`. Migreringene kjører med en annen bruker som eier skjemaet.
+
+*Hvorfor:* den som eier en tabell, kan slå av triggere. Skiller vi eier og API-bruker, kan verken en feil i API-et eller et innbrudd i API-et endre loggen eller en godkjent spørring. Låsen fra `til_godkjenning` hindrer at SQL-en endres mellom godkjenning og publisering. Dette er et sterkt salgsargument overfor dataansvarlig.
+
+## B10 – Identitet og grupper fra tokenet (2026-12-10)
+
+API-et godtar bare RS256-tokens med riktig utsteder og publikum. Fra Entra brukes v2-tokens (`accessTokenAcceptedVersion: 2`).
+
+- **Stabil ID:** `bruker_id` er `oid` i Entra og `sub` i Keycloak (kan overstyres med `DATASHEET_OIDC_BRUKER_ID_CLAIM`). Den brukes i loggen, i godkjenninger og i radnivåparameteren `:bruker`.
+- **Visningsnavn:** `bruker` er `preferred_username`. Det kan endres og brukes bare til visning.
+- **Grupper:** fra `groups`. I Entra er det objekt-ID-er, ikke navn, så `tilgang.ad_gruppe` lagrer objekt-ID-en, og admin-web viser navnet. Appregistreringen sender bare grupper som er tildelt appen.
+- **For mange grupper:** sender Entra `_claim_names`/`hasgroups` i stedet for listen, avvises kallet med en tydelig loggmelding. Det behandles aldri som en tom gruppeliste.
+
+*Hvorfor:* tilgangsstyringen bygger på dette, og det er vanskelig å endre når kunder har lagt inn tilganger. Brukernavn endres ved navnebytte; `oid` gjør det ikke.
+
+## B11 – Postgres 16 som minste versjon for metadatabasen (2026-12-10)
+
+Metadatabasen krever PostgreSQL 16 eller nyere. CI tester mot 16 og 17; compose bruker 17.
+
+*Hvorfor:* kundens administrerte Postgres (B5) må være en versjon vi tester mot. 16 finnes hos alle store leverandører og er fortsatt mye brukt.
+
+## B12 – Godkjente dataklasser er driftsoppsett (2026-12-10)
+
+Hvilke dataklasser kanalen er godkjent for, settes av kundens drift i oppsettet (for eksempel `DATASHEET_TILLATTE_DATAKLASSER`), ikke i admin-web. API-et avviser kjøring av en versjon med en dataklasse som ikke står på listen, og en versjon kan ikke publiseres med en slik dataklasse. `sporring_versjon.dataklasse` er fri tekst og må stemme med listen.
+
+*Hvorfor:* godkjenningen av kanalen er en beslutning kunden tar utenfor Datasheet (B2, B7). Analytiker og dataansvarlig skal ikke kunne utvide den selv.
+
+## B13 – Forsyningskjede i CI (2026-12-10)
+
+Fra fase 4 er alle GitHub Actions låst til commit-SHA og alle basisbilder til digest, i tillegg til versjonsnummer. Dependabot eller Renovate foreslår oppdateringer.
+
+*Hvorfor:* kunden kjører bildene i sikker sone og vil spørre hvordan de er bygd. Signering og SBOM (B6) henger bare på greip hvis byggesteget også er låst.
