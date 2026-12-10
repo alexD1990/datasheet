@@ -5,7 +5,7 @@ FastAPI-tjenesten som står i kundens sikre sone. Alle ruter ligger under `/api/
 | Rute | Hva |
 | --- | --- |
 | `GET /api/v1/helse` | 200 når metadatabasen svarer, ellers 503 |
-| `GET /api/v1/meg` | Kontrollerer tokenet og returnerer bruker og grupper |
+| `GET /api/v1/meg` | Kontrollerer tokenet og returnerer `bruker_id` (stabil), `bruker`, `navn` og `grupper` |
 | `GET /api/v1/openapi.json` | API-beskrivelse. Swagger UI er slått av fordi den henter filer fra nettet |
 
 ## Utvikling

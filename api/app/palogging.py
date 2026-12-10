@@ -44,6 +44,9 @@ class UgyldigToken(Exception):
 
 
 class Bruker(BaseModel):
+    # Stabil ID som aldri endres (Entra: `oid`, Keycloak: `sub`). Brukes i logg og tilgang.
+    bruker_id: str
+    # Visningsnavn/brukernavn (`preferred_username`). Kan endres, f.eks. ved navnebytte.
     bruker: str
     navn: str | None = None
     grupper: list[str]
@@ -165,11 +168,15 @@ class Tokenkontroll:
         except jwt.PyJWTError as e:
             raise UgyldigToken(str(e)) from e
 
-        bruker = krav.get(self._i.oidc_bruker_claim) or krav["sub"]
+        bruker_id_krav = self._i.oidc_bruker_id_claim or ("oid" if "oid" in krav else "sub")
+        bruker_id = krav.get(bruker_id_krav)
+        if not isinstance(bruker_id, str) or not bruker_id:
+            raise UgyldigToken(f"tokenet mangler stabil bruker-ID i {bruker_id_krav!r}")
+        bruker = krav.get(self._i.oidc_bruker_claim) or bruker_id
         grupper = krav.get(self._i.oidc_gruppe_claim) or []
         if not isinstance(grupper, list) or not all(isinstance(g, str) for g in grupper):
             raise UgyldigToken("gruppene i tokenet har feil format")
-        return Bruker(bruker=str(bruker), navn=krav.get("name"), grupper=sorted(grupper))
+        return Bruker(bruker_id=bruker_id, bruker=str(bruker), navn=krav.get("name"), grupper=sorted(grupper))
 
 
 _bearer = HTTPBearer(auto_error=False)

@@ -135,6 +135,8 @@ def upgrade() -> None:
             server_default=sa.text("gen_random_uuid()"),
         ),
         sa.Column("tid", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        # Stabil ID fra tokenet (Entra: oid, Keycloak: sub) og visningsnavnet på kjøringstidspunktet.
+        sa.Column("bruker_id", sa.Text, nullable=False),
         sa.Column("bruker", sa.Text, nullable=False),
         sa.Column("versjon_id", sa.Integer, sa.ForeignKey("sporring_versjon.id"), nullable=False),
         sa.Column("parametre", postgresql.JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
@@ -155,7 +157,7 @@ def upgrade() -> None:
         ),
     )
     op.create_index("kjoring_tid", "kjoring", ["tid"])
-    op.create_index("kjoring_bruker_tid", "kjoring", ["bruker", "tid"])
+    op.create_index("kjoring_bruker_tid", "kjoring", ["bruker_id", "tid"])
 
     op.create_table(
         "avvik",

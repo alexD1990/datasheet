@@ -23,4 +23,6 @@ class Innstillinger(BaseSettings):
     oidc_jwks_fil: Path | None = None
     oidc_nokkel_levetid_s: int = 3600
     oidc_bruker_claim: str = "preferred_username"
+    # Krav med stabil bruker-ID. Tomt: `oid` hvis tokenet har det (Entra), ellers `sub` (Keycloak).
+    oidc_bruker_id_claim: str | None = None
     oidc_gruppe_claim: str = "groups"
