@@ -134,7 +134,7 @@ Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `kobling
 
 - [x] Databasebrukere (B9): migrering `0002` gir `datasheet_api` bare `SELECT` på katalogtabellene og `SELECT`/`INSERT` på `kjoring`; compose oppretter innloggingen; API-et kobler til som `datasheet_api`. Tester: kan ikke endre loggen, ikke slå av triggerne
 - [x] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
-- [ ] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
+- [x] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
 - [ ] Koblinger med felles grensesnitt: `postgres` (skrivebeskyttet transaksjon, tidsavbrudd, `application_name`), `databricks` (enhetstester, integrasjon hoppes over), hemmelighet fra miljøvariabelen `hemmelighet_ref` peker på, bolker for nøkler
 - [ ] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
 - [ ] Katalog: opprett utkast (med SQL-kontroll), send til godkjenning, publiser (SQL-kontroll på nytt, dataklasse må være godkjent (B12), forrige publiserte trekkes)
