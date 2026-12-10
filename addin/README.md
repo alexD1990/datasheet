@@ -18,6 +18,9 @@ Excel-tillegget (Office.js, TypeScript, Vite) og `addin-web`, containeren som se
 
 ## Utvikling
 
+Node 22 (`.nvmrc`). Har maskinen en eldre Node, kjør verktøyene i Docker med
+`bash scripts/node22.sh <kommando>`, f.eks. `bash scripts/node22.sh npx vitest run`.
+
 ```bash
 npm ci
 npm run dev           # http://localhost:3000/nettleser.html (krever compose-miljøet)

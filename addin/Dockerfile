@@ -3,7 +3,7 @@
 # Steg 1 bygger tillegget med Vite (trenger nett for npm ci). Steg 2 er bare nginx: ved oppstart
 # lager den oppsett.json, manifest.xml og CSP-en fra miljøvariabler (se docker/), så samme bilde
 # brukes hos alle kunder og virker uten nett.
-FROM node:20.20.1-alpine3.23 AS bygg
+FROM node:22.23.5-alpine3.23 AS bygg
 WORKDIR /bygg
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
