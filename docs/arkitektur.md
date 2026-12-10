@@ -78,7 +78,7 @@ Tabellen `kjoring` tar bare imot nye rader: triggere stopper `UPDATE`, `DELETE` 
 | `v` | versjonen av utvalget, nå `2`; lagret i `kjoring.hash_versjon`. Verifiseringen avviser versjoner den ikke kjenner, også `1` (ren SHA-256 uten nøkkel, bare brukt under utviklingen) |
 | `kjoring_id`, `bruker_id`, `bruker`, `versjon_id`, `formaal`, `status` | som lagret |
 | `tid` | satt av API-et, UTC med mikrosekunder |
-| `parametre` | normaliserte verdier, alle som tekst (B14-utkast: også nøklene) |
+| `parametre` | normaliserte verdier, alle som tekst, også nøklene (B14) |
 | `antall_rader`, `varighet_ms` | null når kjøringen ikke ble gjort |
 | `sql_hash` | SHA-256 av `sporring_versjon.sql`, uansett status. Kan sjekkes mot versjonen; merkelappen og bolkene koblingen legger til, er ikke med |
 | `grunn` | grunnen til at forsøket ble avvist, eller null |
