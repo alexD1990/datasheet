@@ -268,9 +268,13 @@ All Excel-kode ligger bak grensesnittet `ExcelFlate` (Office.js og en falsk i mi
 
 - [x] A1 B18–B20 i `docs/beslutninger.md`; retningsregelen i CLAUDE.md presisert
 - [x] A2 B19 i tillegget: flere treff fyller ingen verdier, statuskolonnen sier «N treff – bruk Hent data» (Vitest og Playwright)
-- [ ] A3 «Oppdater» uten plass tilbyr nytt ark
+- [x] A3 «Oppdater» uten plass tilbyr nytt ark (V73)
 - [ ] A4 Node 22 i bygg, CI og `engines`/`.nvmrc`; nyere verktøy
 - [ ] Alt grønt: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer
+
+Valg:
+
+- V73 – «Oppdater» uten plass: kjøringen er gjort, og tillegget spør «Legg på nytt ark» eller «Forkast svaret». Nytt ark: svaret skrives som ny tabell på et nytt ark, metadataene flyttes til den nye tabellen (den gamle mister dem og kan ikke oppdateres videre), og det gamle arket røres ikke. Forkast: tabellen er uendret, og meldingen sier at kjøringen likevel er logget. Alternativer: alltid nytt ark uten spørsmål; flytte dataene under tabellen. Hvorfor: brukeren skal ikke miste data hun har fått logget, men heller ikke få et ark hun ikke vil ha. Bør bli beslutning: nei
 
 ### Valg tatt underveis
 
@@ -282,7 +286,7 @@ All Excel-kode ligger bak grensesnittet `ExcelFlate` (Office.js og en falsk i mi
 - V61 – Nøkkeltype i en markering: tomme celler hoppes over, første celle er overskrift hvis den har bokstaver og ikke er en gyldig nøkkel, og typen er den flest celler er gyldige for (uavgjort: fnr før orgnr før kontonr). Bare berikelser med den typen vises. Serveren har siste ord: ugyldige nøkler fra svaret merkes, selv om tillegget mente de var gyldige. Bør bli beslutning: nei
 - V62 – Berikelse med flere rader per nøkkel viser **første rad** og skriver «N treff, viser første» i statuskolonnen; radene i arket flyttes eller kopieres aldri. Ingen treff gir «Ingen treff». Ugyldige nøkler får «Ugyldig: grunn» og rød bakgrunn. Tomme celler får ingenting. Statuskolonnen heter «Datasheet-status» og står ytterst til høyre. Alternativer: én rad per treff (setter inn rader), slå sammen verdiene. Hvorfor: brukeren har bygd arket sitt rundt radene; å sette inn rader ødelegger formler og sorteringer. Vil hun se alle treff, bruker hun «Hent data». Bør bli beslutning: ja. *Erstattet av B19: ved flere treff fylles ingen verdier.*
 - V63 – Nye kolonner skrives rett til høyre for markeringen. Står det data der, spør tillegget og **setter inn** nye kolonner (det som står der flyttes til høyre); det overskriver aldri. Uten overskrift i markeringen skrives overskriftene i raden over hvis den finnes og er tom. Alternativer: overskrive etter bekreftelse. Hvorfor: «aldri overskrive uten bekreftelse» er oppfylt strengere ved at ingenting overskrives i det hele tatt. Bør bli beslutning: nei
-- V64 – «Oppdater» kjører på nytt med samme parametere og erstatter tabellen på samme sted og med samme navn. Er det nye svaret større og det står data under eller til høyre, stopper tillegget uten å endre noe. Kjøringen er da allerede gjort og logget. Formål: tomt felt eller samme formål som sist gir spørsmålet «Bruke samme formål som sist?»; et nytt formål brukes uten spørsmål. Alternativer: sjekke plassen før kjøringen. Hvorfor: størrelsen er ukjent før svaret kommer. Bør bli beslutning: nei
+- V64 – «Oppdater» kjører på nytt med samme parametere og erstatter tabellen på samme sted og med samme navn. *(Endret ved A3, se V73: er det ikke plass, tilbys et nytt ark.)* Formål: tomt felt eller samme formål som sist gir spørsmålet «Bruke samme formål som sist?»; et nytt formål brukes uten spørsmål. Alternativer: sjekke plassen før kjøringen. Hvorfor: størrelsen er ukjent før svaret kommer. Bør bli beslutning: nei
 - V65 – Formål huskes i `sessionStorage` (til tillegget lukkes), ikke i filen eller lokalt lager. Hvorfor: oppgaven sa «for økten»; et formål hører til én sak. Bør bli beslutning: nei
 - V66 – Oppsettet (API-adresse, påloggingstype, klient-ID-er) leses ved oppstart fra `oppsett.json` hos addin-web, laget fra miljøvariabler. Samme bygg brukes hos alle kunder. Alternativer: bygge per kunde med Vite-miljøvariabler. Hvorfor: kunden kan bytte adresse eller fra Keycloak til Entra uten nytt bygg, og bildet er det samme som er signert. Bør bli beslutning: nei
 - V67 – Keycloak-innlogging: autorisasjonskode med PKCE (S256) i et sprettoppvindu (nettleser) eller en Office-dialog (Excel), tilbake til `palogging.html` på samme opphav. Tokens holdes bare i minnet; fornyes med refresh-token. Innloggingssiden lager selv adressen til Keycloak fra `oppsett.json`, så den kan ikke brukes til å sende noen videre (ingen åpen omdirigering). Oppdagelsen godtas bare hvis endepunktene har samme opphav som utstederen. Bør bli beslutning: nei
@@ -303,7 +307,7 @@ Utkastene ble godkjent av Alex og står nå som B18–B20 i `docs/beslutninger.m
 - **Manifestvalideringen krever nett:** `npx office-addin-manifest validate` sender manifestet til Microsofts tjeneste. Den ble kjørt og sa «The manifest is valid». Versjonen måtte være minst 1.0.0.0, så den er satt til det.
 - **Ikonene er enkle, genererte PNG-er** (grønn rute), ikke en designet logo.
 - **Den falske arbeidsboken mister ledende null som Excel** når en verdi skrives inn som tall. Playwright-testen sjekker derfor at berikelsen virker for et fnr uten ledende null.
-- **«Oppdater» kjører før plassen sjekkes** (V64). En kjøring kan bli logget uten at tabellen endres.
+- **«Oppdater» kjører før plassen sjekkes** (V64). Rettet ved A3 (V73): brukeren får tilbud om nytt ark.
 - **Keycloak-realmen importeres bare ved første oppstart.** Etter endringen i `datasheet-addin` må Keycloak-containeren lages på nytt (`up -d --force-recreate keycloak`) eller volumene slettes. Sjekken av riktig opphav fant dette.
 - **Sjekken uten nett feilet første gang** fordi miljøet byttet nett mens containerne kjørte (navneoppslaget for `metadata` feilet i `migrering`). Etter `down` og ny start uten nett var alt grønt. Ikke en feil i koden.
 

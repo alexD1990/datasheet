@@ -254,12 +254,13 @@ export class Oppgaverute {
   }
 
   /** Spør brukeren i ruten (confirm() virker ikke i Office). */
-  private bekreft(tekst: string, ja: string): Promise<boolean> {
+  private bekreft(tekst: string, ja: string, nei = "Avbryt"): Promise<boolean> {
     const boks = this.el("bekreft");
     this.el("bekreft-tekst").textContent = tekst;
     const jaKnapp = this.el<HTMLButtonElement>("bekreft-ja");
     const neiKnapp = this.el<HTMLButtonElement>("bekreft-nei");
     jaKnapp.textContent = ja;
+    neiKnapp.textContent = nei;
     jaKnapp.disabled = false;
     neiKnapp.disabled = false;
     boks.hidden = false;
@@ -555,16 +556,35 @@ export class Oppgaverute {
       nyeRader > gammel.rader ? { ark: gammel.ark, rad: gammel.rad + gammel.rader, kolonne: gammel.kolonne, rader: nyeRader - gammel.rader, kolonner: Math.max(nyeKolonner, gammel.kolonner) } : null,
       nyeKolonner > gammel.kolonner ? { ark: gammel.ark, rad: gammel.rad, kolonne: gammel.kolonne + gammel.kolonner, rader: Math.min(nyeRader, gammel.rader), kolonner: nyeKolonner - gammel.kolonner } : null,
     ];
+    let plass = true;
     for (const omr of sjekk) {
-      if (omr && (await this.a.excel.lesOmrade(omr)).flat().some((v) => v !== null)) {
-        this.vis("feil", {
-          tittel: "Ikke plass til det nye svaret",
-          tekst: "Det nye svaret er større enn tabellen, og det står data under eller til høyre for den. Ingenting er endret.",
-          rad: "Flytt dataene eller tabellen og prøv igjen.",
+      if (omr && (await this.a.excel.lesOmrade(omr)).flat().some((v) => v !== null)) plass = false;
+    }
+    if (!plass) {
+      // Kjøringen er gjort og logget. Brukeren skal få dataene med mindre hun selv velger det bort:
+      // svaret legges på et nytt ark, det gamle står urørt, og metadataene følger den nye tabellen.
+      const nyttArk = await this.bekreft(
+        "Det nye svaret er større enn tabellen, og det står data under eller til høyre for den. Vil du legge det nye svaret på et nytt ark? Det gamle arket blir stående urørt.",
+        "Legg på nytt ark",
+        "Forkast svaret",
+      );
+      if (!nyttArk) {
+        this.vis("advarsel", {
+          tittel: "Svaret er forkastet",
+          tekst: "Tabellen er ikke endret. Kjøringen er likevel logget.",
+          rad: "",
           kjoringId: svar.kjoring_id,
         });
         return;
       }
+      const ark = await this.a.excel.nyttArk(arknavn(o.navn));
+      const ny = await skrivTabell(this.a.excel, ark, 0, 0, svar.kolonner, svar.rader, await tabellnavn(this.a.excel, o.navn));
+      await this.a.excel.slettMetadata(tabell.id);
+      await this.a.excel.lagreMetadata(ny.id, this.metadata(o, meta.parametre, formaal, svar));
+      await this.a.excel.aktiverArk(ark);
+      await this.finnHentetTabell();
+      this.visResultat(svar, `Det nye svaret med ${String(svar.antall_rader)} rader ligger på arket «${ark}». Den gamle tabellen er ikke endret.`);
+      return;
     }
     await this.a.excel.fjernTabell(tabell.id);
     await this.a.excel.slettMetadata(tabell.id);

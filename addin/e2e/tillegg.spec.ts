@@ -100,6 +100,50 @@ test("flere treff per nøkkel fyller ingen verdier (B19)", async ({ page: side }
   expect(status).toEqual([null, `${String(antall)} treff – bruk Hent data`]);
 });
 
+test("«Oppdater» uten plass legger svaret på et nytt ark og lar det gamle stå", async ({ page: side }) => {
+  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  const rute = side.getByRole("complementary", { name: "Oppgaverute" });
+  await rute.getByLabel("Spørring").selectOption({ label: "Virksomheter stiftet i en periode" });
+  await rute.getByLabel("Stiftet fra og med *").fill("01.01.2020");
+  await rute.getByLabel("Stiftet til og med *").fill("31.03.2020");
+  await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 3");
+  await rute.getByRole("button", { name: "Hent data" }).click();
+  await expect(side.getByTestId("melding")).toContainText("rader til arket");
+  // Gjør svaret større ved å utvide perioden i metadataene, og legg noe rett under tabellen.
+  const rader = await side.evaluate(async () => {
+    type T = { id: string; omrade: { rader: number } };
+    const x = (window as unknown as { datasheetExcel: { tabeller: Map<string, T>; lesMetadata: (id: string) => Promise<{ parametre: Record<string, unknown> } | null>; lagreMetadata: (id: string, m: unknown) => Promise<void> } }).datasheetExcel;
+    const t = [...x.tabeller.values()][0];
+    if (!t) throw new Error("ingen tabell");
+    const m = await x.lesMetadata(t.id);
+    if (!m) throw new Error("ingen metadata");
+    await x.lagreMetadata(t.id, { ...m, parametre: { ...m.parametre, fra: "2000-01-01", til: "2025-12-31" } });
+    return t.omrade.rader;
+  });
+  await fyll(side, `A${String(rader + 1)}`, [["Mitt notat"]]);
+  await side.locator('[data-celle="A1"]').click();
+  await rute.getByRole("tab", { name: "Oppdater" }).click();
+  await rute.getByRole("button", { name: "Oppdater tabellen" }).click();
+  await side.getByRole("button", { name: "Bruk samme formål" }).click();
+  await expect(side.getByRole("alertdialog")).toContainText("legge det nye svaret på et nytt ark");
+  await side.getByRole("button", { name: "Legg på nytt ark" }).click();
+  await expect(side.getByTestId("melding")).toContainText("Den gamle tabellen er ikke endret");
+  // Arknavnet kortes inn så « (2)» får plass innenfor 31 tegn.
+  await expect(side.getByRole("tab", { name: /^Virksomheter .* \(2\)$/ })).toHaveAttribute("aria-selected", "true");
+  const etter = await side.evaluate(async () => {
+    type T = { id: string; omrade: { ark: string; rader: number } };
+    const x = (window as unknown as { datasheetExcel: { tabeller: Map<string, T>; lesMetadata: (id: string) => Promise<unknown>; finnArk: (n: string) => { verdi: (r: number, k: number) => unknown } } }).datasheetExcel;
+    const t = [...x.tabeller.values()];
+    return Promise.all(t.map(async (v) => ({ ark: v.omrade.ark, rader: v.omrade.rader, meta: (await x.lesMetadata(v.id)) !== null })));
+  });
+  expect(etter).toHaveLength(2);
+  expect(etter[0]).toEqual({ ark: ARK, rader, meta: false });
+  expect(etter[1]?.meta).toBe(true);
+  expect(etter[1]?.rader).toBeGreaterThan(rader);
+  await side.getByRole("tab", { name: ARK, exact: true }).click();
+  await expect(celle(side, `A${String(rader + 1)}`)).toHaveText("Mitt notat");
+});
+
 test("manglende formål blir stoppet", async ({ page: side }) => {
   await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
   const rute = side.getByRole("complementary", { name: "Oppgaverute" });
