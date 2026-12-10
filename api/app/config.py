@@ -26,3 +26,24 @@ class Innstillinger(BaseSettings):
     # Krav med stabil bruker-ID. Tomt: `oid` hvis tokenet har det (Entra), ellers `sub` (Keycloak).
     oidc_bruker_id_claim: str | None = None
     oidc_gruppe_claim: str = "groups"
+
+    # Dataklasser kanalen er godkjent for (B12), kommaseparert. Tom: ingen kjøringer tillates.
+    tillatte_dataklasser: str = ""
+    # Grupper som får bruke styringsendepunktene (logg, verifisering), kommaseparert. Tom: ingen.
+    styring_grupper: str = ""
+    # Grenser for kjøringer.
+    maks_kjoringer_per_time: int = 200
+    maks_nokler: int = 5000
+    tidsavbrudd_s: float = 30.0
+
+    @property
+    def dataklasser(self) -> frozenset[str]:
+        return _liste(self.tillatte_dataklasser)
+
+    @property
+    def styringsgrupper(self) -> frozenset[str]:
+        return _liste(self.styring_grupper)
+
+
+def _liste(verdi: str) -> frozenset[str]:
+    return frozenset(v.strip() for v in verdi.split(",") if v.strip())
