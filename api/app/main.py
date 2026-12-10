@@ -19,13 +19,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import katalog, logg
+from . import katalog
 from .admin import admin
+from .avvik import Avviksregler
 from .config import Innstillinger
 from .kjoring import Avvist, Kjoremotor, Koblingslager, Svar
 from .nokkeltyper import NOKKELTYPER
 from .palogging import Bruker, Nokkelsett, Tokenkontroll, hent_bruker
-from .roller import Styring, roller
+from .roller import roller
+from .styring import styring
 
 log = logging.getLogger("datasheet")
 
@@ -167,28 +169,6 @@ def berik(request: Request, sporring_id: int, inn: BerikInn, bruker: InnloggetBr
     )
 
 
-# --- styring ---
-
-
-class VerifiseringUt(BaseModel):
-    ok: bool
-    antall: int
-    siste_hash: str
-    feil_totalt: int
-    feil: list[dict[str, Any]]
-
-
-@v1.get("/styring/logg/verifiser")
-def verifiser_logg(request: Request, bruker: Styring) -> VerifiseringUt:
-    """Sjekker at hash-kjeden i revisjonsloggen er hel. Bare for rollen styring."""
-    i: Innstillinger = request.app.state.innstillinger
-    v = logg.verifiser(request.app.state.metadata, i.logg_nokkel)
-    log.info("Logg verifisert av %s: ok=%s antall=%s", bruker.bruker_id, v.ok, v.antall)
-    return VerifiseringUt(
-        ok=v.ok, antall=v.antall, siste_hash=v.siste_hash, feil_totalt=v.feil_totalt, feil=v.feil
-    )
-
-
 async def _avvist(request: Request, feil: Exception) -> JSONResponse:
     assert isinstance(feil, Avvist)  # noqa: S101
     innhold: dict[str, Any] = {"detail": feil.melding}
@@ -226,6 +206,7 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.state.innstillinger = i
     app.state.koblinger = Koblingslager()
     app.state.kjoremotor = Kjoremotor(i, app.state.metadata, app.state.koblinger)
+    app.state.kjoremotor.etter_kjoring = Avviksregler(i, app.state.metadata)
     app.add_exception_handler(Avvist, _avvist)
     if i.cors_opphav_liste:
         # Tillegget kjører i addin-web og kaller API-et med Bearer-token, ikke informasjonskapsler.
@@ -239,4 +220,5 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
         )
     app.include_router(v1)
     app.include_router(admin)
+    app.include_router(styring)
     return app

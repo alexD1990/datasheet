@@ -49,6 +49,13 @@ def test_roller_fra_gruppene(rolleklient: TestClient, utsteder: Utsteder) -> Non
     ("metode", "sti"),
     [
         ("GET", "/api/v1/styring/logg/verifiser"),
+        ("GET", "/api/v1/styring/logg"),
+        ("GET", "/api/v1/styring/logg.csv"),
+        ("GET", "/api/v1/styring/statistikk"),
+        ("GET", "/api/v1/styring/avvik"),
+        ("GET", "/api/v1/styring/styringslogg"),
+        ("GET", "/api/v1/styring/overvakede-nokler"),
+        ("POST", "/api/v1/styring/avvik/1/behandlet"),
         ("GET", "/api/v1/admin/sporringer"),
         ("GET", "/api/v1/admin/koblinger"),
         ("POST", "/api/v1/admin/sporringer"),

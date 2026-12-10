@@ -372,9 +372,9 @@ Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_G
 - [x] API: godkjenningsflyt (send, godkjenn, avvis med begrunnelse, trekk tilbake, trekk publisert) med norske feilmeldinger
 - [x] API: tilganger med gruppe-ID, visningsnavn, formålskrav og radgrense
 - [x] API: testkjøring med lav radgrense, logget og merket som test; advarsel ved flere rader per nøkkel (B19)
-- [ ] API: styringslogg, logg med søk og filter, CSV-eksport uten formelinjeksjon, verifisering av begge kjedene
-- [ ] API: statistikk per spørring, bruker og uke
-- [ ] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
+- [x] API: styringslogg, logg med søk og filter, CSV-eksport uten formelinjeksjon, verifisering av begge kjedene
+- [x] API: statistikk per spørring, bruker og uke
+- [x] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
 - [ ] Demodata: utkast, versjon til godkjenning, avvik
 - [ ] Admin-web: Vite, TypeScript, CodeMirror 6, pålogging fra tillegget; sider for analytiker og dataansvarlig; servert av API-bildet
 - [ ] Playwright: hele løpet (analytiker → dataansvarlig → saksbehandler → logg, CSV, verifisering, avvik), egen godkjenning nektes, saksbehandler nektes, styringssøk logget
