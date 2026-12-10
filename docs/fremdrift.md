@@ -142,7 +142,7 @@ Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `kobling
 - [x] Endepunkter: `GET /api/v1/katalog`, `POST /api/v1/kjor/{id}`, `POST /api/v1/berik/{id}`, `GET /api/v1/styring/logg/verifiser`
 - [x] Demospørringer: tre publiserte spørringer via egen compose-tjeneste (bare utvikling)
 - [x] Røyktest utvidet med kjøring, berikelse, verifisering og at `analytiker` nektes
-- [ ] Dokumentasjon: hash-utvalget og flyten i `docs/arkitektur.md`, oppsett i README-ene
+- [x] Dokumentasjon: hash-utvalget og flyten i `docs/arkitektur.md`, oppsett i README-ene
 - [ ] Port 1: kjør alt fra tomme volumer, ruff, pytest
 
 ### Valg tatt underveis

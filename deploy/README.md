@@ -18,6 +18,7 @@ bash deploy/roykttest.sh                     # sjekker at alt virker
 | `metadata` | localhost:5434 | Postgres for Datasheets metadata |
 | `varehus` | localhost:5435 | demo-varehus med syntetiske data (`demo/varehus`) |
 | `migrering` | – | kjører `alembic upgrade head` og avslutter før `api` starter |
+| `demosporringer` | – | bare utvikling: publiserer tre demospørringer (`demo/sporringer`) og avslutter |
 
 Alle porter er bare åpne på 127.0.0.1. Stopp med `docker compose -f deploy/docker-compose.yml down`
 (legg til `-v` for å slette dataene).

@@ -36,11 +36,24 @@ API-et er tilstandsløst og kan kjøres i flere kopier.
 2. Hun velger en berikelse og fyller inn formål eller saksnummer.
 3. Tillegget henter et Entra-token (single sign-on) og sender `POST /api/v1/berik/{id}` med nøklene.
 4. API-et kontrollerer tokenet og leser gruppene.
-5. Tilgangssjekk: har en av gruppene tilgang, er formål fylt ut, er dataklassen tillatt, er antallet under radgrensen?
-6. Nøklene valideres og normaliseres (MOD11, formater). Ugyldige nøkler merkes og sendes ikke til databasen.
-7. Koblingen kjører den publiserte SQL-en med tjenestekontoen: bundne parametere, tidsavbrudd, kjørings-ID som merkelapp.
-8. Kjøringen skrives til revisjonsloggen (hvem, versjon, parametere, formål, antall rader, varighet, hash). Resultatet lagres ikke.
-9. Svaret returneres med kolonnen `nokkel`, og tillegget legger de nye kolonnene ved riktig rad.
+5. Tilgangssjekk, i denne rekkefølgen (`api/app/kjoring.py`):
+
+   | Sjekk | Svar | Logges |
+   | --- | --- | --- |
+   | Spørringen har en publisert versjon | 404 | nei, det finnes ingen versjon å logge mot |
+   | Minst én av gruppene har tilgang | 403 | `avvist` |
+   | Dataklassen står i `DATASHEET_TILLATTE_DATAKLASSER` (B12) | 403 | `avvist` |
+   | Under `DATASHEET_MAKS_KJORINGER_PER_TIME`, telt i loggen (også avviste) | 429 | `avvist` |
+   | Riktig endepunkt for typen (berikelse eller skjema) | 400 | `avvist` |
+   | Formål fylt ut, hvis tilgangen krever det | 400 | `avvist` |
+   | Parametere stemmer med de erklærte, med riktig type; `nokler` og `bruker` kan ikke settes | 400 | `avvist` |
+
+   Med flere grupper gjelder den rauseste tilgangen: formål kreves bare hvis alle gruppene krever det, og radgrensen er den høyeste.
+6. Nøklene valideres og normaliseres (MOD11, formater, Tenor og D-nummer). Duplikater fjernes. Ugyldige nøkler returneres med grunn og sendes aldri til databasen. Høyst `DATASHEET_MAKS_NOKLER` per kall.
+7. SQL-en kontrolleres på nytt med sqlglot i koblingens dialekt. `:bruker` fylles alltid av API-et med `bruker_id`.
+8. Koblingen kjører den publiserte SQL-en med tjenestekontoen: skrivebeskyttet transaksjon, bundne parametere, tidsavbrudd (`DATASHEET_TIDSAVBRUDD_S`), én rad mer enn radgrensen for å se om svaret er avkortet, og kjørings-ID som merkelapp.
+9. Kjøringen skrives til revisjonsloggen **før** svaret gis: uten loggrad, ingen data. Tidsavbrudd og feil fra plattformen logges også. Resultatet lagres aldri.
+10. Svaret har `kjoring_id`, `kolonner`, `rader`, `antall_rader`, `avkortet` og for berikelser `ugyldige_nokler`. Den første kolonnen er `nokkel`, og tillegget legger de nye kolonnene ved riktig rad.
 
 `POST /api/v1/kjor/{id}` (hent data med parameterskjema) følger samme flyt uten nøkkelliste.
 
@@ -51,17 +64,37 @@ API-et er tilstandsløst og kan kjøres i flere kopier.
 3. Dataansvarlig ser SQL, testresultat og foreslåtte grupper, og godkjenner eller avviser.
 4. Godkjent versjon publiseres og låses. Den forrige publiserte versjonen trekkes automatisk.
 
+## Revisjonsloggen
+
+Tabellen `kjoring` tar bare imot nye rader: triggere stopper `UPDATE`, `DELETE` og `TRUNCATE`, og API-ets databasebruker har bare `SELECT` og `INSERT` (B9). I tillegg er radene lenket i en hash-kjede (`api/app/logg.py`).
+
+`hash` er SHA-256 av kanonisk JSON (sorterte nøkler, ingen mellomrom, UTF-8) av:
+
+| Felt | Merknad |
+| --- | --- |
+| `v` | versjonen av utvalget, nå `1` |
+| `kjoring_id`, `bruker_id`, `bruker`, `versjon_id`, `formaal`, `status` | som lagret |
+| `tid` | satt av API-et, UTC med mikrosekunder |
+| `parametre` | normaliserte verdier, alle som tekst (B14-utkast: også nøklene) |
+| `antall_rader`, `varighet_ms` | null når kjøringen ikke ble gjort |
+| `sql_hash` | SHA-256 av SQL-teksten som faktisk ble sendt; med bolker, tekstene skilt med NUL |
+| `forrige_hash` | `hash` på raden før, 64 nuller for den første |
+
+Skriving skjer etter tur med `pg_advisory_xact_lock`, så flere API-kopier ikke forgrener kjeden; `UNIQUE (forrige_hash)` stopper det uansett. `GET /api/v1/styring/logg/verifiser` (bare for `DATASHEET_STYRING_GRUPPER`) går gjennom kjeden og finner endrede, slettede og innsatte rader.
+
+**Begrensning:** kjeden beviser at loggen er uendret siden den ble skrevet, ikke hvem som skrev den. Den som har eierrettigheter i metadatabasen, kan skrive om hele kjeden fra et punkt og beregne nye hasher, og slette rader på slutten. Det oppdages bare ved å sammenligne `siste_hash` og `antall` med en tidligere avlesning som er lagret et annet sted, eller med en hemmelig nøkkel (HMAC). Se forslaget B15 i `docs/fremdrift.md`.
+
 ## Koblinger
 
 All plattformspesifikk kode ligger i `api/app/koblinger/`. Hver kobling implementerer samme grensesnitt:
 
 | Ansvar | Hva det betyr |
 | --- | --- |
-| Pålogging | Koble til plattformen med tjenestekontoen (Postgres: bruker/passord fra miljø; Databricks: service principal med OAuth M2M) |
+| Pålogging | Adressen med tjenestekontoen leses fra miljøvariabelen koblingens `hemmelighet_ref` peker på. Navnet må starte med `DATASHEET_KOBLING_`, så en kobling aldri kan peke på andre hemmeligheter (som metadatabasens) |
 | Dialekt | Hvilken sqlglot-dialekt SQL-en kontrolleres med |
-| Binding | Binde vanlige parametere og nøkkellisten (Postgres: `= ANY(:nokler)`; andre: bolker eller midlertidig tabell) |
-| Grenser | Tidsavbrudd, radgrense og eventuell kostnadsgrense på plattformens måte |
-| Merking | Sende kjørings-ID som merkelapp der plattformen støtter det |
+| Binding | Postgres: nøkkellisten som én matrise, `= ANY(:nokler)`. Databricks: `IN (:nokler)`, skrevet om med sqlglot til bundne parametere i bolker på 1000. SQL-kontrollen krever riktig form for dialekten |
+| Grenser | Postgres: `SET TRANSACTION READ ONLY` og `statement_timeout` for transaksjonen. Databricks: `STATEMENT_TIMEOUT` (skrivebeskyttelsen ligger i tjenestekontoens rettigheter) |
+| Merking | Postgres: `application_name = datasheet:<kjoring_id>`. Databricks: kommentar først i SQL-en, synlig i spørringshistorikken |
 
 Første versjon: `postgres` og `databricks` (B4). En ny kobling skal ikke kreve endringer utenfor `koblinger/` og registreringen av den.
 
