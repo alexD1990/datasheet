@@ -56,7 +56,7 @@ export class FalskArk {
   }
 }
 
-interface FalskTabell extends TabellInfo {}
+type FalskTabell = TabellInfo;
 
 export class FalskExcel implements ExcelFlate {
   readonly ark: FalskArk[] = [new FalskArk("Ark1")];
@@ -94,7 +94,11 @@ export class FalskExcel implements ExcelFlate {
   /** Skriver verdier som brukeren ville (ikke en del av ExcelFlate). */
   fyll(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][]): void {
     const a = this.finnArk(ark);
-    verdier.forEach((r, i) => r.forEach((v, k) => a.sett(rad + i, kolonne + k, v)));
+    verdier.forEach((r, i) => {
+      r.forEach((v, k) => {
+        a.sett(rad + i, kolonne + k, v);
+      });
+    });
     this.endret();
   }
 
@@ -120,7 +124,11 @@ export class FalskExcel implements ExcelFlate {
   skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], tekst: boolean[]): Promise<void> {
     const a = this.finnArk(ark);
     this.skrivinger.push(verdier.reduce((s, r) => s + r.length, 0));
-    verdier.forEach((r, i) => r.forEach((v, k) => a.sett(rad + i, kolonne + k, v, tekst[k] ?? false)));
+    verdier.forEach((r, i) => {
+      r.forEach((v, k) => {
+        a.sett(rad + i, kolonne + k, v, tekst[k] ?? false);
+      });
+    });
     this.endret();
     return Promise.resolve();
   }

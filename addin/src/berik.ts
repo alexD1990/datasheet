@@ -44,7 +44,7 @@ export function analyser(celler: readonly Celleverdi[]): Analyse {
   }
   let type: Nokkeltype | null = null;
   for (const t of NOKKELTYPER) if (gyldigePerType[t] > 0 && (type === null || gyldigePerType[t] > gyldigePerType[type])) type = t;
-  const overskrift = kandidatOverskrift && (type === null || !("nokkel" in proev(type, somNokkeltekst(forste ?? null))));
+  const overskrift = kandidatOverskrift && (type === null || !("nokkel" in proev(type, somNokkeltekst(forste))));
   const verdier = [...new Set(data.filter(({ i }) => !(i === 0 && overskrift)).map(({ c }) => somNokkeltekst(c)))];
   return {
     type,

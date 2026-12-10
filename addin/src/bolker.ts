@@ -37,7 +37,12 @@ export function celleadresse(rad: number, kolonne: number): string {
 export function tolkAdresse(adresse: string): { rad: number; kolonne: number; rader: number; kolonner: number } {
   const m = /^\s*(?:'?[^!]*'?!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?\s*$/i.exec(adresse);
   if (!m?.[1] || !m[2]) throw new Error(`ugyldig adresse: ${adresse}`);
-  const kol = (b: string): number => [...b.toUpperCase()].reduce((s, c) => s * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const kol = (b: string): number => {
+    let s = 0;
+    const store = b.toUpperCase();
+    for (let i = 0; i < store.length; i++) s = s * 26 + store.charCodeAt(i) - 64;
+    return s - 1;
+  };
   const r1 = Number(m[2]) - 1;
   const k1 = kol(m[1]);
   const r2 = m[4] ? Number(m[4]) - 1 : r1;

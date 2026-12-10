@@ -22,7 +22,7 @@ function adresse(o: Omrade): string {
 function fraOffice(v: unknown): Celleverdi {
   if (v === "" || v === undefined || v === null) return null;
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
-  return String(v as string);
+  return JSON.stringify(v);
 }
 
 async function tabellInfo(ctx: Excel.RequestContext, tabell: Excel.Table): Promise<TabellInfo> {

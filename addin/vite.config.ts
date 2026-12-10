@@ -26,7 +26,7 @@ export default defineConfig(({ command }) => {
     emptyOutDir: true,
     // Ingen eksterne ressurser: alt pakkes med, unntatt office.js (se taskpane.html).
     assetsInlineLimit: 0,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         taskpane: resolve(import.meta.dirname, "taskpane.html"),
         palogging: resolve(import.meta.dirname, "palogging.html"),

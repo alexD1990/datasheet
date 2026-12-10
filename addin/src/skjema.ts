@@ -13,6 +13,7 @@ export interface ParameterDef {
 }
 
 export const MAKS_TEKSTLENGDE = 1000;
+// eslint-disable-next-line no-control-regex -- å finne kontrolltegn er hele poenget
 const KONTROLLTEGN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 
 export type Resultat<T> = { ok: true; verdi: T } | { ok: false; feil: string };
@@ -56,7 +57,7 @@ export function validerVerdi(type: string, raa: string): Resultat<string> {
     return { ok: true, verdi: raa };
   }
   if (type === "tall") {
-    const t = v.replace(/[\s ]/g, "").replace(",", ".");
+    const t = v.replace(/[\s\u00a0]/g, "").replace(",", ".");
     if (!/^-?\d+(\.\d+)?$/.test(t)) return { ok: false, feil: "må være et tall" };
     return { ok: true, verdi: t };
   }

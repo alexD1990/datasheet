@@ -98,6 +98,7 @@ export class Oppgaverute {
     this.na = a.na ?? (() => new Date());
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- typen bestemmes av kalleren
   private el<T extends HTMLElement = HTMLElement>(id: string): T {
     const e = this.rot.querySelector<T>(`#${id}`);
     if (!e) throw new Error(`mangler #${id}`);
@@ -525,7 +526,7 @@ export class Oppgaverute {
   private async oppdater(): Promise<void> {
     const funnet = await this.finnHentetTabell();
     if (!funnet) {
-      this.vis("advarsel", { tittel: "Ingen tabell å oppdatere", tekst: this.el("tabell-info").textContent ?? "", rad: "", kjoringId: null });
+      this.vis("advarsel", { tittel: "Ingen tabell å oppdatere", tekst: this.el("tabell-info").textContent, rad: "", kjoringId: null });
       return;
     }
     const { tabell, meta } = funnet;

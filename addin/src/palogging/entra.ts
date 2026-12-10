@@ -74,8 +74,8 @@ export class EntraPalogging implements Palogging {
       if (!interaktiv) throw new IkkeInnlogget();
       svar = await msal.acquireTokenPopup({ scopes });
     }
-    if (!svar.accessToken) throw new IkkeInnlogget("Fikk ikke noe tilgangstoken fra Entra ID.");
-    if (svar.account) msal.setActiveAccount(svar.account);
+    if (svar.accessToken === "") throw new IkkeInnlogget("Fikk ikke noe tilgangstoken fra Entra ID.");
+    msal.setActiveAccount(svar.account);
     this.token = svar.accessToken;
     return svar.accessToken;
   }

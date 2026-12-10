@@ -247,11 +247,11 @@ All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), 
 - [x] API: CORS med tillatte opphav fra oppsettet, uten jokertegn
 - [x] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
 - [x] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
-- [ ] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
-- [ ] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
-- [ ] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
-- [ ] Nøkkeltyper og gjenkjenning av typen i en markering
-- [ ] API-klient og norske feilmeldinger (401, 403, 429, 502, 504, nett)
+- [x] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
+- [x] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
+- [x] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
+- [x] Nøkkeltyper og gjenkjenning av typen i en markering
+- [x] API-klient og norske feilmeldinger (401, 403, 429, 502, 504, nett)
 - [ ] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
 - [ ] «Berik kolonne» fra oppgaveruten og høyreklikk
 - [ ] «Oppdater»
