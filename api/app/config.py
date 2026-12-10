@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_NOKKELLENGDE = 32
+_OPPHAV = re.compile(r"^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$")
 
 
 class Innstillinger(BaseSettings):
@@ -38,6 +40,9 @@ class Innstillinger(BaseSettings):
 
     # Dataklasser kanalen er godkjent for (B12), kommaseparert. Tom: ingen kjøringer tillates.
     tillatte_dataklasser: str = ""
+    # Opphav (scheme://vert[:port]) som får kalle API-et fra nettleseren (CORS), kommaseparert.
+    # Typisk addin-web. Tom: ingen. Jokertegn og stier avvises.
+    cors_opphav: str = ""
     # Grupper som får bruke styringsendepunktene (logg, verifisering), kommaseparert. Tom: ingen.
     styring_grupper: str = ""
     # Grenser for kjøringer. Grensen per time teller kjøringer som ble utført (ok, feil, tidsavbrudd).
@@ -67,6 +72,21 @@ class Innstillinger(BaseSettings):
     @property
     def dataklasser(self) -> frozenset[str]:
         return _liste(self.tillatte_dataklasser)
+
+    @field_validator("cors_opphav")
+    @classmethod
+    def _gyldige_opphav(cls, v: str) -> str:
+        for opphav in _liste(v):
+            if not _OPPHAV.match(opphav):
+                raise ValueError(
+                    f"{opphav!r} er ikke et gyldig opphav; skriv https://vert eller https://vert:port, "
+                    "uten jokertegn, sti eller skråstrek til slutt"
+                )
+        return v
+
+    @property
+    def cors_opphav_liste(self) -> list[str]:
+        return sorted(_liste(self.cors_opphav))
 
     @property
     def styringsgrupper(self) -> frozenset[str]:

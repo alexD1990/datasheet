@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
@@ -222,5 +223,15 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.state.koblinger = Koblingslager()
     app.state.kjoremotor = Kjoremotor(i, app.state.metadata, app.state.koblinger)
     app.add_exception_handler(Avvist, _avvist)
+    if i.cors_opphav_liste:
+        # Tillegget kjører i addin-web og kaller API-et med Bearer-token, ikke informasjonskapsler.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=i.cors_opphav_liste,
+            allow_credentials=False,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type"],
+            max_age=600,
+        )
     app.include_router(v1)
     return app

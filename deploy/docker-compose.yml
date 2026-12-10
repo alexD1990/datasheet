@@ -121,6 +121,8 @@ services:
       DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
       DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
       DATASHEET_STYRING_GRUPPER: dataansvarlige
+      # Tillegget kaller API-et fra addin-web og fra Vite i utvikling (CORS). Ingen jokertegn.
+      DATASHEET_CORS_OPPHAV: http://localhost:8081,http://localhost:3000,https://localhost:3000
       # Nøkkelen til hash-kjeden i revisjonsloggen (B15). Hos kunden: fra hemmelighetslageret.
       DATASHEET_LOGG_HMAC_NOKKEL: ${DATASHEET_LOGG_HMAC_NOKKEL:?Sett DATASHEET_LOGG_HMAC_NOKKEL i deploy/.env}
       # Koblingen demospørringene peker på (hemmelighet_ref). Lesebrukeren kan bare lese (B1).
