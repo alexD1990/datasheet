@@ -28,11 +28,16 @@ env:
 
 jobs:
   test:
-    name: ruff og pytest
+    name: ruff og pytest (Postgres ${{ matrix.postgres }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # B11: minste støttede versjon er 16; compose bruker 17.
+        postgres: ["16.11", "17.7"]
     services:
       metadata:
-        image: postgres:17.7-alpine
+        image: postgres:${{ matrix.postgres }}-alpine
         env:
           POSTGRES_USER: datasheet
           POSTGRES_PASSWORD: falskt-passord-metadata
@@ -53,13 +58,15 @@ jobs:
         run: uv sync --frozen
 
       - name: ruff
+        if: matrix.postgres == '17.7'
         run: |
           api/.venv/bin/ruff check .
           api/.venv/bin/ruff format --check .
 
       - name: Start demo-varehuset
         run: |
-          docker build -t datasheet-demo-varehus:ci demo/varehus
+          docker build -t datasheet-demo-varehus:ci \
+            --build-arg POSTGRES_BILDE=postgres:${{ matrix.postgres }}-alpine demo/varehus
           docker run -d --name varehus -p 5435:5432 \
             -e POSTGRES_USER=varehus -e POSTGRES_PASSWORD="$VAREHUS_PASSORD" -e POSTGRES_DB=varehus \
             -e DATASHEET_LESER_PASSORD="$DATASHEET_LESER_PASSORD" \
