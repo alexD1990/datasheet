@@ -74,7 +74,7 @@ passord=$(env_verdi TEST_SAKSBEHANDLER_PASSORD)
 [[ -n "$passord" ]] || feil "TEST_SAKSBEHANDLER_PASSORD mangler i $(basename "$ENV_FIL")"
 tokensvar=$(curl -s -X POST "$KEYCLOAK/realms/datasheet/protocol/openid-connect/token" \
     --data-urlencode grant_type=password \
-    --data-urlencode client_id=datasheet-addin \
+    --data-urlencode client_id=datasheet-roykttest \
     --data-urlencode username=saksbehandler \
     --data-urlencode "password=$passord" \
     --data-urlencode scope=openid)
