@@ -124,7 +124,7 @@ Valg:
 
 ## Fase 1 – Spørringsmotor
 
-Status: ferdig, venter på gjennomgang (branch `fase-1-sporringsmotor`, ikke merget)
+Status: ferdig og slått sammen med `main` 2026-12-10 (ikke pushet)
 
 Merk: koblingene `postgres` og `databricks` (B4), ruter under `/api/v1/` og migreringer som virker med to versjoner samtidig (B6).
 
@@ -187,10 +187,10 @@ Utkastene ble godkjent av Alex og står nå som B14–B17 i `docs/beslutninger.m
 
 ### Se på først
 
-1. B14 (nøkler i loggen) og DPIA-konsekvensen. Det er implementert slik oppgaven anbefalte, men det bør bekreftes.
-2. B15 (forankring av loggen). Uten den er kjeden svak mot en angriper med eierrettigheter.
-3. Rekkefølgen på sjekkene og at avviste forsøk teller mot grensen (V35, V36) i `api/app/kjoring.py`.
-4. B17 (Databricks-pålogging) før noen kobler til et ekte arbeidsområde.
+1. `kjoring.grunn` og `kjoring.hash_versjon` (migrering `0003` og `0004`, V47, V52). Loggens form er vanskelig å endre senere.
+2. Grensen for avviste forsøk (V48) i `api/app/kjoring.py`: rekkefølgen og at forsøk over grensen ikke logges.
+3. Hvordan HMAC-nøkkelen skal leveres og tas vare på hos kunden (`deploy/README.md`), og bytte av nøkkel sammen med periodene i B14.
+4. B17 (OAuth M2M) før noen kobler til et ekte arbeidsområde.
 5. Bildestørrelsen (V39), hvis kundene har strenge krav til hva som ligger i bildet.
 
 ### Oppsummering
@@ -200,6 +200,8 @@ Fase 1 er ferdig på `fase-1-sporringsmotor` (ikke merget, ikke pushet). API-et 
 Port 1: ruff er grønn. pytest gir 315 bestått og 3 hoppet over (Databricks), mot både Postgres 17 og 16. Røyktesten går gjennom fra tomme volumer: kjøring, berikelse med ugyldig nøkkel, formål som kreves, analytiker nektes, saksbehandler nektes styring og loggen er hel. Kjøring og katalog virker også uten nett (`uten-nett.yml`). Sikkerhetsreglene har egne tester: SQL-injeksjon i parametere og nøkler, ulovlige setninger (også i CTE), manglende tilgang, manglende formål, dataklasse som ikke er godkjent, `:bruker` og `:nokler` som ikke kan settes, og at endrede, slettede og innsatte loggrader oppdages.
 
 ### Rettelser etter gjennomgang
+
+Gjort 2026-12-10 etter Alex' gjennomgang. Ruff er grønn. pytest gir 391 bestått og 3 hoppet over (Databricks) mot både Postgres 17 og 16. Røyktesten går gjennom fra tomme volumer, nå også med HMAC-verifisering av loggen og en sjekk av at API-et ikke starter uten nøkkelen. Kjøring og katalog virker uten nett (`uten-nett.yml`). Etter sammenslåingen er pytest og røyktesten kjørt på nytt på `main`: grønt.
 
 Plan: én commit per punkt i del A med tester, deretter B14–B17 i `docs/beslutninger.md` (del B) og sammenslåing med `main` (del C). Skjemaendringer som nye migreringer (`0003`, `0004`), ikke endringer i `0001`/`0002`.
 
@@ -232,6 +234,7 @@ Avvik:
 - **Rekkefølgen på sjekkene er endret** (V35): grensen for avviste forsøk kommer nå før gruppe og dataklasse.
 - **B15-kontrollpunktene er ikke laget**, bare HMAC. De kommer i fase 3 eller 4 (B15).
 - **Bytte av HMAC-nøkkel** er ikke støttet ennå; det kommer naturlig med periodene i B14.
+- **Første pytest-kjøring på `main` feilet** med én feil etter 0,4 s, fordi databasene var stoppet etter sjekken uten nett. Ikke en feil i koden: etter at røyktesten startet miljøet igjen, var alt grønt (391 bestått). Ingen rettelse på `main` trengtes.
 
 ## Fase 2 – Excel-tillegg
 
