@@ -101,12 +101,18 @@ services:
     environment:
       DATASHEET_METADATA_URL: *metadata-eier-url
       DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
+      # Fase 3: demokjøringer som gir avvik går gjennom kjøremotoren, med loggnøkkelen og varehuset.
+      DATASHEET_LOGG_HMAC_NOKKEL: ${DATASHEET_LOGG_HMAC_NOKKEL:?Sett DATASHEET_LOGG_HMAC_NOKKEL i deploy/.env}
+      DATASHEET_KOBLING_VAREHUS: postgresql+psycopg://datasheet_leser:${DATASHEET_LESER_PASSORD:?Sett DATASHEET_LESER_PASSORD i deploy/.env}@varehus:5432/varehus
+      DATASHEET_OIDC_ISSUER: http://localhost:8080/realms/datasheet
       PYTHONPATH: /srv/api
     volumes:
       - ../demo/sporringer:/demo:ro
     depends_on:
       migrering:
         condition: service_completed_successfully
+      varehus:
+        condition: service_healthy
     restart: "no"
 
   api:

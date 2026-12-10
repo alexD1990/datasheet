@@ -375,7 +375,7 @@ Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_G
 - [x] API: styringslogg, logg med søk og filter, CSV-eksport uten formelinjeksjon, verifisering av begge kjedene
 - [x] API: statistikk per spørring, bruker og uke
 - [x] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
-- [ ] Demodata: utkast, versjon til godkjenning, avvik
+- [x] Demodata: utkast, versjon til godkjenning, avvik
 - [ ] Admin-web: Vite, TypeScript, CodeMirror 6, pålogging fra tillegget; sider for analytiker og dataansvarlig; servert av API-bildet
 - [ ] Playwright: hele løpet (analytiker → dataansvarlig → saksbehandler → logg, CSV, verifisering, avvik), egen godkjenning nektes, saksbehandler nektes, styringssøk logget
 - [ ] Røyktest og CI for admin-web
