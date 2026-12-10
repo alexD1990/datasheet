@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import katalog
+from . import adminweb, katalog
 from .admin import admin
 from .avvik import Avviksregler
 from .config import Innstillinger
@@ -221,4 +221,5 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.include_router(v1)
     app.include_router(admin)
     app.include_router(styring)
+    adminweb.monter(app, i)
     return app
