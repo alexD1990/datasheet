@@ -1,0 +1,172 @@
+# CI for Datasheet.
+#
+# - Hver push og PR: ruff, pytest (med Postgres og demo-varehus), bygging av alle bilder og røyktest.
+# - Tag v*: bildene publiseres i tillegg til GHCR med versjonsnummeret (B6).
+#
+# Plassholdere for fase 4 (B6) er merket «PLASSHOLDER (fase 4)»: signering, SBOM,
+# oppgraderingstest fra forrige versjon og GitHub Release med frakoblet pakke.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Bare falske testverdier, de samme som i deploy/.env.example og api/.env.example.
+  METADATA_PASSORD: falskt-passord-metadata
+  VAREHUS_PASSORD: falskt-passord-varehus
+  DATASHEET_LESER_PASSORD: falskt-passord-leser
+
+jobs:
+  test:
+    name: ruff og pytest
+    runs-on: ubuntu-24.04
+    services:
+      metadata:
+        image: postgres:17.7-alpine
+        env:
+          POSTGRES_USER: datasheet
+          POSTGRES_PASSWORD: falskt-passord-metadata
+          POSTGRES_DB: datasheet_test
+        ports: ["5434:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U datasheet -d datasheet_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Installer avhengigheter
+        working-directory: api
+        run: uv sync --frozen
+
+      - name: ruff
+        run: |
+          api/.venv/bin/ruff check .
+          api/.venv/bin/ruff format --check .
+
+      - name: Start demo-varehuset
+        run: |
+          docker build -t datasheet-demo-varehus:ci demo/varehus
+          docker run -d --name varehus -p 5435:5432 \
+            -e POSTGRES_USER=varehus -e POSTGRES_PASSWORD="$VAREHUS_PASSORD" -e POSTGRES_DB=varehus \
+            -e DATASHEET_LESER_PASSORD="$DATASHEET_LESER_PASSORD" \
+            datasheet-demo-varehus:ci
+          for _ in $(seq 60); do
+            docker exec varehus pg_isready -h 127.0.0.1 -U varehus -d varehus -q && exit 0
+            sleep 2
+          done
+          docker logs varehus
+          exit 1
+
+      - name: pytest
+        working-directory: api
+        env:
+          DATASHEET_TEST_METADATA_URL: postgresql+psycopg://datasheet:falskt-passord-metadata@localhost:5434/datasheet_test
+          DATASHEET_TEST_VAREHUS_URL: postgresql+psycopg://datasheet_leser:falskt-passord-leser@localhost:5435/varehus
+        run: uv run pytest -rs
+
+  roykttest:
+    name: røyktest med docker compose
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Røyktest
+        run: bash deploy/roykttest.sh --ned
+      - name: Logger ved feil
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example logs
+
+  # PLASSHOLDER (fase 4, B6): installer forrige publiserte versjon, fyll den med data, oppgrader
+  # til denne versjonen (migrering først, så nye containere) og kjør røyktesten mot begge
+  # API-versjonene samtidig.
+  oppgraderingstest:
+    name: oppgraderingstest (plassholder, fase 4)
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "PLASSHOLDER (fase 4, B6) - oppgraderingstest fra forrige versjon er ikke laget ennå"
+
+  bilder:
+    name: bygg ${{ matrix.navn }}
+    needs: [test, roykttest, oppgraderingstest]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - navn: datasheet-api
+            kontekst: .
+            dockerfile: api/Dockerfile
+          - navn: datasheet-addin-web
+            kontekst: addin
+            dockerfile: addin/Dockerfile
+          - navn: datasheet-demo-varehus
+            kontekst: demo/varehus
+            dockerfile: demo/varehus/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bildenavn med små bokstaver
+        run: echo "BILDE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.navn }}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.BILDE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      - name: Logg inn i GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bygg (og publiser ved tag v*)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.kontekst }}
+          file: ${{ matrix.dockerfile }}
+          build-args: VERSJON=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Signer bildet (plassholder, fase 4)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "PLASSHOLDER (fase 4, B6) - signering av $BILDE (f.eks. cosign) er ikke laget ennå"
+
+      - name: Lag SBOM (plassholder, fase 4)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "PLASSHOLDER (fase 4, B6) - SBOM for $BILDE (f.eks. syft, SPDX) er ikke laget ennå"
+
+  # PLASSHOLDER (fase 4, B6): GitHub Release med endringslogg og frakoblet installasjonspakke
+  # (bildene som tar-filer, compose-fil eller Helm-chart, sjekksummer og signaturer).
+  release:
+    name: release (plassholder, fase 4)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [bilder]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "PLASSHOLDER (fase 4, B6) - GitHub Release med frakoblet pakke er ikke laget ennå"

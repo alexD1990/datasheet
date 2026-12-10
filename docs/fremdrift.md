@@ -8,7 +8,7 @@ Status: pågår (branch `fase-0-fundament`)
 
 Første steg i fasen:
 - [x] `git init`, `.gitignore` (inkludert `.env`), og flytt `Datasheet – prosjektbeskrivelse og byggeplan.md` til `docs/prosjektbeskrivelse.md` med `git mv` etter første commit
-- [ ] Bygg-pipeline i GitHub Actions som kjører tester og lager versjonerte containerbilder (signering og SBOM kan komme i fase 4, men strukturen legges nå)
+- [x] Bygg-pipeline i GitHub Actions som kjører tester og lager versjonerte containerbilder (signering og SBOM kan komme i fase 4, men strukturen legges nå)
 
 ### Plan
 
@@ -25,7 +25,7 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 - [x] `addin-web` med statisk plassholderside
 - [x] `deploy/docker-compose.yml` med helsesjekker; migreringsjobb før API-et
 - [x] Tester: API, migreringer, uforanderlig logg, lesebrukerens rettigheter, Databricks-tester som hoppes over
-- [ ] CI i `.github/workflows/` med plassholdere for signering, SBOM og oppgraderingstest
+- [x] CI i `.github/workflows/` med plassholdere for signering, SBOM og oppgraderingstest
 - [x] Røyktest `deploy/roykttest.sh`
 - [ ] Kjør porten: `docker compose up`, røyktest, `ruff`, `pytest`
 
