@@ -176,6 +176,8 @@ def test_katalogen_viser_bare_det_gruppen_har_tilgang_til(conn: Connection, kobl
     assert ider(["saksbehandlere"], nokkeltype="orgnr") == set()
     assert ider(["saksbehandlere"], klasser=("intern",)) == {s1}  # dataklassen er trukket tilbake
 
-    # Flere grupper: den rauseste tilgangen gjelder.
+    # Flere grupper (B16): høyeste radgrense, og formål kreves hvis én av gruppene krever det.
     o = next(o for o in katalog.hent_katalog(conn, ["saksbehandlere", "kontroll"], TILLATTE) if o.id == s1)
+    assert (o.krever_formaal, o.maks_rader) == (True, 50)
+    o = next(o for o in katalog.hent_katalog(conn, ["kontroll"], TILLATTE) if o.id == s1)
     assert (o.krever_formaal, o.maks_rader) == (False, 50)

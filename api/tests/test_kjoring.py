@@ -100,6 +100,15 @@ def sporringer(eier: Engine, varehus_url: str) -> Iterator[dict[str, int]]:
         lag("andres", "SELECT 1 AS x", grupper=("analytikere",), krever_formaal=False)
         lag("upublisert", "SELECT 1 AS x", publiser=False, krever_formaal=False)
         lag("treg", "SELECT count(*) AS n FROM generate_series(1, 500000000)", krever_formaal=False)
+        # To grupper med ulik tilgang (B16).
+        lag(
+            "to_grupper",
+            "SELECT generate_series(1, 10) AS x",
+            grupper=("saksbehandlere",),
+            krever_formaal=False,
+            maks_rader=2,
+        )
+        katalog.gi_tilgang(conn, ider["to_grupper"], "kontroll", krever_formaal=True, maks_rader=5)
         lag(
             "en_person",
             "SELECT fnr, etternavn FROM datasheet.person WHERE fnr = :fnr",
@@ -406,6 +415,21 @@ def test_grense_for_kjoringer_per_time(
     assert koder == [200, 200, 200, 429, 429]
     rad = _siste_logg(eier)
     assert (rad["status"], rad["grunn"]) == ("avvist", "Du har nådd grensen på 3 kjøringer i timen")
+
+
+def test_flere_grupper_hoyeste_radgrense_og_formaal_hvis_en_krever_det(
+    api: TestClient, utsteder: Utsteder, sporringer: dict[str, int]
+) -> None:
+    url = f"/api/v1/kjor/{sporringer['to_grupper']}"
+    begge = _hode(utsteder, groups=["saksbehandlere", "kontroll"])
+    r = api.post(url, headers=begge, json={})
+    assert (r.status_code, r.json()["detail"]) == (400, "Formål eller saksnummer må fylles ut")
+    r = api.post(url, headers=begge, json={"formaal": "sak 1"})
+    assert (r.status_code, r.json()["antall_rader"], r.json()["avkortet"]) == (200, 5, True)
+
+    # Bare gruppen uten formålskrav: lavere radgrense, formål kreves ikke.
+    r = api.post(url, headers=_hode(utsteder, groups=["saksbehandlere"]), json={})
+    assert (r.status_code, r.json()["antall_rader"]) == (200, 2)
 
 
 def test_avviste_forsok_teller_ikke_mot_grensen_for_kjoringer(

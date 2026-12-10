@@ -226,7 +226,7 @@ def hent_katalog(
     rader = conn.execute(
         text(
             "SELECT s.id, s.navn, s.beskrivelse, s.domene, v.versjon, v.inn_nokkeltype, v.dataklasse, "
-            "bool_and(t.krever_formaal) AS krever_formaal, max(t.maks_rader) AS maks_rader, v.id AS versjon_id "
+            "bool_or(t.krever_formaal) AS krever_formaal, max(t.maks_rader) AS maks_rader, v.id AS versjon_id "
             "FROM sporring s JOIN sporring_versjon v ON v.sporring_id = s.id AND v.status = 'publisert' "
             "JOIN tilgang t ON t.sporring_id = s.id AND t.ad_gruppe = ANY(:grupper) "
             "WHERE v.dataklasse = ANY(:klasser) "

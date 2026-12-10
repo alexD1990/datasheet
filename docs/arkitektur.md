@@ -51,7 +51,7 @@ API-et er tilstandsløst og kan kjøres i flere kopier.
 
    Alle avviste forsøk logges med grunnen (`kjoring.grunn`), meldingen brukeren fikk. Grensene regnes over siste time (glidende), per `bruker_id`.
 
-   Med flere grupper gjelder den rauseste tilgangen: formål kreves bare hvis alle gruppene krever det, og radgrensen er den høyeste.
+   Med flere grupper (B16) er radgrensen den høyeste, og formål kreves hvis minst én av gruppene krever det.
 6. Nøklene valideres og normaliseres (MOD11, formater, Tenor og D-nummer). Duplikater fjernes. Ugyldige nøkler returneres med grunn og sendes aldri til databasen. Høyst `DATASHEET_MAKS_NOKLER` per kall.
 7. SQL-en kontrolleres på nytt med sqlglot i koblingens dialekt. `:bruker` fylles alltid av API-et med `bruker_id`.
 8. Koblingen kjører den publiserte SQL-en med tjenestekontoen: skrivebeskyttet transaksjon, bundne parametere, tidsavbrudd (`DATASHEET_TIDSAVBRUDD_S`), én rad mer enn radgrensen for å se om svaret er avkortet, og kjørings-ID som merkelapp.
