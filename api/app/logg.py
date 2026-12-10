@@ -55,6 +55,11 @@ def sha256(tekst: str) -> str:
     return hashlib.sha256(tekst.encode("utf-8")).hexdigest()
 
 
+def rens(tekst: str) -> str:
+    """Postgres kan ikke lagre NUL i tekst eller JSONB; den byttes med U+FFFD før hashing og lagring."""
+    return tekst.replace("\x00", "\ufffd")
+
+
 def til_loggverdi(verdi: Any) -> Any:
     """Gjør en parameterverdi om til det som lagres i `parametre`: tekst, lister av tekst eller null.
     Tall lagres som tekst, så JSONB ikke kan endre formatet og ødelegge hashen."""
@@ -67,7 +72,7 @@ def til_loggverdi(verdi: Any) -> Any:
     if isinstance(verdi, datetime | date):
         return verdi.isoformat()
     if isinstance(verdi, int | float | Decimal | str | uuid.UUID):
-        return str(verdi)
+        return rens(str(verdi))
     raise TypeError(f"kan ikke logge verdi av typen {type(verdi).__name__}")
 
 
@@ -119,18 +124,18 @@ class LagretKjoring:
 
 def skriv(engine: Engine, ny: NyKjoring) -> LagretKjoring:
     """Legger en kjøring til i kjeden, etter tur."""
-    parametre = {k: til_loggverdi(v) for k, v in ny.parametre.items()}
+    parametre = {rens(k): til_loggverdi(v) for k, v in ny.parametre.items()}
     with engine.begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LAAS_NOKKEL})
         forrige = conn.execute(text("SELECT hash FROM kjoring ORDER BY id DESC LIMIT 1")).scalar_one_or_none()
         rad: dict[str, Any] = {
             "kjoring_id": ny.kjoring_id,
             "tid": datetime.now(UTC),
-            "bruker_id": ny.bruker_id,
-            "bruker": ny.bruker,
+            "bruker_id": rens(ny.bruker_id),
+            "bruker": rens(ny.bruker),
             "versjon_id": ny.versjon_id,
             "parametre": parametre,
-            "formaal": ny.formaal,
+            "formaal": None if ny.formaal is None else rens(ny.formaal),
             "antall_rader": ny.antall_rader,
             "varighet_ms": ny.varighet_ms,
             "status": ny.status,
