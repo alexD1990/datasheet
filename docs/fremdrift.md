@@ -263,6 +263,8 @@ All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), 
 - [ ] Porten for økten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
 - [ ] Dokumentasjon og «Det Alex må gjøre»
 
+**Her slapp økten 2026-12-10 (bruksgrensen):** kildekoden i `addin/src/` er skrevet (ExcelFlate med falsk og Office.js-implementasjon, Keycloak og Entra, oppsett, nøkkeltyper, skjema, berik, API-klient, feil, oppgaverute, nettleservariant, palogging.html) og består `tsc --noEmit`. **Ikke gjort ennå:** ESLint er ikke kjørt, ingen Vitest-tester er skrevet, og ingenting er prøvd i nettleseren. Det mangler også manifest og validering, endringer i addin-web-bildet (byggesteg, oppsett.json og manifest fra miljøet, CSP), Playwright, røyktest, notater om valgene (V56 og videre), utkast til B18 (office.js fra CDN) og «Det Alex må gjøre». Neste økt starter med `npm ci && npx eslint . && npx tsc --noEmit` i `addin/`.
+
 ## Fase 3 – Admin og styring
 
 Status: ikke startet

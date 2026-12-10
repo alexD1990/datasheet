@@ -1,0 +1,218 @@
+// En falsk arbeidsbok i minnet med samme grensesnitt som Excel. Brukes av testene og av
+// nettleservarianten (nettleser.html), som viser arbeidsboken som HTML.
+import { celleadresse } from "../bolker";
+import {
+  metadataNokkel,
+  tolkMetadata,
+  type Celleverdi,
+  type ExcelFlate,
+  type Markering,
+  type Omrade,
+  type TabellInfo,
+  type TabellMetadata,
+} from "./flate";
+import { unikt } from "./skriv";
+
+export interface FalskCelle {
+  verdi: Celleverdi;
+  tekstformat: boolean;
+  merket: boolean;
+}
+
+export class FalskArk {
+  readonly celler = new Map<string, FalskCelle>();
+  constructor(public navn: string) {}
+
+  hent(rad: number, kolonne: number): FalskCelle | undefined {
+    return this.celler.get(`${rad},${kolonne}`);
+  }
+
+  verdi(rad: number, kolonne: number): Celleverdi {
+    return this.hent(rad, kolonne)?.verdi ?? null;
+  }
+
+  sett(rad: number, kolonne: number, verdi: Celleverdi, tekstformat = false): void {
+    const gammel = this.hent(rad, kolonne);
+    // Som Excel: uten tekstformat blir en tekst med bare sifre et tall (og ledende nuller forsvinner).
+    const lagret = !tekstformat && typeof verdi === "string" && /^-?\d+(\.\d+)?$/.test(verdi) ? Number(verdi) : verdi;
+    if (lagret === null || lagret === "") {
+      if (gammel?.merket) this.celler.set(`${rad},${kolonne}`, { ...gammel, verdi: null });
+      else this.celler.delete(`${rad},${kolonne}`);
+      return;
+    }
+    this.celler.set(`${rad},${kolonne}`, { verdi: lagret, tekstformat, merket: gammel?.merket ?? false });
+  }
+
+  /** Antall rader og kolonner i bruk (fra A1). */
+  storrelse(): { rader: number; kolonner: number } {
+    let rader = 0;
+    let kolonner = 0;
+    for (const n of this.celler.keys()) {
+      const [r, k] = n.split(",").map(Number);
+      rader = Math.max(rader, (r ?? 0) + 1);
+      kolonner = Math.max(kolonner, (k ?? 0) + 1);
+    }
+    return { rader, kolonner };
+  }
+}
+
+interface FalskTabell extends TabellInfo {}
+
+export class FalskExcel implements ExcelFlate {
+  readonly ark: FalskArk[] = [new FalskArk("Ark1")];
+  readonly tabeller = new Map<string, FalskTabell>();
+  readonly innstillinger = new Map<string, string>();
+  /** Antall celler i hver skriving, så testene kan se at store svar skrives i bolker. */
+  readonly skrivinger: number[] = [];
+  aktivt = "Ark1";
+  markering: Omrade = { ark: "Ark1", rad: 0, kolonne: 0, rader: 1, kolonner: 1 };
+  private nesteId = 1;
+  private lyttere: (() => void)[] = [];
+
+  /** Kalles etter hver endring (nettleservarianten tegner arbeidsboken på nytt). */
+  vedEndring(lytter: () => void): void {
+    this.lyttere.push(lytter);
+  }
+
+  private endret(): void {
+    for (const l of this.lyttere) l();
+  }
+
+  finnArk(navn: string): FalskArk {
+    const a = this.ark.find((x) => x.navn === navn);
+    if (!a) throw new Error(`arket ${navn} finnes ikke`);
+    return a;
+  }
+
+  /** Markerer et område på det aktive arket, f.eks. «A1:A6». */
+  marker(omrade: Omrade): void {
+    this.markering = omrade;
+    this.aktivt = omrade.ark;
+    this.endret();
+  }
+
+  /** Skriver verdier som brukeren ville (ikke en del av ExcelFlate). */
+  fyll(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][]): void {
+    const a = this.finnArk(ark);
+    verdier.forEach((r, i) => r.forEach((v, k) => a.sett(rad + i, kolonne + k, v)));
+    this.endret();
+  }
+
+  lesMarkering(): Promise<Markering> {
+    const m = this.markering;
+    const { rader, kolonner } = this.finnArk(m.ark).storrelse();
+    // Som Excel med hele kolonner markert: begrens til området som er i bruk.
+    const synlig = {
+      ...m,
+      rader: Math.max(1, Math.min(m.rader, rader - m.rad)),
+      kolonner: Math.max(1, Math.min(m.kolonner, kolonner - m.kolonne)),
+    };
+    return this.lesOmrade(synlig).then((verdier) => ({ ...synlig, verdier }));
+  }
+
+  lesOmrade(o: Omrade): Promise<Celleverdi[][]> {
+    const a = this.finnArk(o.ark);
+    return Promise.resolve(
+      Array.from({ length: o.rader }, (_, r) => Array.from({ length: o.kolonner }, (_, k) => a.verdi(o.rad + r, o.kolonne + k))),
+    );
+  }
+
+  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], tekst: boolean[]): Promise<void> {
+    const a = this.finnArk(ark);
+    this.skrivinger.push(verdier.reduce((s, r) => s + r.length, 0));
+    verdier.forEach((r, i) => r.forEach((v, k) => a.sett(rad + i, kolonne + k, v, tekst[k] ?? false)));
+    this.endret();
+    return Promise.resolve();
+  }
+
+  settInnKolonner(ark: string, kolonne: number, antall: number): Promise<void> {
+    const a = this.finnArk(ark);
+    const flyttes = [...a.celler.entries()].filter(([n]) => Number(n.split(",")[1]) >= kolonne);
+    for (const [n] of flyttes) a.celler.delete(n);
+    for (const [n, c] of flyttes) {
+      const [r, k] = n.split(",").map(Number);
+      a.celler.set(`${r ?? 0},${(k ?? 0) + antall}`, c);
+    }
+    for (const t of this.tabeller.values()) {
+      if (t.omrade.ark === ark && t.omrade.kolonne >= kolonne) t.omrade = { ...t.omrade, kolonne: t.omrade.kolonne + antall };
+    }
+    this.endret();
+    return Promise.resolve();
+  }
+
+  merk(ark: string, celler: readonly { rad: number; kolonne: number }[]): Promise<void> {
+    const a = this.finnArk(ark);
+    for (const { rad, kolonne } of celler) {
+      const c = a.hent(rad, kolonne);
+      a.celler.set(`${rad},${kolonne}`, { verdi: c?.verdi ?? null, tekstformat: c?.tekstformat ?? false, merket: true });
+    }
+    this.endret();
+    return Promise.resolve();
+  }
+
+  nyttArk(onsketNavn: string): Promise<string> {
+    const navn = unikt(onsketNavn, (n) => this.ark.some((a) => a.navn.toLowerCase() === n.toLowerCase()));
+    this.ark.push(new FalskArk(navn));
+    this.endret();
+    return Promise.resolve(navn);
+  }
+
+  aktiverArk(ark: string): Promise<void> {
+    this.finnArk(ark);
+    this.aktivt = ark;
+    this.markering = { ark, rad: 0, kolonne: 0, rader: 1, kolonner: 1 };
+    this.endret();
+    return Promise.resolve();
+  }
+
+  lagTabell(omrade: Omrade, navn: string): Promise<TabellInfo> {
+    const t: FalskTabell = { id: `{FALSK-${this.nesteId++}}`, navn, omrade };
+    this.tabeller.set(t.id, t);
+    this.endret();
+    return Promise.resolve({ ...t });
+  }
+
+  aktivTabell(): Promise<TabellInfo | null> {
+    const m = this.markering;
+    for (const t of this.tabeller.values()) {
+      const o = t.omrade;
+      if (o.ark === m.ark && m.rad >= o.rad && m.rad < o.rad + o.rader && m.kolonne >= o.kolonne && m.kolonne < o.kolonne + o.kolonner) {
+        return Promise.resolve({ ...t });
+      }
+    }
+    return Promise.resolve(null);
+  }
+
+  fjernTabell(id: string): Promise<void> {
+    const t = this.tabeller.get(id);
+    if (!t) throw new Error(`tabellen ${id} finnes ikke`);
+    const a = this.finnArk(t.omrade.ark);
+    for (let r = 0; r < t.omrade.rader; r++) for (let k = 0; k < t.omrade.kolonner; k++) a.celler.delete(`${t.omrade.rad + r},${t.omrade.kolonne + k}`);
+    this.tabeller.delete(id);
+    this.endret();
+    return Promise.resolve();
+  }
+
+  tabellnavnFinnes(navn: string): Promise<boolean> {
+    return Promise.resolve([...this.tabeller.values()].some((t) => t.navn.toLowerCase() === navn.toLowerCase()));
+  }
+
+  lagreMetadata(tabellId: string, metadata: TabellMetadata): Promise<void> {
+    this.innstillinger.set(metadataNokkel(tabellId), JSON.stringify(metadata));
+    return Promise.resolve();
+  }
+
+  lesMetadata(tabellId: string): Promise<TabellMetadata | null> {
+    return Promise.resolve(tolkMetadata(this.innstillinger.get(metadataNokkel(tabellId))));
+  }
+
+  slettMetadata(tabellId: string): Promise<void> {
+    this.innstillinger.delete(metadataNokkel(tabellId));
+    return Promise.resolve();
+  }
+
+  /** «A1» for en celle, til visning. */
+  static adresse(rad: number, kolonne: number): string {
+    return celleadresse(rad, kolonne);
+  }
+}

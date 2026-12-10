@@ -1,0 +1,57 @@
+/* Enkel stil for oppgaveruten, i tråd med Office. Ingen eksterne skrifter. */
+:root {
+  --tekst: #1f2933;
+  --dempet: #52606d;
+  --kant: #c8ced6;
+  --hoved: #0f6cbd;
+  --ok: #e6f4ea;
+  --advarsel: #fff4ce;
+  --feil: #fde2e1;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--tekst);
+}
+body { margin: 0; }
+.rute { padding: 12px; max-width: 420px; }
+.topp { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.topp h1 { font-size: 18px; margin: 0 0 8px; }
+.innlogging { display: flex; gap: 8px; align-items: baseline; color: var(--dempet); }
+.faner { display: flex; gap: 4px; border-bottom: 1px solid var(--kant); margin: 8px 0 12px; }
+.faner [role="tab"] { border: none; background: none; padding: 6px 8px; cursor: pointer; border-bottom: 2px solid transparent; }
+.faner [aria-selected="true"] { border-bottom-color: var(--hoved); font-weight: 600; }
+.felt { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.felt label { font-weight: 600; }
+.felt small, .beskrivelse { color: var(--dempet); }
+input, select, textarea { font: inherit; padding: 4px 6px; border: 1px solid var(--kant); border-radius: 2px; }
+[aria-invalid="true"] { border-color: #c50f1f; }
+.feltfeil { color: #c50f1f; min-height: 0; }
+button { font: inherit; padding: 5px 12px; border: 1px solid var(--kant); background: #fff; border-radius: 2px; cursor: pointer; }
+button.hoved { background: var(--hoved); border-color: var(--hoved); color: #fff; }
+button.lenke { border: none; background: none; color: var(--hoved); padding: 0; text-decoration: underline; }
+button:disabled { opacity: .6; cursor: default; }
+.melding { margin-top: 12px; padding: 8px 10px; border-radius: 2px; }
+.melding p { margin: 4px 0 0; }
+.melding.ok { background: var(--ok); }
+.melding.advarsel { background: var(--advarsel); }
+.melding.feil { background: var(--feil); }
+.kjoring-id { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
+.bekreft { margin-top: 12px; padding: 10px; border: 2px solid var(--hoved); background: #fff; }
+.bekreft .knapper { display: flex; gap: 8px; flex-wrap: wrap; }
+[hidden] { display: none !important; }
+
+/* Nettleservarianten: oppgaverute til venstre, falsk arbeidsbok til høyre. */
+body.nettleser { display: flex; align-items: flex-start; }
+body.nettleser aside { width: 380px; flex: none; border-right: 1px solid var(--kant); min-height: 100vh; }
+.arbeidsbok { flex: 1; padding: 12px; overflow: auto; }
+.bokverktoy { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.fyll { margin-bottom: 8px; }
+.fyll textarea { display: block; width: 100%; max-width: 520px; margin: 4px 0; }
+.arkfaner { display: flex; gap: 2px; margin-bottom: 4px; }
+.arkfane[aria-selected="true"] { font-weight: 600; border-bottom: 2px solid #107c41; }
+.rutenett table { border-collapse: collapse; font-size: 13px; }
+.rutenett th { background: #f3f3f3; color: var(--dempet); font-weight: normal; padding: 2px 6px; border: 1px solid #e1e1e1; }
+.rutenett td { border: 1px solid #e1e1e1; padding: 2px 6px; min-width: 70px; height: 20px; white-space: nowrap; cursor: cell; }
+.rutenett td.valgt { outline: 2px solid #107c41; outline-offset: -2px; }
+.rutenett td.tabellhode { background: #107c41; color: #fff; font-weight: 600; }
+.rutenett td.tabell { background: #eef7f1; }
+.rutenett td.merket { background: #fde2e1; }
