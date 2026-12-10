@@ -192,4 +192,33 @@ csp=$(curl -sfI "$ADDIN/taskpane.html" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]
     || feil "nettleservarianten er med i addin-web-bildet"
 ok "oppsett.json og CSP-en kommer fra miljøet; nettleservarianten er ikke med"
 
+# Fase 3: admin og styring. Roller, demodata og admin-web servert av API-et (B5).
+for sti in admin/sporringer styring/logg styring/avvik; do
+    kode=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$API/api/v1/$sti")
+    [[ "$kode" == "403" ]] || feil "saksbehandler fikk $kode på /api/v1/$sti, ventet 403"
+done
+ok "saksbehandler nektes admin og styring (403)"
+svar=$(curl -sf -H "Authorization: Bearer $dataansvarlig" "$API/api/v1/admin/sporringer") || feil "admin-listen feilet"
+[[ "$(printf '%s' "$svar" | json_hent 'sum(1 for x in s if x["utkast"]) >= 1 and sum(1 for x in s if x["til_godkjenning"]) >= 1')" == "True" ]] \
+    || feil "demodataene mangler utkast eller versjon til godkjenning: $svar"
+svar=$(curl -sf -H "Authorization: Bearer $dataansvarlig" "$API/api/v1/styring/avvik") || feil "avvikslisten feilet"
+[[ "$(printf '%s' "$svar" | json_hent 'any(a["regel"] == "overvaket_nokkel" for a in s)')" == "True" ]] \
+    || feil "demodataene mangler avvik for overvåket nøkkel: $svar"
+ok "demodata: utkast, versjon til godkjenning og avvik"
+svar=$(curl -sf -H "Authorization: Bearer $dataansvarlig" "$API/api/v1/styring/styringslogg?grense=5") || feil "styringsloggen feilet"
+[[ "$(printf '%s' "$svar" | json_hent '[x["handling"] for x in s[:2]] == ["avvik_sok", "logg_verifisering"]')" == "True" ]] \
+    || feil "styringssøkene er ikke logget: $svar"
+ok "styringssøkene er logget i styringsloggen"
+
+side=$(curl -sf "$API/admin/") || feil "API-et serverer ikke admin-web"
+[[ "$side" == *"<title>Datasheet – admin og styring</title>"* && "$side" == *"./assets/index-"* ]] \
+    || feil "admin-web mangler tittel eller den bygde koden"
+curl -sf -o /dev/null "$API/admin/palogging.html" || feil "API-et serverer ikke innloggingssiden til admin-web"
+curl -sf "$API/admin/oppsett.json" | json_hent 's["api"] == "'"$API"'" and s["keycloak"]["klientId"] == "datasheet-admin"' \
+    | grep -qx True || feil "admin-web sitt oppsett.json peker ikke på API-et og klienten datasheet-admin"
+csp=$(curl -sfI "$API/admin/" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')
+[[ "$csp" == *"script-src 'self';"* && "$csp" == *"connect-src 'self' $KEYCLOAK;"* && "$csp" == *"frame-ancestors 'none'"* ]] \
+    || feil "CSP-en for admin-web åpner for mer enn API-et og Keycloak: $csp"
+ok "API-et serverer admin-web under /admin/ med oppsett og streng CSP"
+
 echo "Røyktesten gikk gjennom."
