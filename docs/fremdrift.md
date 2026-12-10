@@ -246,7 +246,7 @@ All Excel-kode bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), 
 
 - [x] API: CORS med tillatte opphav fra oppsettet, uten jokertegn
 - [x] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
-- [ ] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
+- [x] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
 - [ ] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
 - [ ] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
 - [ ] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
