@@ -22,7 +22,7 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 - [x] Metadataskjema i Alembic: sju tabeller, `dataklasse`, `kjoring_id` (UUID), hash-felter, trigger som avviser UPDATE/DELETE på `kjoring`, migrering opp og ned
 - [x] Demo-varehus: eget Postgres-bilde, generator og `norsk.py` fra kontoscript, views i skjema `datasheet`, lesebruker
 - [x] Keycloak med realm som importeres ved oppstart, tre testbrukere i hver sin gruppe, grupper i tokenet
-- [ ] `addin-web` med statisk plassholderside
+- [x] `addin-web` med statisk plassholderside
 - [ ] `deploy/docker-compose.yml` med helsesjekker; migreringsjobb før API-et
 - [ ] Tester: API, migreringer, uforanderlig logg, lesebrukerens rettigheter, Databricks-tester som hoppes over
 - [ ] CI i `.github/workflows/` med plassholdere for signering, SBOM og oppgraderingstest
