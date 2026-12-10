@@ -360,7 +360,7 @@ Porten for økten: ruff er grønn. pytest gir 408 bestått og 3 hoppet over (Dat
 
 ## Fase 3 – Admin og styring
 
-Status: i arbeid (branch `fase-3-admin-styring`, laget fra `fase-2-excel-tillegg`). Fase 2 er ikke merget, fordi Alex skal prøve den i Excel først; fase 3 bygger derfor videre på fase 2-branchen og må merges etter den.
+Status: ferdig, venter på gjennomgang (branch `fase-3-admin-styring`, laget fra `fase-2-excel-tillegg`; ikke merget, ikke pushet). Fase 2 er ikke merget, fordi Alex skal prøve den i Excel først; fase 3 bygger derfor videre på fase 2-branchen og må merges etter den.
 
 ### Plan
 
@@ -376,11 +376,74 @@ Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_G
 - [x] API: statistikk per spørring, bruker og uke
 - [x] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
 - [x] Demodata: utkast, versjon til godkjenning, avvik
-- [ ] Admin-web: Vite, TypeScript, CodeMirror 6, pålogging fra tillegget; sider for analytiker og dataansvarlig; servert av API-bildet
-- [ ] Playwright: hele løpet (analytiker → dataansvarlig → saksbehandler → logg, CSV, verifisering, avvik), egen godkjenning nektes, saksbehandler nektes, styringssøk logget
-- [ ] Røyktest og CI for admin-web
-- [ ] Porten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
-- [ ] Dokumentasjon: valg, utkast, avvik, ikke verifisert, se på først
+- [x] Admin-web: Vite, TypeScript, CodeMirror 6, pålogging fra tillegget; sider for analytiker og dataansvarlig; servert av API-bildet
+- [x] Playwright: hele løpet (analytiker → dataansvarlig → saksbehandler → logg, CSV, verifisering, avvik), egen godkjenning nektes, saksbehandler nektes, styringssøk logget
+- [x] Røyktest og CI for admin-web
+- [x] Porten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
+- [x] Dokumentasjon: valg, utkast, avvik, ikke verifisert, se på først
+
+### Valg tatt underveis
+
+- V75 – Testkjøringer står i `kjoring` med `test = true`, i samme hash-kjede. `test` er med i hashen fra hash-versjon 3; rader med versjon 2 verifiseres som før og flagges hvis de har `test = true`. Alternativer: egen tabell for testkjøringer. Hvorfor: testkjøringer skal være like vanskelige å skjule som andre kjøringer, og de skal finnes i det samme søket. Bør bli beslutning: nei
+- V76 – Godkjenningshendelsene (sendt, trukket tilbake, godkjent, avvist, trukket) står i en egen tabell `godkjenning` som bare får nye rader, med begrunnelse og foreslåtte grupper. Statusen står fortsatt på `sporring_versjon`. Alternativer: kolonner på versjonen. Hvorfor: en versjon kan sendes, trekkes tilbake og sendes igjen; historikken skal ikke kunne skrives om. Bør bli beslutning: nei
+- V77 – Én åpen versjon (utkast eller til godkjenning) per spørring. «Ny versjon» kopierer den siste. Alternativer: flere utkast samtidig. Hvorfor: enklere godkjenning, og ingen konflikt om hvilken versjon som skal publiseres. Bør bli beslutning: nei
+- V78 – Fireøyneprinsippet: databasen avviser at noen godkjenner en versjon de har laget selv (triggeren fra fase 1), også om de har begge rollene. API-et gir 403 med «Du kan ikke godkjenne en versjon du har laget selv (fireøyneprinsippet)». Bør bli beslutning: nei
+- V79 – Roller: `AdminLeser` (analytiker eller dataansvarlig) kan lese spørringer og testkjøre, så dataansvarlig kan testkjøre i godkjenningen. Avvik kan leses av styring og dataansvarlig, men bare dataansvarlig kan behandle dem og endre overvåkede nøkler. Bør bli beslutning: nei
+- V80 – Testkjøring krever ikke tilgang, men dataklassen må være godkjent for kanalen (B12). Radgrensen er `DATASHEET_TEST_MAKS_RADER` (20). Formålet er «Testkjøring i admin-web» om ikke noe annet er gitt. En SQL som ikke består kontrollen, gir 400 med grunnen. Bør bli beslutning: nei
+- V81 – Avviksreglene kjøres i API-et rett etter hver vanlig kjøring (kroken `Kjoremotor.etter_kjoring`), ikke som en jobb. Testkjøringer gir aldri avvik. En feil i reglene logges og stopper aldri kjøringen. Hver regel gir høyst ett avvik per kjøring; «mange oppslag» og «mange avviste» meldes én gang per vindu og bruker. Alternativer: periodisk jobb. Hvorfor: avviket finnes med en gang, det trengs ingen planlegger i sikker sone, og reglene ser nøyaktig raden som ble skrevet. Bør bli beslutning: ja (B21)
+- V82 – Overvåkede nøkler (f.eks. ansatte) lagres som HMAC av den normaliserte nøkkelen med loggnøkkelen, aldri i klartekst. Alternativer: klartekst; egen nøkkel. Hvorfor: den som leser metadatabasen, skal ikke se hvem som står på listen. Bør bli beslutning: ja (B22)
+- V83 – Styringsloggen har sin egen hash-kjede med samme HMAC-nøkkel, sin egen advisory lock og `"kjede": "styringslogg"` i hashen. Raden skrives før svaret gis. Detaljene er filteret som ble brukt, også et fødselsnummer det ble søkt på. `/styring/logg/verifiser` sjekker begge kjedene. Alternativer: skrive styringssøk i `kjoring`. Hvorfor: styring er ikke kjøring av spørringer, og kjedene skal kunne verifiseres hver for seg. Bør bli beslutning: ja (B23)
+- V84 – CSV-eksport: semikolon, UTF-8 med BOM (Excel), tid i kundens tidssone, høyst 100 000 rader. Celler som starter med `=`, `+`, `-`, `@`, tabulator eller vognretur, får en apostrof foran. Bør bli beslutning: nei
+- V85 – Søk på nøkkel i loggen finner nøkkelen både i `nokler` og i parameterverdier, og prøver alle nøkkeltypene (så «010180 12345» finner det normaliserte fnr-et). Bør bli beslutning: nei
+- V86 – Statistikk: ISO-uke i kundens tidssone, uten testkjøringer, standard de siste tolv ukene. Bør bli beslutning: nei
+- V87 – Admin-web importerer påloggingen direkte fra `addin/src` (aliaset `@tillegg`), i stedet for å kopiere den. `@azure/msal-browser` hentes fra `admin/node_modules`. Docker-steget kopierer `addin/src` inn. Alternativer: kopi; felles pakke. Hvorfor: én kode å rette; en felles pakke er mer oppsett enn det er verdt nå. Bør bli beslutning: nei
+- V88 – API-et serverer admin-web med `StaticFiles` under `/admin/` når `DATASHEET_ADMIN_MAPPE` er satt (satt i bildet). `/admin/oppsett.json` lages fra `DATASHEET_ADMIN_*`, med API-adressen nettleseren brukte. CSP: `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (CodeMirror legger inn `<style>`), `connect-src 'self'` + identitetsleverandøren, `frame-ancestors 'none'`. Uten mappen finnes ikke `/admin` (tester og utvikling). Bør bli beslutning: nei
+- V89 – Egen Keycloak-klient `datasheet-admin` (localhost:8000/admin og Vite på 3100). `datasheet-addin` har ikke lenger port 8000. Bør bli beslutning: nei
+- V90 – «Gi de foreslåtte gruppene tilgang» ved godkjenning gjøres av admin-web som egne kall etter godkjenningen (formål kreves, 1000 rader). Alternativer: i samme transaksjon som godkjenningen. Hvorfor: holder godkjenningen enkel; går et tilgangskall galt, ser dataansvarlig det på siden og kan legge til gruppen der. Bør bli beslutning: nei
+- V91 – Admin-web bruker ruting med `#/…` og har tokenet bare i minnet. Etter en ny lasting må man trykke «Logg inn» igjen (Keycloak-økten gjør det til ett klikk). Bør bli beslutning: nei
+- V92 – Demodataene lager avvik ved å kjøre gjennom kjøremotoren med loggnøkkelen, som ekte kjøringer. Tjenesten `demosporringer` får derfor `DATASHEET_LOGG_HMAC_NOKKEL` og koblingen til varehuset. Bør bli beslutning: nei
+- V93 – Porttesten trekker spørringen den lager, til slutt, så tilleggstestene ser den samme katalogen uansett rekkefølge. Bør bli beslutning: nei
+
+### Foreslåtte beslutninger
+
+Utkast. De er ikke lagt inn i `docs/beslutninger.md`.
+
+- **B21 – Avvik beregnes ved hver kjøring (utkast).** Avviksreglene kjøres i API-et rett etter at en vanlig kjøring er logget, ikke som en planlagt jobb. Feil i reglene stopper aldri kjøringen. Konsekvens for fase 4: reglene må holdes raske (de bruker indeksen `kjoring_bruker_tid`), og en ny regel som ser bakover i tid, må tåle mange kjøringer.
+- **B22 – Overvåkede nøkler som HMAC (utkast).** Lister med overvåkede nøkler lagres bare som HMAC med loggnøkkelen. Konsekvens for fase 4: bytte av loggnøkkel (B15) krever at listene leses inn på nytt, og rutinen for nøkkelbytte må si det.
+- **B23 – Styringsloggen er en egen hash-kjede (utkast).** Søk, eksport, verifisering, statistikk og behandling av avvik logges i `styringslogg` før svaret gis, med egen kjede og samme nøkkel. Konsekvens for fase 4: kontrollpunktene utenfor metadatabasen (B15) må dekke begge kjedene.
+
+### Avvik
+
+- **Fireøyneprinsippet vises ikke i nettleseren.** Ingen demobruker har både analytiker- og dataansvarligrollen, så porttesten viser at analytikeren nektes godkjenning (403, rollen mangler). At databasen avviser egen godkjenning også med begge roller, er dekket av pytest (`test_admin.py`, `test_katalog.py`).
+- **Tabulator og vognretur foran formålet** fjernes allerede når formålet trimmes, så de når aldri CSV-en fra det feltet. Nøytraliseringen er likevel testet for alle seks tegnene.
+- **Bygget av admin-web inneholder adresser til Microsoft** fra `@azure/msal-browser` (innloggingsadresser) og fra innloggingssiden i tillegget (`office.js`, bare i Office-modus). Admin-web laster dem ikke i Keycloak-oppsettet, og CSP-en stopper alt annet enn API-et og identitetsleverandøren.
+- **Røyktesten krever tomme volumer.** Etter porttesten har katalogen en spørring til (trukket); kjøres røyktesten uten `down -v`, kan tellingen i katalogen bli feil. Røyktesten starter alltid med tomme volumer i CI.
+- **Keycloak-realmen er endret** (ny klient `datasheet-admin`). Den importeres bare ved første oppstart: lag Keycloak på nytt (`up -d --force-recreate keycloak`) eller slett volumene.
+- **Midlertidig fjernet:** styringsrutene i 403-testen i `test_roller.py` ble tatt ut mens rutene ble bygd, og lagt inn igjen sammen med dem.
+
+### Ikke verifisert
+
+- **Entra i admin-web:** `EntraPalogging` (MSAL) i en vanlig nettleser utenfor Office er ikke prøvd med en ekte appregistrering.
+- **Admin-web bak kundens proxy med TLS:** adressen i `oppsett.json` kommer fra forespørselen. Proxyen må sende `X-Forwarded-Proto`, og uvicorn må stole på den (`--forwarded-allow-ips`). Ikke prøvd.
+- **CI på GitHub:** ikke pushet. Jobben `admin` og porttesten i `roykttest` er ikke kjørt på GitHub. actionlint er grønn.
+- **Ytelse:** avviksreglene og søk på nøkkel (JSONB) er ikke målt med store logger.
+- **Nettlesere:** bare Chromium. Ingen sjekk med skjermleser.
+- **Uten nett** er sjekket fra innsiden av API-containeren (sidene, oppsettet, admin- og styringsrutene, testkjøring, berikelse med avviksregler og verifisering). Nettleseren kan ikke nå portene uten nett, så admin-web er ikke klikket gjennom uten nett.
+
+### Se på først
+
+1. `api/app/avvik.py` og V81: reglene, terskelverdiene og at de kjøres ved hver kjøring (B21).
+2. `api/app/styring.py`: søk, CSV-eksport og hva som skrives i styringsloggen (V83, V84). Et søk på fødselsnummer lagres med fødselsnummeret.
+3. `db/migrations/versions/0005_admin_styring.py`: tabellene, triggerne og rettighetene til `datasheet_api`.
+4. Godkjenningssiden i admin-web (`admin/src/sider/sporring.ts`) og V90: tilgang gis med egne kall etter godkjenningen.
+5. `api/app/adminweb.py`: CSP og `oppsett.json`.
+6. Utkastene B21–B23.
+
+### Oppsummering
+
+Fase 3 er ferdig på `fase-3-admin-styring` (ikke merget, ikke pushet). Branchen er laget fra `fase-2-excel-tillegg`, som heller ikke er merget, og må merges etter den.
+
+Porten er oppfylt. Ruff er grønn. pytest gir 464 bestått og 3 hoppet over (Databricks), mot både Postgres 17 og 16. ESLint, `tsc` og Vitest er grønne for tillegget (46 tester) og admin-web (13 tester), og begge bygger. Playwright går gjennom mot compose: tillegget (5 tester) og porttesten for admin-web (2 tester). Porttesten går gjennom hele flyten: analytiker lager en berikelse, testkjører og sender; dataansvarlig godkjenner med SQL, testresultat og foreslåtte grupper side om side og gir saksbehandlere tilgang; saksbehandler kjører via API-et; dataansvarlig finner kjøringen i loggen, eksporterer CSV, verifiserer begge kjedene, behandler avviket og ser at søkene er logget. Testen viser også at analytikeren ikke kan godkjenne og at saksbehandleren verken når admin eller styring. Røyktesten går gjennom fra tomme volumer, nå med roller, demodata, styringslogg og admin-web med CSP. Uten nett virker admin- og styringsrutene, og et kall ut stoppes.
 
 ## Fase 4 – Sikkerhet og leveranse
 
