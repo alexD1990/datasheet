@@ -16,9 +16,9 @@ Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/key
 
 - [x] Rydd prosjektbeskrivelsen så den stemmer med B1–B8
 - [x] Repostruktur med README i mapper som fylles senere
-- [ ] API-skjelett: FastAPI, `pyproject.toml`, ruff, pytest, oppsett fra miljøvariabler, `.env.example`
+- [x] API-skjelett: FastAPI, `pyproject.toml`, ruff, pytest, oppsett fra miljøvariabler, `.env.example`
 - [ ] `GET /api/v1/helse` (metadatabasen svarer)
-- [ ] `GET /api/v1/meg` med tokenkontroll mot Keycloak; nøkkelsett mellomlagres og kan leses fra fil (B3)
+- [x] `GET /api/v1/meg` med tokenkontroll mot Keycloak; nøkkelsett mellomlagres og kan leses fra fil (B3)
 - [ ] Metadataskjema i Alembic: sju tabeller, `dataklasse`, `kjoring_id` (UUID), hash-felter, trigger som avviser UPDATE/DELETE på `kjoring`, migrering opp og ned
 - [ ] Demo-varehus: eget Postgres-bilde, generator og `norsk.py` fra kontoscript, views i skjema `datasheet`, lesebruker
 - [ ] Keycloak med realm som importeres ved oppstart, tre testbrukere i hver sin gruppe, grupper i tokenet
