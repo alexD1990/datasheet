@@ -80,7 +80,7 @@ Tabellen `kjoring` tar bare imot nye rader: triggere stopper `UPDATE`, `DELETE` 
 | `tid` | satt av API-et, UTC med mikrosekunder |
 | `parametre` | normaliserte verdier, alle som tekst (B14-utkast: også nøklene) |
 | `antall_rader`, `varighet_ms` | null når kjøringen ikke ble gjort |
-| `sql_hash` | SHA-256 av SQL-teksten som faktisk ble sendt; med bolker, tekstene skilt med NUL |
+| `sql_hash` | SHA-256 av `sporring_versjon.sql`, uansett status. Kan sjekkes mot versjonen; merkelappen og bolkene koblingen legger til, er ikke med |
 | `forrige_hash` | `hash` på raden før, 64 nuller for den første |
 
 Skriving skjer etter tur med `pg_advisory_xact_lock`, så flere API-kopier ikke forgrener kjeden; `UNIQUE (forrige_hash)` stopper det uansett. `GET /api/v1/styring/logg/verifiser` (bare for `DATASHEET_STYRING_GRUPPER`) går gjennom kjeden og finner endrede, slettede og innsatte rader.

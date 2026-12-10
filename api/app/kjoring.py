@@ -217,6 +217,9 @@ class Kjoremotor:
             tilgang = effektiv_tilgang(conn, sporring_id, bruker.grupper)
             telling = tell_kjoringer(conn, bruker.bruker_id, self.klokke() - timedelta(hours=1))
 
+        # Alltid hashen av den publiserte SQL-en, uansett status, så den kan slås opp mot versjonen.
+        sql_hash = logg.sha256(versjon.sql)
+
         # Det som logges hvis forsøket avvises: forespørselen slik den kom, gjort trygg for loggen.
         m = self._i.maks_nokler
         raa: dict[str, Any] = {k[:100]: _trygg_loggverdi(v, m) for k, v in list(parametre.items())[:50]}
@@ -233,7 +236,7 @@ class Kjoremotor:
                 None,
                 None,
                 "avvist",
-                logg.sha256(versjon.sql),
+                sql_hash,
                 grunn=melding,
             )
             log.info("Kjøring %s avvist (%s): %s", kjoring_id, status_kode, melding)
@@ -313,19 +316,16 @@ class Kjoremotor:
                 None,
                 ms,
                 "tidsavbrudd",
-                logg.sha256(versjon.sql),
+                sql_hash,
             )
             raise Avvist(504, "Spørringen tok for lang tid og ble avbrutt", kjoring_id) from None
         except KoblingsFeil as e:
             ms = int((time.monotonic() - start) * 1000)
             log.error("Kjøring %s feilet mot plattformen: %s", kjoring_id, e)
-            self._logg(
-                kjoring_id, bruker, versjon, logget, formaal, None, ms, "feil", logg.sha256(versjon.sql)
-            )
+            self._logg(kjoring_id, bruker, versjon, logget, formaal, None, ms, "feil", sql_hash)
             raise Avvist(502, "Datavarehuset svarte med en feil", kjoring_id) from None
 
         ms = int((time.monotonic() - start) * 1000)
-        sql_hash = logg.sha256("\x00".join(resultat.sql_tekster) if resultat.sql_tekster else versjon.sql)
         # Logges før svaret gis: uten loggrad, ingen data.
         self._logg(kjoring_id, bruker, versjon, logget, formaal, len(resultat.rader), ms, "ok", sql_hash)
         return Svar(

@@ -14,7 +14,7 @@ ingen mellomrom, UTF-8) av dette objektet:
 | `formaal` | tekst eller null |
 | `antall_rader`, `varighet_ms` | heltall eller null |
 | `status` | `ok`, `feil`, `avvist` eller `tidsavbrudd` |
-| `sql_hash` | SHA-256 av SQL-teksten som ble sendt til plattformen |
+| `sql_hash` | SHA-256 av `sporring_versjon.sql` (den publiserte teksten), uansett status |
 | `grunn` | grunnen til at forsøket ble avvist; **bare med når den er satt** |
 | `forrige_hash` | `hash` på raden før, eller 64 nuller for den første |
 

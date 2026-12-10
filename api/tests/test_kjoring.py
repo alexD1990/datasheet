@@ -657,3 +657,31 @@ def test_store_verdier_kortes_ned_i_loggen_ved_avvisning(
     assert len(lagret) == 50
     assert len(lagret["fra"]) == 1000
     assert len(lagret["til"]) == 50
+
+
+def test_sql_hash_er_alltid_hashen_av_versjonens_sql(
+    api: TestClient, sb: dict[str, str], sporringer: dict[str, int], eier: Engine, varehus_url: str
+) -> None:
+    """Uansett status: ok, berikelse (med merkelapp), avvist og tidsavbrudd."""
+    kall = [
+        (f"/api/v1/kjor/{sporringer['hvem']}", {}, 200),
+        (
+            f"/api/v1/berik/{sporringer['personer']}",
+            {"nokler": _person_fnr(varehus_url, 2), "formaal": "x"},
+            200,
+        ),
+        (f"/api/v1/berik/{sporringer['personer']}", {"nokler": []}, 400),
+        (f"/api/v1/kjor/{sporringer['treg']}", {}, 504),
+    ]
+    for url, inn, kode in kall:
+        r = api.post(url, headers=sb, json=inn)
+        assert r.status_code == kode, r.text
+        with eier.connect() as conn:
+            sql, sql_hash = conn.execute(
+                text(
+                    "SELECT v.sql, k.sql_hash FROM kjoring k JOIN sporring_versjon v ON v.id = k.versjon_id "
+                    "WHERE k.kjoring_id = :k"
+                ),
+                {"k": r.json()["kjoring_id"]},
+            ).one()
+        assert sql_hash == logg.sha256(sql), url

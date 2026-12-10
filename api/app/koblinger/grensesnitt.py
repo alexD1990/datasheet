@@ -35,7 +35,8 @@ class Resultat:
     kolonner: list[str]
     rader: list[tuple[Any, ...]]
     avkortet: bool
-    # SQL-tekstene som faktisk ble sendt til plattformen (én per bolk). Grunnlaget for sql_hash.
+    # SQL-tekstene som faktisk ble sendt til plattformen (én per bolk), med merkelapp og omskriving.
+    # Bare til feilsøking og tester; sql_hash i loggen er hashen av versjonens SQL.
     sql_tekster: list[str]
 
 
