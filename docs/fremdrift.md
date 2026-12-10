@@ -4,7 +4,7 @@ Oppdateres underveis i hver fase: plan før koding, hak av etter hvert steg, avv
 
 ## Fase 0 – Fundament
 
-Status: ferdig, venter på gjennomgang av Alex (branch `fase-0-fundament`, ikke pushet eller merget)
+Status: ferdig og slått sammen med `main` (ikke pushet)
 
 Første steg i fasen:
 - [x] `git init`, `.gitignore` (inkludert `.env`), og flytt `Datasheet – prosjektbeskrivelse og byggeplan.md` til `docs/prosjektbeskrivelse.md` med `git mv` etter første commit
