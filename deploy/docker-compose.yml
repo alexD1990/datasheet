@@ -11,6 +11,8 @@ name: datasheet
 # Migreringene kjører som eieren av skjemaet; API-et som datasheet_api, som ikke eier noe (B9).
 x-metadata-eier-url: &metadata-eier-url postgresql+psycopg://datasheet:${METADATA_PASSORD:?Sett METADATA_PASSORD i deploy/.env}@metadata:5432/datasheet
 x-metadata-api-url: &metadata-api-url postgresql+psycopg://datasheet_api:${DATASHEET_API_DB_PASSORD:?Sett DATASHEET_API_DB_PASSORD i deploy/.env}@metadata:5432/datasheet
+# Dataklassene demo-kanalen er godkjent for (B12).
+x-tillatte-dataklasser: &tillatte-dataklasser intern,personopplysninger
 
 services:
   metadata:
@@ -91,6 +93,22 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Bare utvikling og demo: publiserer tre demospørringer (demo/sporringer). Ikke en migrering.
+  demosporringer:
+    image: datasheet-api:${DATASHEET_VERSJON:-dev}
+    pull_policy: never
+    command: ["python", "/demo/lag_demosporringer.py"]
+    environment:
+      DATASHEET_METADATA_URL: *metadata-eier-url
+      DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
+      PYTHONPATH: /srv/api
+    volumes:
+      - ../demo/sporringer:/demo:ro
+    depends_on:
+      migrering:
+        condition: service_completed_successfully
+    restart: "no"
+
   api:
     image: datasheet-api:${DATASHEET_VERSJON:-dev}
     build:
@@ -101,9 +119,17 @@ services:
       DATASHEET_OIDC_ISSUER: http://localhost:8080/realms/datasheet
       DATASHEET_OIDC_AUDIENCE: datasheet-api
       DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
+      DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
+      DATASHEET_STYRING_GRUPPER: dataansvarlige
+      # Koblingen demospørringene peker på (hemmelighet_ref). Lesebrukeren kan bare lese (B1).
+      DATASHEET_KOBLING_VAREHUS: postgresql+psycopg://datasheet_leser:${DATASHEET_LESER_PASSORD:?Sett DATASHEET_LESER_PASSORD i deploy/.env}@varehus:5432/varehus
     depends_on:
       migrering:
         condition: service_completed_successfully
+      demosporringer:
+        condition: service_completed_successfully
+      varehus:
+        condition: service_healthy
       metadata:
         condition: service_healthy
     ports:
