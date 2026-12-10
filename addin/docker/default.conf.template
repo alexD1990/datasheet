@@ -1,0 +1,47 @@
+# addin-web: bare statiske filer for Excel-tillegget. Ingen data, ingen hemmeligheter.
+# Malen fylles ved oppstart (envsubst i nginx-bildet). DATASHEET_CSP_* lages av
+# 15-datasheet-oppsett.envsh ut fra adressene til API-et og innloggingen.
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    charset utf-8;
+
+    # office.js må lastes fra Microsofts CDN (utkast til B18). Ellers bare egne filer, og kall bare
+    # til API-et og innloggingen. Office for nettet viser ruten i en iframe.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://appsforoffice.microsoft.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${DATASHEET_CSP_CONNECT}; frame-src 'self' ${DATASHEET_CSP_FRAME}; form-action 'self' ${DATASHEET_CSP_FRAME}; base-uri 'none'; object-src 'none'; frame-ancestors 'self' https://*.office.com https://*.officeapps.live.com https://*.microsoft.com https://*.cloud.microsoft" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+
+    location = /helse {
+        access_log off;
+        default_type application/json;
+        return 200 '{"status":"ok"}';
+    }
+
+    # Laget ved oppstart fra miljøvariablene. Aldri mellomlagret, så en endring virker straks.
+    location = /oppsett.json {
+        alias /tmp/datasheet/oppsett.json;
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header Content-Security-Policy "default-src 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location = /manifest.xml {
+        alias /tmp/datasheet/manifest.xml;
+        default_type application/xml;
+        add_header Cache-Control "no-store" always;
+        add_header Content-Security-Policy "default-src 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location = / {
+        return 302 taskpane.html;
+    }
+
+    location / {
+        try_files $uri =404;
+    }
+}

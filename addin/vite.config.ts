@@ -18,9 +18,14 @@ function https(): { cert: Buffer; key: Buffer } | undefined {
   return { cert: readFileSync(sertifikat), key: readFileSync(nokkel) };
 }
 
+// I addin-web-bildet bygges tillegget uten nettleservarianten (DATASHEET_UTEN_NETTLESER=1).
+const utenNettleser = process.env.DATASHEET_UTEN_NETTLESER === "1";
+
 export default defineConfig(({ command }) => {
   const tls = command === "serve" ? https() : undefined;
   return {
+  // Relative stier, så addin-web også kan serveres under en understi hos kunden.
+  base: "./",
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -30,7 +35,7 @@ export default defineConfig(({ command }) => {
       input: {
         taskpane: resolve(import.meta.dirname, "taskpane.html"),
         palogging: resolve(import.meta.dirname, "palogging.html"),
-        nettleser: resolve(import.meta.dirname, "nettleser.html"),
+        ...(utenNettleser ? {} : { nettleser: resolve(import.meta.dirname, "nettleser.html") }),
       },
     },
   },

@@ -2,7 +2,8 @@
 # Røyktest (port 0 og port 1): starter docker compose, venter på helsesjekkene og prøver API-et
 # med testbrukerne fra Keycloak: /meg, katalogen, en kjøring med parameterskjema, en berikelse
 # med en ugyldig nøkkel, at analytiker nektes, at revisjonsloggen verifiseres som hel (HMAC, B15),
-# og at API-et ikke starter uten nøkkelen til hash-kjeden.
+# at API-et ikke starter uten nøkkelen til hash-kjeden, og at addin-web serverer tillegget,
+# manifestet og oppsettet fra miljøet (fase 2).
 #
 #   bash deploy/roykttest.sh          # lar miljøet kjøre videre etterpå
 #   bash deploy/roykttest.sh --ned    # stopper miljøet til slutt (beholder dataene)
@@ -166,8 +167,29 @@ fi
 [[ "$utdata" != *"$(env_verdi DATASHEET_API_DB_PASSORD)"* ]] || feil "feilmeldingen viser databasepassordet"
 ok "API-et starter ikke uten nøkkelen til hash-kjeden"
 
-side=$(curl -sf "$ADDIN/") || feil "addin-web svarer ikke"
-[[ "$side" == *"Datasheet"* ]] || feil "addin-web serverer ikke plassholdersiden"
-ok "addin-web serverer plassholdersiden"
+# addin-web: oppgaveruten, innloggingssiden, manifestet og oppsettet fra miljøet, med CSP.
+side=$(curl -sf "$ADDIN/taskpane.html") || feil "addin-web serverer ikke oppgaveruten"
+[[ "$side" == *"<title>Datasheet</title>"* && "$side" == *"./assets/taskpane-"* ]] \
+    || feil "oppgaveruten mangler tittel eller den bygde koden"
+curl -sf -o /dev/null "$ADDIN/palogging.html" || feil "addin-web serverer ikke innloggingssiden"
+js=$(sed -n 's#.*src="\./\(assets/taskpane-[^"]*\.js\)".*#\1#p' <<<"$side")
+curl -sf -o /dev/null "$ADDIN/$js" || feil "addin-web serverer ikke $js"
+ok "addin-web serverer oppgaveruten og innloggingssiden"
+
+manifest=$(curl -sf "$ADDIN/manifest.xml") || feil "addin-web serverer ikke manifest.xml"
+[[ "$manifest" == *"<SourceLocation DefaultValue=\"$ADDIN/taskpane.html\"/>"* ]] \
+    || feil "manifestet peker ikke på $ADDIN/taskpane.html"
+[[ "$manifest" == *'<OfficeMenu id="ContextMenuCell">'* && "$manifest" != *'${'* ]] \
+    || feil "manifestet mangler høyreklikkmenyen eller har plassholdere igjen"
+ok "addin-web serverer manifestet for $ADDIN med høyreklikkmeny"
+
+curl -sf "$ADDIN/oppsett.json" | json_hent 's["api"] == "'"$API"'" and s["palogging"] == "keycloak"' \
+    | grep -qx True || feil "oppsett.json peker ikke på API-et og Keycloak"
+csp=$(curl -sfI "$ADDIN/taskpane.html" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')
+[[ "$csp" == *"connect-src 'self' $API $KEYCLOAK;"* && "$csp" == *"script-src 'self' https://appsforoffice.microsoft.com;"* ]] \
+    || feil "CSP-en åpner for mer eller annet enn API-et, Keycloak og office.js: $csp"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$ADDIN/nettleser.html")" == 404 ]] \
+    || feil "nettleservarianten er med i addin-web-bildet"
+ok "oppsett.json og CSP-en kommer fra miljøet; nettleservarianten er ikke med"
 
 echo "Røyktesten gikk gjennom."

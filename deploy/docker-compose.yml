@@ -148,6 +148,13 @@ services:
   addin-web:
     image: datasheet-addin-web:${DATASHEET_VERSJON:-dev}
     build: ../addin
+    environment:
+      # Lager oppsett.json, manifest.xml og CSP-en ved oppstart (addin/docker/). Hos kunden: https.
+      DATASHEET_ADDIN_URL: http://localhost:8081
+      DATASHEET_API_URL: http://localhost:8000
+      DATASHEET_PALOGGING: keycloak
+      DATASHEET_OIDC_UTSTEDER: http://localhost:8080/realms/datasheet
+      DATASHEET_OIDC_KLIENT_ID: datasheet-addin
     ports:
       - "127.0.0.1:8081:8080"
     healthcheck:
