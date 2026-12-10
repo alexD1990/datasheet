@@ -21,7 +21,7 @@ Disse kan bare endres av Alex, og bare ved en ny oppføring i `docs/beslutninger
 
 - **SQL:** bare én `SELECT`/`WITH`-setning per spørring, kontrollert med sqlglot. Parametere bindes alltid; ingen strengsammensetting av SQL med brukerdata, aldri.
 - **Tilgang:** brukeren får tilgang til en godkjent spørring, aldri til tabeller. API-et leser med en tjenestekonto som bare kan lese.
-- **Retning:** API-et åpner aldri forbindelser ut av sikker sone. Ingen kall hjem, ingen telemetri, ingen eksterne nettressurser ved kjøring. Alt skal kunne installeres og kjøres uten internett.
+- **Retning:** API-et åpner aldri forbindelser ut av sikker sone. Ingen kall hjem, ingen telemetri, ingen eksterne nettressurser ved kjøring. Alt skal kunne installeres og kjøres uten internett. Regelen gjelder API-et og alt i sikker sone. Tillegget på laptopen kan laste `office.js` fra Microsoft og logge inn mot identitetsleverandøren, ikke noe annet (B18).
 - **Revisjonslogg:** bare tillegg, med hash-kjede. Resultatdata lagres aldri.
 - **Data:** bare syntetiske data i repoet, tester og eksempler. Fødselsnumre følger Tenor-konvensjonen (måned + 80) som i kontoscript.
 - **Hemmeligheter:** aldri i koden eller i git. Les fra miljøvariabler; `.env` står i `.gitignore`.
