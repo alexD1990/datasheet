@@ -136,7 +136,7 @@ Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `kobling
 - [x] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
 - [x] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
 - [x] Koblinger med felles grensesnitt: `postgres` (skrivebeskyttet transaksjon, tidsavbrudd, `application_name`), `databricks` (enhetstester, integrasjon hoppes over), hemmelighet fra miljøvariabelen `hemmelighet_ref` peker på, bolker for nøkler
-- [ ] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
+- [x] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
 - [ ] Katalog: opprett utkast (med SQL-kontroll), send til godkjenning, publiser (SQL-kontroll på nytt, dataklasse må være godkjent (B12), forrige publiserte trekkes)
 - [ ] Tilgang: grupper, formål, dataklasse, radgrense, grense per time; avviste forsøk logges som `avvist`
 - [ ] Endepunkter: `GET /api/v1/katalog`, `POST /api/v1/kjor/{id}`, `POST /api/v1/berik/{id}`, `GET /api/v1/styring/logg/verifiser`
