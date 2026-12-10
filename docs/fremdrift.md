@@ -15,7 +15,7 @@ Første steg i fasen:
 Bilder låses til faste versjoner: `postgres:17.7-alpine`, `quay.io/keycloak/keycloak:26.4.7`, `python:3.12.12-slim`, `nginxinc/nginx-unprivileged:1.28.2-alpine3.23`.
 
 - [x] Rydd prosjektbeskrivelsen så den stemmer med B1–B8
-- [ ] Repostruktur med README i mapper som fylles senere
+- [x] Repostruktur med README i mapper som fylles senere
 - [ ] API-skjelett: FastAPI, `pyproject.toml`, ruff, pytest, oppsett fra miljøvariabler, `.env.example`
 - [ ] `GET /api/v1/helse` (metadatabasen svarer)
 - [ ] `GET /api/v1/meg` med tokenkontroll mot Keycloak; nøkkelsett mellomlagres og kan leses fra fil (B3)
