@@ -22,6 +22,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 from app.config import Innstillinger
 from app.main import lag_app
@@ -100,11 +102,27 @@ def klient(jwks_fil: Path) -> Iterator[TestClient]:
         yield k
 
 
+def _sorg_for_database(url: str) -> None:
+    """Lager testdatabasen hvis den mangler (lokalt; i CI finnes den fra før)."""
+    u = make_url(url)
+    admin = create_engine(u.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            finnes = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": u.database}
+            ).first()
+            if not finnes:
+                conn.exec_driver_sql(f'CREATE DATABASE "{u.database}"')
+    finally:
+        admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def metadata_url() -> str:
     url = os.environ.get("DATASHEET_TEST_METADATA_URL")
     if not url:
         pytest.skip("mangler DATASHEET_TEST_METADATA_URL")
+    _sorg_for_database(url)
     return url
 
 

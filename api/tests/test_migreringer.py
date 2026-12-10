@@ -14,7 +14,6 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, inspect, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -28,24 +27,8 @@ def _alembic(url: str) -> Config:
     return cfg
 
 
-def _sorg_for_database(url: str) -> None:
-    """Lager testdatabasen hvis den mangler (lokalt; i CI finnes den fra før)."""
-    u = make_url(url)
-    admin = create_engine(u.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    try:
-        with admin.connect() as conn:
-            finnes = conn.execute(
-                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": u.database}
-            ).first()
-            if not finnes:
-                conn.exec_driver_sql(f'CREATE DATABASE "{u.database}"')
-    finally:
-        admin.dispose()
-
-
 @pytest.fixture(scope="module")
 def engine(metadata_url: str) -> Iterator[Engine]:
-    _sorg_for_database(metadata_url)
     cfg = _alembic(metadata_url)
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
@@ -69,7 +52,6 @@ def _funksjoner(e: Engine) -> set[str]:
 
 
 def test_migrering_opp_og_ned(metadata_url: str) -> None:
-    _sorg_for_database(metadata_url)
     cfg = _alembic(metadata_url)
     e = create_engine(metadata_url)
     try:
