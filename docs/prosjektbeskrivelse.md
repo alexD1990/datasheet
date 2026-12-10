@@ -207,6 +207,8 @@ Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på u
 
 - [ ] Entra ID med single sign-on, testet med MFA og i VDI
 - [ ] Hemmeligheter fra miljø eller hemmelighetslager
+- [ ] Revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder som ikke bryter kjeden (B14). Må være på plass før piloten
+- [ ] Kontrollpunkter (antall rader og siste hash) jevnlig til kundens logginnsamling i sikker sone (B15), sammen med periodene, hvis det ikke er gjort i fase 3
 - [ ] Signert lisensfil, sjekket lokalt
 - [ ] Helm-chart for Kubernetes (AKS, OpenShift e.l.); Azure Container Apps som alternativ
 - [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline)

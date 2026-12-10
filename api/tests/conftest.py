@@ -5,6 +5,9 @@ Tester som trenger databaser, leser adressene fra miljøet og hoppes over når d
 - `DATASHEET_TEST_METADATA_URL`: en tom Postgres-database testene kan migrere opp og ned.
 - `DATASHEET_TEST_VAREHUS_URL`: demo-varehuset, logget inn som lesebrukeren.
 
+Testene logger inn i metadatabasen både som eier (adressen over) og som API-brukeren
+`datasheet_api` (B9), med passordet i `DATASHEET_TEST_API_PASSORD` (standard: et falskt testpassord).
+
 Tester merket `databricks` hoppes over når `DATABRICKS_*`-variablene mangler.
 """
 
@@ -32,6 +35,9 @@ UTSTEDER = "http://localhost:8080/realms/datasheet"
 PUBLIKUM = "datasheet-api"
 # En adresse som aldri svarer, for tester som ikke trenger metadatabasen.
 DOD_DATABASE = "postgresql+psycopg://ingen:ingen@127.0.0.1:1/ingen"
+
+# Falsk nøkkel til hash-kjeden i testene.
+LOGG_NOKKEL = "falsk-testnokkel-for-hash-kjeden-0123456789abcdef"
 
 DATABRICKS_VARIABLER = ("DATABRICKS_SERVER_HOSTNAME", "DATABRICKS_HTTP_PATH", "DATABRICKS_TOKEN")
 
@@ -93,6 +99,7 @@ def lag_innstillinger(metadata_url: str, jwks_fil: Path) -> Innstillinger:
         oidc_issuer=UTSTEDER,
         oidc_audience=PUBLIKUM,
         oidc_jwks_fil=jwks_fil,
+        logg_hmac_nokkel=LOGG_NOKKEL,
     )
 
 
@@ -132,3 +139,47 @@ def varehus_url() -> str:
     if not url:
         pytest.skip("mangler DATASHEET_TEST_VAREHUS_URL")
     return url
+
+
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+def migrer_paa_nytt(url: str) -> None:
+    """Migrerer metadatabasen helt ned og opp igjen, så den er tom."""
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(str(ALEMBIC_INI))
+    cfg.attributes["url"] = url
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+
+@pytest.fixture(scope="module")
+def ny_metadatabase(metadata_url: str) -> str:
+    """Eier-adressen til en nymigrert, tom metadatabase. Én gang per testmodul."""
+    migrer_paa_nytt(metadata_url)
+    return metadata_url
+
+
+@pytest.fixture(scope="session")
+def api_db_url(metadata_url: str) -> str:
+    """Adressen til metadatabasen som `datasheet_api`. Sørger for at rollen kan logge inn."""
+    passord = os.environ.get("DATASHEET_TEST_API_PASSORD", "falskt-passord-api")
+    eier = create_engine(metadata_url, isolation_level="AUTOCOMMIT")
+    try:
+        with eier.connect() as conn:
+            if not conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'datasheet_api'")).first():
+                conn.exec_driver_sql("CREATE ROLE datasheet_api NOLOGIN")
+            sql = conn.execute(
+                text("SELECT format('ALTER ROLE datasheet_api LOGIN PASSWORD %L', CAST(:p AS text))"),
+                {"p": passord},
+            ).scalar_one()
+            conn.exec_driver_sql(sql)
+    finally:
+        eier.dispose()
+    return (
+        make_url(metadata_url)
+        .set(username="datasheet_api", password=passord)
+        .render_as_string(hide_password=False)
+    )

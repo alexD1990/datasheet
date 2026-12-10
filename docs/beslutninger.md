@@ -100,3 +100,35 @@ Hvilke dataklasser kanalen er godkjent for, settes av kundens drift i oppsettet 
 Fra fase 4 er alle GitHub Actions låst til commit-SHA og alle basisbilder til digest, i tillegg til versjonsnummer. Dependabot eller Renovate foreslår oppdateringer.
 
 *Hvorfor:* kunden kjører bildene i sikker sone og vil spørre hvordan de er bygd. Signering og SBOM (B6) henger bare på greip hvis byggesteget også er låst.
+
+## B14 – Nøkler i revisjonsloggen (2026-12-10)
+
+De normaliserte, gyldige nøklene i en berikelse lagres i `kjoring.parametre` og dekkes av hashen. Ugyldige nøkler lagres ikke, bortsett fra i avviste forsøk (avkortet).
+
+- **Lagringstiden** for loggen settes av kunden.
+- **Perioder:** kjeden deles i perioder som hver avsluttes med et kontrollpunkt (antall rader og siste hash). En hel periode kan slettes når lagringstiden er ute, mens kontrollpunktet beholdes, så kjeden kan verifiseres videre uten de slettede radene.
+- **Tilgang:** lesetilgang til loggen er like følsom som tilgang til dataene og styres for seg.
+- Periodene og slettingen må være på plass **før piloten** (fase 4).
+
+*Hvorfor:* revisjonen må kunne svare på «hvem slo opp denne personen, når og med hvilket formål». Det er hele poenget med loggen i bank, forsikring og etat. Da blir loggen et register med personopplysninger (fnr), og DPIA-en krever lagringstid og sletting som ikke bryter kjeden.
+
+*Alternativer som ble vurdert:* HMAC av hver nøkkel (søkbart bare for den som har nøkkelen); bare antall nøkler (kan ikke svare på spørsmålet over).
+
+## B15 – Forankring av revisjonsloggen (2026-12-10)
+
+- **HMAC:** hash-kjeden er HMAC-SHA256 med en nøkkel fra kundens hemmelighetslager (`DATASHEET_LOGG_HMAC_NOKKEL`), aldri fra metadatabasen. API-et starter ikke uten nøkkelen, og verifiseringen avviser rader med en hash-versjon den ikke kjenner.
+- **Kontrollpunkter:** antall rader og siste hash sendes jevnlig til kundens egen logginnsamling i sikker sone, så det finnes en kopi utenfor metadatabasen. Kommer i fase 3 eller 4, sammen med periodene i B14. Retningsregelen gjelder: kontrollpunktene skrives til API-ets egen logg (stdout) eller hentes av kunden; API-et åpner ingen forbindelser ut av sikker sone.
+
+*Hvorfor:* med ren SHA-256 kan den som eier metadatabasen, skrive om kjeden fra et punkt og beregne nye hasher. Med HMAC trenger hun også nøkkelen. Kontrollpunktene utenfor databasen oppdager det kjeden alene ikke kan: at de siste radene er slettet, eller at noen med både database og nøkkel har skrevet om kjeden.
+
+## B16 – Tilgang med flere grupper (2026-12-10)
+
+Er brukeren med i flere grupper som har tilgang til samme spørring, gjelder den høyeste radgrensen. Formål kreves hvis minst én av gruppene krever det.
+
+*Hvorfor:* tilgang gis til grupper (B1), så en bruker i to grupper skal få minst radgrensen hver gruppe gir. Et formålskrav er derimot en kontroll dataansvarlig har satt; det skal ikke kunne gås forbi ved at brukeren også er med i en gruppe uten krav.
+
+## B17 – Pålogging mot Databricks (2026-12-10)
+
+Koblingen til Databricks bruker OAuth M2M med en service principal før noen kobler til et ekte arbeidsområde. Et personlig token (PAT) i adressen i `DATASHEET_KOBLING_<NAVN>` er bare for utvikling mot test-arbeidsområdet.
+
+*Hvorfor:* et PAT er knyttet til en person, varer lenge og roteres manuelt. En service principal med OAuth M2M gir kortlevde tokens, kan styres av kundens IT og er det prosjektbeskrivelsen forutsetter.

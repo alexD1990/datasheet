@@ -18,9 +18,24 @@ bash deploy/roykttest.sh                     # sjekker at alt virker
 | `metadata` | localhost:5434 | Postgres for Datasheets metadata |
 | `varehus` | localhost:5435 | demo-varehus med syntetiske data (`demo/varehus`) |
 | `migrering` | – | kjører `alembic upgrade head` og avslutter før `api` starter |
+| `demosporringer` | – | bare utvikling: publiserer tre demospørringer (`demo/sporringer`) og avslutter |
 
 Alle porter er bare åpne på 127.0.0.1. Stopp med `docker compose -f deploy/docker-compose.yml down`
 (legg til `-v` for å slette dataene).
+
+## Nøkkelen til revisjonsloggen (B15)
+
+Hash-kjeden i revisjonsloggen er HMAC-SHA256 med nøkkelen i `DATASHEET_LOGG_HMAC_NOKKEL`. Uten den
+starter ikke API-et.
+
+- Lag nøkkelen med `openssl rand -hex 32` og legg den i kundens hemmelighetslager (Key Vault,
+  Kubernetes Secret eller lignende). **Aldri i metadatabasen**, og helst ikke tilgjengelig for den
+  som administrerer metadatabasen. Da kan ikke en databaseadministrator skrive om loggen uten at
+  verifiseringen oppdager det.
+- Alle API-kopier må ha samme nøkkel, og verifiseringen trenger den samme nøkkelen.
+- Ta vare på nøkkelen like lenge som loggen. Mistes den, kan loggen ikke verifiseres. Bytte av
+  nøkkel er ikke støttet ennå (kommer med periodene i B14).
+- I compose kommer nøkkelen fra `deploy/.env` (falsk verdi i `.env.example`).
 
 ## Uten internett
 
@@ -45,3 +60,19 @@ for API-et må settes opp slik:
 - **Nøkkelsett:** `DATASHEET_OIDC_JWKS_URL=https://login.microsoftonline.com/<tenant-id>/discovery/v2.0/keys`.
   Kan ikke sikker sone nå Entra, legg nøkkelsettet i en fil og sett `DATASHEET_OIDC_JWKS_FIL`.
   Microsoft roterer nøklene jevnlig, så filen må oppdateres.
+
+## Databricks i et ekte miljø (B1, B4)
+
+Tjenestekontoen (service principal) Datasheet kobler til med, skal bare kunne lese views i
+skjemaet `datasheet`:
+
+- `USE CATALOG` på katalogen, `USE SCHEMA` og `SELECT` på skjemaet `datasheet`. Ingenting annet.
+- **Ikke `USE CONNECTION`** på noen Unity Catalog-tilkobling. Da kan verken `http_request` eller
+  `remote_query` nå ut av plattformen, selv om SQL-kontrollen skulle slippe en slik funksjon gjennom.
+- **Ingen tilgang til secret scopes** (ingen `READ` på noe scope), så `secret()` og `try_secret()`
+  ikke kan lese hemmeligheter.
+- Ingen tilgang til volumer, eksterne lokasjoner eller lagringskontoer (`READ FILES`), og ingen
+  `EXECUTE` på modell- eller søkeendepunkter (`ai_query`, `vector_search`).
+
+SQL-kontrollen sperrer de samme funksjonene (`api/app/sqlkontroll.py`), men den er bare en ekstra
+sikring. Rettighetene til tjenestekontoen er sperren.

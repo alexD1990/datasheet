@@ -6,7 +6,8 @@ extend-exclude = ["demo/varehus/generator/kontoscript"]
 
 [lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ANN"]
-ignore = ["ANN401"]
+# E501: ruff format bryter koden; lange linjer som er igjen, er SQL-strenger som leses best hele.
+ignore = ["ANN401", "E501"]
 
 [lint.isort]
 known-first-party = ["app", "tests"]

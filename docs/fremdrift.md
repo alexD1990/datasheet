@@ -124,9 +124,114 @@ Valg:
 
 ## Fase 1 – Spørringsmotor
 
-Status: ikke startet
+Status: ferdig, venter på gjennomgang (branch `fase-1-sporringsmotor`, ikke merget)
 
 Merk: koblingene `postgres` og `databricks` (B4), ruter under `/api/v1/` og migreringer som virker med to versjoner samtidig (B6).
+
+### Plan
+
+Moduler som i prosjektbeskrivelsen: `nokkeltyper.py`, `sqlkontroll.py`, `koblinger/`, `logg.py`, `katalog.py`, `tilgang.py`, `kjoring.py`, ruter i `main.py`. Nye migreringer lages som `0002` osv.; `0001` røres ikke lenger.
+
+- [x] Databasebrukere (B9): migrering `0002` gir `datasheet_api` bare `SELECT` på katalogtabellene og `SELECT`/`INSERT` på `kjoring`; compose oppretter innloggingen; API-et kobler til som `datasheet_api`. Tester: kan ikke endre loggen, ikke slå av triggerne
+- [x] Nøkkeltyper bygget på `norsk.py`: fnr (Tenor, D-nummer), orgnr, kontonr; normalisering, duplikater, grunn for ugyldige, øvre grense
+- [x] SQL-kontroll med sqlglot i koblingens dialekt: én `SELECT`/`WITH`, ingen DML/DDL noe sted, ingen `SELECT INTO`/`FOR UPDATE`, sperreliste for funksjoner, parametere stemmer med de erklærte, `:nokler`/`:bruker` reservert, berikelse krever `:nokler` og kolonnen `nokkel`
+- [x] Koblinger med felles grensesnitt: `postgres` (skrivebeskyttet transaksjon, tidsavbrudd, `application_name`), `databricks` (enhetstester, integrasjon hoppes over), hemmelighet fra miljøvariabelen `hemmelighet_ref` peker på, bolker for nøkler
+- [x] Revisjonslogg: hash over et fast utvalg av felt inkludert `sql_hash`, skriving etter tur med advisory lock, verifisering som finner endrede, slettede og innsatte rader
+- [x] Katalog: opprett utkast (med SQL-kontroll), send til godkjenning, publiser (SQL-kontroll på nytt, dataklasse må være godkjent (B12), forrige publiserte trekkes)
+- [x] Tilgang: grupper, formål, dataklasse, radgrense, grense per time; avviste forsøk logges som `avvist`
+- [x] Endepunkter: `GET /api/v1/katalog`, `POST /api/v1/kjor/{id}`, `POST /api/v1/berik/{id}`, `GET /api/v1/styring/logg/verifiser`
+- [x] Demospørringer: tre publiserte spørringer via egen compose-tjeneste (bare utvikling)
+- [x] Røyktest utvidet med kjøring, berikelse, verifisering og at `analytiker` nektes
+- [x] Dokumentasjon: hash-utvalget og flyten i `docs/arkitektur.md`, oppsett i README-ene
+- [x] Port 1: kjør alt fra tomme volumer, ruff, pytest (Postgres 17 og 16), røyktest, og uten nett
+
+### Valg tatt underveis
+
+- V31 – Nøkkellisten per dialekt: Postgres binder den som én matrise (`= ANY(:nokler)`), Databricks bruker `IN (:nokler)`, som koblingen skriver om med sqlglot til bundne parametere i bolker på 1000. SQL-kontrollen krever riktig form for dialekten. Alternativer: midlertidig tabell, `IN` overalt. Hvorfor: én bundet verdi i Postgres gir én plan og ingen grense på antall; Databricks har ikke matriseparametere. Bør bli beslutning: nei
+- V32 – `hemmelighet_ref` må være navnet på en miljøvariabel som starter med `DATASHEET_KOBLING_`. Alternativer: hvilken som helst variabel, en hemmelighetstjeneste. Hvorfor: ellers kunne en kobling peke på metadatabasens adresse eller andre hemmeligheter. Hemmelighetstjeneste (Key Vault) kan komme i fase 4. Bør bli beslutning: nei
+- V33 – Parameterverdier lagres som tekst i `kjoring.parametre` (tall, datoer og nøkler). Alternativer: JSON-tall. Hvorfor: JSONB kan skrive tall om (`1.50` → `1.5`), og da stemmer ikke hashen lenger. Bør bli beslutning: nei (del av hash-utvalget i `docs/arkitektur.md`)
+- V34 – Avviste forsøk logges med forespørselen slik den kom, men avkortet: høyst 50 parametere, 1000 tegn per verdi og `DATASHEET_MAKS_NOKLER` elementer per liste. NUL byttes med U+FFFD i all tekst før hashing. Alternativer: ikke logge parametere for avviste forsøk. Hvorfor: et avvist forsøk er ofte det mest interessante i en revisjon, men en klient skal ikke kunne fylle loggen eller stoppe loggskrivingen. Bør bli beslutning: nei
+- V35 – Rekkefølgen på sjekkene: publisert (404, ikke logget) → *(fra A2: grense for avviste forsøk (429))* → gruppe (403) → dataklasse (403) → grense per time (429) → riktig endepunkt (400) → formål (400) → parametere (400). Alle etter 404 logges som `avvist`. Alternativer: logge også 404. Hvorfor: uten publisert versjon finnes det ingen `versjon_id` å logge mot (fremmednøkkel); oppslag på ID-er avslører ikke noe, fordi katalogen bare viser det brukeren har tilgang til. Bør bli beslutning: nei
+- V36 – Grensen per time teller alle rader i loggen for brukeren, også avviste. Alternativer: bare vellykkede. Hvorfor: ellers kan grensen brukes til å prøve seg fram uten stopp. Bør bli beslutning: nei. *Erstattet av rettelse A2 (V48): avviste forsøk har egen grense.*
+- V37 – Med flere grupper gjelder den rauseste tilgangen: formål kreves bare hvis alle gruppene krever det, og radgrensen er den høyeste. Alternativer: den strengeste. Hvorfor: tilgang gis til grupper (B1); en bruker i to grupper skal ha minst det hver gruppe gir. Bør bli beslutning: ja. *Erstattet av B16: formål kreves hvis minst én gruppe krever det.*
+- V38 – Dataklassen sjekkes både ved publisering og ved hver kjøring. Alternativer: bare ved publisering. Hvorfor: blir en dataklasse tatt ut av oppsettet, skal publiserte spørringer med den stoppe straks. Bør bli beslutning: nei (følger av B12)
+- V39 – Databricks-driveren er med i API-bildet (75 → 182 MB, pandas og pyarrow). Alternativer: eget bilde for Databricks, valgfri installasjon. Hvorfor: alt skal kunne installeres uten nett; ett bilde er enklest å drifte. Bør bli beslutning: nei
+- V40 – Demospørringene lages av en egen compose-tjeneste (`demosporringer`) med API-bildet og eier-adressen; `api` venter på den i compose. Testbrukerne har faste ID-er i realmen. Alternativer: migrering, SQL-fil. Hvorfor: oppgaven sa ikke migrering; skriptet går gjennom `katalog.py`, så demoen følger de samme reglene som admin-web vil gjøre. Bør bli beslutning: nei
+- V41 – `sql_hash` er SHA-256 av SQL-teksten som faktisk ble sendt. Med bolker er tekstene skilt med NUL. For avviste forsøk og feil er det hashen av versjonens SQL. Alternativer: alltid versjonens SQL. Hvorfor: viser nøyaktig hva plattformen fikk, også Databricks-omskrivingen og merkelappen. Bør bli beslutning: nei. *Erstattet av rettelse A4: alltid versjonens SQL.*
+- V42 – Tomme celler i nøkkellisten hoppes over uten å regnes som ugyldige; duplikater fjernes og første forekomst beholdes. Alternativer: rapportere tomme som ugyldige. Hvorfor: en markert kolonne i Excel har ofte tomme celler. Bør bli beslutning: nei
+- V43 – Feil fra plattformen gir 502 og tidsavbrudd 504, med en kort norsk melding uten detaljer. Detaljene går til applikasjonsloggen med `kjoring_id`. Alternativer: sende feilteksten til brukeren. Hvorfor: feiltekster fra databasen kan avsløre tabell- og kolonnenavn. Bør bli beslutning: nei
+- V44 – Parametertyper: `tekst` (høyst 1000 tegn, ingen kontrolltegn), `tall` (heltall bevares, desimal med komma eller punktum), `dato` (ÅÅÅÅ-MM-DD eller DD.MM.ÅÅÅÅ), `fnr`/`orgnr`/`kontonr` (normaliseres). Alternativer: bare ISO-datoer. Hvorfor: saksbehandlere skriver norske datoer. Bør bli beslutning: nei
+- V45 – Én kobling med tilkoblingspool per (dialekt, `hemmelighet_ref`), laget ved første bruk. Ny hemmelighet krever omstart av API-et. Alternativer: lese hemmeligheten på nytt ved hver kjøring. Hvorfor: enkelt, og omstart er normalt ved rotasjon i Kubernetes. Bør bli beslutning: nei
+- V46 – Ruff-regelen E501 (linjelengde) er slått av. `ruff format` bryter vanlig kode, og det som er igjen, er SQL-strenger. Alternativer: `noqa` på hver linje. Hvorfor: SQL leses best hel. Bør bli beslutning: nei
+
+### Foreslåtte beslutninger
+
+Utkastene ble godkjent av Alex og står nå som B14–B17 i `docs/beslutninger.md` (med endringer: B14 har lagringstid satt av kunden og perioder med kontrollpunkt før piloten, B15 er HMAC med nøkkel fra hemmelighetslageret pluss kontrollpunkter til kundens logginnsamling, B16 krever formål hvis minst én gruppe krever det, B17 krever OAuth M2M før et ekte arbeidsområde).
+
+### Avvik
+
+- Databricks-pålogging er token i adressen, ikke OAuth M2M som i prosjektbeskrivelsen. B17 krever OAuth M2M før et ekte arbeidsområde; ikke laget ennå.
+- Analytikerens testkjøring med lav radgrense (flyten «en ny spørring», steg 1) er ikke laget; den hører til admin-web i fase 3. `katalog.py` har funksjonene den trenger.
+- `requirements.lock` manglet `sqlglot`, så API-bildet ville feilet. Rettet, og en test passer nå på at låsefilen har alt `pyproject.toml` krever.
+- Testene fant en feil underveis: NUL i formål eller parametere stoppet loggskrivingen, så forsøket ble avvist uten loggrad. Rettet (V34) med egen test.
+- I compose venter `api` på `demosporringer`. Det er bare i utviklingsoppsettet; Helm-chartet (fase 4) får ikke demospørringer.
+- Ingen kostnadsgrense for Databricks ennå, bare tidsavbrudd og radgrense.
+
+### Ikke verifisert
+
+- **Databricks:** ingen integrasjonstest er kjørt (mangler test-arbeidsområde). Ikke sjekket mot ekte Databricks: `SET STATEMENT_TIMEOUT`, omskrivingen av `IN (:nokler)`, at merkelappen synes i spørringshistorikken, og at driveren 2.0.10 binder parametere som forventet.
+- **Ekte Entra ID:** bare Keycloak og falske tokens; `oid`, v2-tokens og gruppeoverflyt er testet med falske tokens.
+- **CI på GitHub:** ikke pushet. Arbeidsflyten er uendret i fase 1, og røyktesten bruker nå `python3` på løperen (finnes på `ubuntu-latest`).
+- **Ytelse:** ikke målt med 5000 nøkler eller store svar. Radene holdes i minnet til de er sendt (høyst `maks_rader` + 1).
+- **Flere API-kopier:** skriving til kjeden er testet med 16 tråder og egne tilkoblinger i én prosess. Låsen ligger i databasen, så det er det samme, men ikke kjørt med flere containere.
+
+### Se på først
+
+1. B14 (nøkler i loggen) og DPIA-konsekvensen. Det er implementert slik oppgaven anbefalte, men det bør bekreftes.
+2. B15 (forankring av loggen). Uten den er kjeden svak mot en angriper med eierrettigheter.
+3. Rekkefølgen på sjekkene og at avviste forsøk teller mot grensen (V35, V36) i `api/app/kjoring.py`.
+4. B17 (Databricks-pålogging) før noen kobler til et ekte arbeidsområde.
+5. Bildestørrelsen (V39), hvis kundene har strenge krav til hva som ligger i bildet.
+
+### Oppsummering
+
+Fase 1 er ferdig på `fase-1-sporringsmotor` (ikke merget, ikke pushet). API-et har katalog, kjøring med parameterskjema, berikelse med nøkkelvalidering og verifisering av revisjonsloggen. Alle kjøringer, også avviste, logges i hash-kjeden før svaret gis. Koblinger finnes for Postgres (testet mot demo-varehuset) og Databricks (enhetstester).
+
+Port 1: ruff er grønn. pytest gir 315 bestått og 3 hoppet over (Databricks), mot både Postgres 17 og 16. Røyktesten går gjennom fra tomme volumer: kjøring, berikelse med ugyldig nøkkel, formål som kreves, analytiker nektes, saksbehandler nektes styring og loggen er hel. Kjøring og katalog virker også uten nett (`uten-nett.yml`). Sikkerhetsreglene har egne tester: SQL-injeksjon i parametere og nøkler, ulovlige setninger (også i CTE), manglende tilgang, manglende formål, dataklasse som ikke er godkjent, `:bruker` og `:nokler` som ikke kan settes, og at endrede, slettede og innsatte loggrader oppdages.
+
+### Rettelser etter gjennomgang
+
+Plan: én commit per punkt i del A med tester, deretter B14–B17 i `docs/beslutninger.md` (del B) og sammenslåing med `main` (del C). Skjemaendringer som nye migreringer (`0003`, `0004`), ikke endringer i `0001`/`0002`.
+
+- [x] A1 Databricks-funksjoner som når ut av sonen i sperrelisten; filstier som tabell; rettigheter for tjenestekontoen i `deploy/README.md`
+- [x] A2 Grensen per time teller bare `ok`, `feil` og `tidsavbrudd`; egen grense for avviste forsøk (`DATASHEET_MAKS_AVVISTE_PER_TIME`); én loggrad når den nås, så 429 uten loggrad
+- [x] A3 Formål kreves hvis minst én gruppe krever det (B16)
+- [x] A4 `sql_hash` er alltid SHA-256 av `versjon.sql`
+- [x] A5 HMAC i hash-kjeden, versjon 2, nøkkel fra `DATASHEET_LOGG_HMAC_NOKKEL` (B15)
+- [x] A6 Databricks-tokenet holdes ute av feilmeldinger, logger og `repr`
+- [x] Ruff, pytest mot Postgres 17 og 16, røyktest fra tomme volumer
+- [x] B B14–B17 i `docs/beslutninger.md`; punkt for B14 og B15 i fase 4-sjekklisten
+- [x] C Slå sammen `fase-1-sporringsmotor` med `main`
+
+Valg:
+
+- V47 – Grunnen til et avvist forsøk lagres i ny kolonne `kjoring.grunn` (migrering `0003`), for alle avviste forsøk, ikke bare grensen. Feltet er med i hashen. Alternativer: legge grunnen i `parametre`. Hvorfor: oppgaven ber om en tydelig grunn i loggen, og den hører ikke sammen med det brukeren sendte. Bør bli beslutning: nei
+- V48 – Grensen for avviste forsøk sjekkes rett etter 404, før gruppe og dataklasse, og regnes glidende over siste time per `bruker_id`. Raden som markerer grensen, er forsøket når antall avviste er lik grensen; forsøk etter det gir 429 uten loggrad og uten `kjoring_id`, men med en advarsel i applikasjonsloggen. Samtidige forsøk akkurat ved grensen kan gi mer enn én slik rad. Alternativer: lås per bruker. Hvorfor: et par ekstra rader er ufarlig; poenget er at loggen ikke kan fylles. Bør bli beslutning: nei
+- V49 – `Kjoremotor.klokke` kan byttes, så testene kan flytte tiden fram en time i stedet for å vente eller endre loggrader. `tid` i loggen settes fortsatt av `logg.skriv`. Bør bli beslutning: nei
+- V50 – Sperrelisten bruker prefiksene `read_` (alle `read_*`-funksjoner, også `read_files`, `read_kafka`, `read_statestore`, `read_csv`) og `ai_`, og i tillegg `secret`, `try_secret`, `http_request`, `remote_query`, `vector_search`, `cloud_files`, `event_log`, `try_reflect` og `identifier`. Navnet hentes fra `Anonymous` og fra alle navnene sqlglot kjenner en funksjonsklasse under (`ReadCSV.name` er stien, ikke navnet). Tabeller som er filstier (`` csv.`/sti` ``, `` `/Volumes/...` ``) avvises. Alternativer: bare de navngitte funksjonene. Hvorfor: et prefiks fanger nye funksjoner i samme familie. Bør bli beslutning: nei
+- V51 – `IDENTIFIER(...)` er sperret. Hvorfor: `IDENTIFIER(:tabell)` lar en parameter bestemme hvilken tabell som leses, og da gjelder ikke godkjenningen av SQL-en lenger. Bør bli beslutning: nei
+- V52 – Hash-versjonen lagres per rad (`kjoring.hash_versjon`, migrering `0004`, standard 1 så forrige API-versjon kan skrive). Versjon 1 godtas ikke av verifiseringen, fordi eieren kan beregne den uten nøkkel og ellers kunne nedgradere kjeden. Nøkkelen må ha minst 32 tegn; mellomrom foran og bak fjernes. Alternativer: godta versjon 1 for gamle rader. Hvorfor: det finnes ingen ekte loggdata ennå. Bør bli beslutning: nei (del av B15)
+- V53 – Oppsettet har `hide_input_in_errors`. Hvorfor: uten den skrev pydantic hele oppsettet, med passordet i metadata-adressen, til loggen når en variabel manglet. Funnet under A5. Bør bli beslutning: nei
+- V54 – Koblingen tolker adressen når den lages, avviser navn som `token`, `secret` og `password` i spørrestrengen (SQLAlchemy skjuler bare passordet), vasker alle feil fra driveren for hemmeligheten (også URL-kodet) og hever med `from None`. Fra en DBAPI-feil tas bare feilen fra driveren, ikke SQL-en og parameterne. Bør bli beslutning: nei
+- V55 – `Resultat.sql_tekster` er beholdt, men bare til tester og feilsøking etter A4. Bør bli beslutning: nei
+
+Avvik:
+
+- **Dataene i utviklingsvolumene må slettes.** Rader skrevet før A5 har hash-versjon 1 og blir rapportert som feil ved verifisering. Start med `docker compose -f deploy/docker-compose.yml down -v`.
+- **`kjoring.grunn` var ikke bedt om**, men trengtes for «ett avvist forsøk med en tydelig grunn» (V47).
+- **Rekkefølgen på sjekkene er endret** (V35): grensen for avviste forsøk kommer nå før gruppe og dataklasse.
+- **B15-kontrollpunktene er ikke laget**, bare HMAC. De kommer i fase 3 eller 4 (B15).
+- **Bytte av HMAC-nøkkel** er ikke støttet ennå; det kommer naturlig med periodene i B14.
 
 ## Fase 2 – Excel-tillegg
 
@@ -141,3 +246,5 @@ Status: ikke startet
 Status: ikke startet
 
 Merk: Helm-chart, signerte bilder, SBOM, frakoblet installasjonspakke og oppgraderingstest (B5, B6).
+
+Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Begge står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.

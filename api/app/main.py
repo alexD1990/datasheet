@@ -6,16 +6,22 @@ Start med `uvicorn --factory app.main:lag_app`.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import katalog, logg
 from .config import Innstillinger
+from .kjoring import Avvist, Kjoremotor, Koblingslager, Svar
+from .nokkeltyper import NOKKELTYPER
 from .palogging import Bruker, Nokkelsett, Tokenkontroll, hent_bruker
 
 log = logging.getLogger("datasheet")
@@ -38,8 +44,139 @@ def helse(request: Request) -> JSONResponse:
 
 @v1.get("/meg")
 def meg(bruker: Annotated[Bruker, Depends(hent_bruker)]) -> Bruker:
-    """Hvem tokenet tilhører og hvilke grupper det gir. Grunnmur for tilgangsstyringen i fase 1."""
+    """Hvem tokenet tilhører og hvilke grupper det gir."""
     return bruker
+
+
+# --- katalog og kjøring ---
+
+InnloggetBruker = Annotated[Bruker, Depends(hent_bruker)]
+
+
+class ParameterUt(BaseModel):
+    navn: str
+    type: str
+    pakrevd: bool
+    er_liste: bool
+    beskrivelse: str
+
+
+class KatalogUt(BaseModel):
+    id: int
+    navn: str
+    beskrivelse: str
+    domene: str | None
+    versjon: int
+    inn_nokkeltype: str | None
+    dataklasse: str
+    krever_formaal: bool
+    maks_rader: int
+    parametere: list[ParameterUt]
+
+
+class KjorInn(BaseModel):
+    parametre: dict[str, Any] = Field(default_factory=dict)
+    formaal: str | None = None
+
+
+class BerikInn(KjorInn):
+    nokler: list[str | int | float | None]
+
+
+class UgyldigNokkelUt(BaseModel):
+    verdi: str
+    grunn: str
+
+
+class KjoringUt(BaseModel):
+    kjoring_id: uuid.UUID
+    kolonner: list[str]
+    rader: list[list[Any]]
+    avkortet: bool
+    antall_rader: int
+    ugyldige_nokler: list[UgyldigNokkelUt] | None = None
+
+
+def _ut(svar: Svar) -> KjoringUt:
+    return KjoringUt(
+        kjoring_id=svar.kjoring_id,
+        kolonner=svar.kolonner,
+        rader=jsonable_encoder(svar.rader),
+        avkortet=svar.avkortet,
+        antall_rader=svar.antall_rader,
+        ugyldige_nokler=None
+        if svar.ugyldige_nokler is None
+        else [UgyldigNokkelUt(verdi=u.verdi, grunn=u.grunn) for u in svar.ugyldige_nokler],
+    )
+
+
+@v1.get("/katalog")
+def hent_katalog(
+    request: Request,
+    bruker: InnloggetBruker,
+    nokkeltype: Annotated[str | None, Query(description="fnr, orgnr eller kontonr")] = None,
+) -> list[KatalogUt]:
+    """Publiserte spørringer brukeren har tilgang til. Med `nokkeltype`: berikelser for en markert kolonne."""
+    if nokkeltype is not None and nokkeltype not in NOKKELTYPER:
+        raise HTTPException(400, f"Ukjent nøkkeltype; bruk {', '.join(NOKKELTYPER)}")
+    i: Innstillinger = request.app.state.innstillinger
+    with request.app.state.metadata.connect() as conn:
+        oppforinger = katalog.hent_katalog(conn, bruker.grupper, i.dataklasser, nokkeltype)
+    return [
+        KatalogUt(
+            **{k: v for k, v in o.__dict__.items() if k != "parametere"},
+            parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
+        )
+        for o in oppforinger
+    ]
+
+
+@v1.post("/kjor/{sporring_id}")
+def kjor(request: Request, sporring_id: int, inn: KjorInn, bruker: InnloggetBruker) -> KjoringUt:
+    """Kjører en publisert spørring med parameterskjema."""
+    motor: Kjoremotor = request.app.state.kjoremotor
+    return _ut(motor.kjor(bruker, sporring_id, parametre=inn.parametre, formaal=inn.formaal))
+
+
+@v1.post("/berik/{sporring_id}")
+def berik(request: Request, sporring_id: int, inn: BerikInn, bruker: InnloggetBruker) -> KjoringUt:
+    """Beriker en liste med nøkler. Ugyldige nøkler returneres med grunn og sendes ikke til databasen."""
+    motor: Kjoremotor = request.app.state.kjoremotor
+    return _ut(
+        motor.kjor(bruker, sporring_id, parametre=inn.parametre, formaal=inn.formaal, nokler=inn.nokler)
+    )
+
+
+# --- styring ---
+
+
+class VerifiseringUt(BaseModel):
+    ok: bool
+    antall: int
+    siste_hash: str
+    feil_totalt: int
+    feil: list[dict[str, Any]]
+
+
+@v1.get("/styring/logg/verifiser")
+def verifiser_logg(request: Request, bruker: InnloggetBruker) -> VerifiseringUt:
+    """Sjekker at hash-kjeden i revisjonsloggen er hel. Bare for gruppene i `DATASHEET_STYRING_GRUPPER`."""
+    i: Innstillinger = request.app.state.innstillinger
+    if not set(bruker.grupper) & i.styringsgrupper:
+        raise HTTPException(403, "Du har ikke tilgang til styringsflaten")
+    v = logg.verifiser(request.app.state.metadata, i.logg_nokkel)
+    log.info("Logg verifisert av %s: ok=%s antall=%s", bruker.bruker_id, v.ok, v.antall)
+    return VerifiseringUt(
+        ok=v.ok, antall=v.antall, siste_hash=v.siste_hash, feil_totalt=v.feil_totalt, feil=v.feil
+    )
+
+
+async def _avvist(request: Request, feil: Exception) -> JSONResponse:
+    assert isinstance(feil, Avvist)  # noqa: S101
+    innhold: dict[str, Any] = {"detail": feil.melding}
+    if feil.kjoring_id is not None:
+        innhold["kjoring_id"] = str(feil.kjoring_id)
+    return JSONResponse(innhold, status_code=feil.status_kode)
 
 
 def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
@@ -48,6 +185,7 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     @asynccontextmanager
     async def levetid(app: FastAPI) -> AsyncIterator[None]:
         yield
+        app.state.koblinger.lukk()
         app.state.metadata.dispose()
 
     # Swagger UI og ReDoc er slått av: de henter JavaScript fra eksterne CDN-er,
@@ -67,5 +205,9 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
         i,
         Nokkelsett(jwks_url=i.oidc_jwks_url, jwks_fil=i.oidc_jwks_fil, levetid_s=i.oidc_nokkel_levetid_s),
     )
+    app.state.innstillinger = i
+    app.state.koblinger = Koblingslager()
+    app.state.kjoremotor = Kjoremotor(i, app.state.metadata, app.state.koblinger)
+    app.add_exception_handler(Avvist, _avvist)
     app.include_router(v1)
     return app
