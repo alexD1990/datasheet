@@ -13,7 +13,6 @@ Løsningen er selvhostet. API-et står i kundens sikre sone ved siden av datavar
 1. `docs/beslutninger.md` – alle beslutninger. **Går foran prosjektbeskrivelsen der de er uenige.**
 2. `docs/arkitektur.md` – hvordan delene henger sammen, flyten for en kjøring, koblinger, drift og oppdatering.
 3. `docs/prosjektbeskrivelse.md` – produktet, datamodellen, API-et og byggeplanen med faser og porter.
-   (Ligger foreløpig i roten som `Datasheet – prosjektbeskrivelse og byggeplan.md`; flyttes i fase 0.)
 4. `docs/fremdrift.md` – hvor langt vi har kommet. Oppdater den underveis.
 
 ## Ufravikelige regler
