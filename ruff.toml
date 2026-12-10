@@ -1,0 +1,16 @@
+# Felles ruff-oppsett for all Python i repoet. Kjør `ruff check .` og `ruff format --check .` fra roten.
+line-length = 110
+target-version = "py312"
+src = ["api", "demo/varehus"]
+extend-exclude = ["demo/varehus/generator/kontoscript"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ANN"]
+ignore = ["ANN401"]
+
+[lint.isort]
+known-first-party = ["app", "tests"]
+
+[lint.per-file-ignores]
+"api/tests/**" = ["E501", "S101", "S105", "S106", "S608", "ANN"]
+"db/migrations/**" = ["ANN"]
