@@ -8,9 +8,15 @@ Regler som håndheves i databasen, ikke bare i API-et:
 
 - `kjoring` er bare tillegg: en trigger avviser UPDATE, DELETE og TRUNCATE. Hash-kjeden
   (`forrige_hash`, `hash`) fylles av API-et fra fase 1; feltene er på plass nå.
-- En publisert spørringsversjon er låst. Den eneste endringen som er lov, er å trekke den
-  (`publisert` → `trukket`). Trukne versjoner kan ikke endres, og ingen av dem kan slettes.
-  Parameterne til en publisert eller trukket versjon er låst på samme måte.
+- En spørringsversjon er låst så snart den ikke lenger er et utkast (B9). Nye versjoner må
+  være utkast. Bare disse statusovergangene er lov, og de kan ikke endre andre felt enn
+  status og godkjenningsfeltene (`godkjent_av`, `godkjent`):
+  `utkast → til_godkjenning`, `til_godkjenning → utkast` (avvist),
+  `til_godkjenning → publisert` (godkjent) og `publisert → trukket`.
+  Godkjenningsfeltene settes bare ved publisering. Bare utkast kan slettes.
+  Parameterne er låst på samme måte.
+- Ingen kan godkjenne sin egen versjon: `godkjent_av <> opprettet_av`. Begge feltene
+  inneholder brukerens stabile ID (`bruker_id`, se B10).
 """
 
 from collections.abc import Sequence
@@ -77,7 +83,11 @@ def upgrade() -> None:
             f"inn_nokkeltype IS NULL OR inn_nokkeltype IN {NOKKELTYPER}", name="gyldig_nokkeltype"
         ),
         sa.CheckConstraint(
-            "status NOT IN ('publisert', 'trukket') OR godkjent_av IS NOT NULL", name="publisert_er_godkjent"
+            "status NOT IN ('publisert', 'trukket') OR (godkjent_av IS NOT NULL AND godkjent IS NOT NULL)",
+            name="publisert_er_godkjent",
+        ),
+        sa.CheckConstraint(
+            "godkjent_av IS NULL OR godkjent_av <> opprettet_av", name="ikke_egen_godkjenning"
         ),
     )
     # Høyst én publisert versjon per spørring.
@@ -174,25 +184,68 @@ def upgrade() -> None:
         "FOR EACH STATEMENT EXECUTE FUNCTION kjoring_bare_tillegg()"
     )
 
-    # --- publiserte versjoner er låst ---
+    # --- versjoner er låst når de ikke lenger er utkast ---
     op.execute(
         """
         CREATE FUNCTION sporring_versjon_laast() RETURNS trigger
         LANGUAGE plpgsql AS $$
+        DECLARE
+            overgang text;
         BEGIN
-            IF OLD.status IN ('publisert', 'trukket') THEN
-                IF TG_OP = 'UPDATE'
-                   AND OLD.status = 'publisert'
-                   AND NEW.status = 'trukket'
-                   AND (to_jsonb(NEW) - 'status') = (to_jsonb(OLD) - 'status') THEN
+            IF TG_OP = 'INSERT' THEN
+                IF NEW.status <> 'utkast' OR NEW.godkjent_av IS NOT NULL OR NEW.godkjent IS NOT NULL THEN
+                    RAISE EXCEPTION 'en ny spørringsversjon må være et utkast uten godkjenning'
+                        USING ERRCODE = 'insufficient_privilege';
+                END IF;
+                RETURN NEW;
+            END IF;
+
+            IF TG_OP = 'DELETE' THEN
+                IF OLD.status <> 'utkast' THEN
+                    RAISE EXCEPTION 'spørringsversjon % er % og låst: kan ikke slettes', OLD.id, OLD.status
+                        USING ERRCODE = 'insufficient_privilege';
+                END IF;
+                RETURN OLD;
+            END IF;
+
+            -- UPDATE uten statusendring: bare utkast kan endres.
+            IF NEW.status = OLD.status THEN
+                IF OLD.status = 'utkast' THEN
+                    IF NEW.godkjent_av IS NOT NULL OR NEW.godkjent IS NOT NULL THEN
+                        RAISE EXCEPTION 'et utkast kan ikke være godkjent'
+                            USING ERRCODE = 'insufficient_privilege';
+                    END IF;
                     RETURN NEW;
                 END IF;
-                RAISE EXCEPTION 'spørringsversjon % er % og låst: % er ikke tillatt',
-                    OLD.id, OLD.status, TG_OP
+                IF to_jsonb(NEW) = to_jsonb(OLD) THEN
+                    RETURN NEW;
+                END IF;
+                RAISE EXCEPTION 'spørringsversjon % er % og låst: endringen er ikke tillatt', OLD.id, OLD.status
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
-            IF TG_OP = 'DELETE' THEN
-                RETURN OLD;
+
+            -- Statusovergang.
+            overgang := OLD.status || ' -> ' || NEW.status;
+            IF overgang NOT IN ('utkast -> til_godkjenning', 'til_godkjenning -> utkast',
+                                'til_godkjenning -> publisert', 'publisert -> trukket') THEN
+                RAISE EXCEPTION 'spørringsversjon % er låst: overgangen % er ikke tillatt', OLD.id, overgang
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            IF (to_jsonb(NEW) - ARRAY['status', 'godkjent_av', 'godkjent'])
+               <> (to_jsonb(OLD) - ARRAY['status', 'godkjent_av', 'godkjent']) THEN
+                RAISE EXCEPTION 'spørringsversjon % er låst: en statusovergang kan bare endre status og godkjenning',
+                    OLD.id
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            IF overgang = 'publisert -> trukket'
+               AND (NEW.godkjent_av IS DISTINCT FROM OLD.godkjent_av OR NEW.godkjent IS DISTINCT FROM OLD.godkjent) THEN
+                RAISE EXCEPTION 'spørringsversjon % er låst: godkjenningen kan ikke endres', OLD.id
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            IF overgang IN ('utkast -> til_godkjenning', 'til_godkjenning -> utkast')
+               AND (NEW.godkjent_av IS NOT NULL OR NEW.godkjent IS NOT NULL) THEN
+                RAISE EXCEPTION 'spørringsversjon % er låst: godkjenning settes bare ved publisering', OLD.id
+                    USING ERRCODE = 'insufficient_privilege';
             END IF;
             RETURN NEW;
         END;
@@ -200,7 +253,7 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        "CREATE TRIGGER sporring_versjon_laas BEFORE UPDATE OR DELETE ON sporring_versjon "
+        "CREATE TRIGGER sporring_versjon_laas BEFORE INSERT OR UPDATE OR DELETE ON sporring_versjon "
         "FOR EACH ROW EXECUTE FUNCTION sporring_versjon_laast()"
     )
     op.execute(
@@ -218,8 +271,8 @@ def upgrade() -> None:
                 versjoner := ARRAY[OLD.versjon_id];
             END IF;
             IF EXISTS (SELECT 1 FROM sporring_versjon
-                       WHERE id = ANY(versjoner) AND status IN ('publisert', 'trukket')) THEN
-                RAISE EXCEPTION 'parametere til en publisert eller trukket versjon er låst'
+                       WHERE id = ANY(versjoner) AND status <> 'utkast') THEN
+                RAISE EXCEPTION 'parametere er låst når versjonen ikke lenger er et utkast'
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
             IF TG_OP = 'DELETE' THEN

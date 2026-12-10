@@ -82,7 +82,22 @@ def test_kjoring_har_uuid_og_hashfelter(engine: Engine) -> None:
 # --- hjelpere for testdata ---
 
 
+OVERGANGER = {
+    "til_godkjenning": ["UPDATE sporring_versjon SET status = 'til_godkjenning' WHERE id = :v"],
+    "publisert": [
+        "UPDATE sporring_versjon SET status = 'til_godkjenning' WHERE id = :v",
+        "UPDATE sporring_versjon SET status = 'publisert', godkjent_av = 'dataansvarlig', godkjent = now() "
+        "WHERE id = :v",
+    ],
+}
+OVERGANGER["trukket"] = [
+    *OVERGANGER["publisert"],
+    "UPDATE sporring_versjon SET status = 'trukket' WHERE id = :v",
+]
+
+
 def _versjon(conn: Connection, status: str = "utkast") -> int:
+    """Lager et utkast og fører det gjennom de lovlige overgangene fram til `status`."""
     navn = f"test-{uuid.uuid4().hex[:8]}"
     kobling = conn.execute(
         text(
@@ -93,14 +108,17 @@ def _versjon(conn: Connection, status: str = "utkast") -> int:
     sporring = conn.execute(
         text("INSERT INTO sporring (navn, eier) VALUES (:n, 'analytiker') RETURNING id"), {"n": navn}
     ).scalar_one()
-    return conn.execute(
+    v = conn.execute(
         text(
-            "INSERT INTO sporring_versjon (sporring_id, versjon, sql, kobling_id, status, dataklasse, "
-            "opprettet_av, godkjent_av) VALUES (:s, 1, 'SELECT 1', :k, :st, 'intern', 'analytiker', "
-            "CASE WHEN :st IN ('publisert', 'trukket') THEN 'dataansvarlig' END) RETURNING id"
+            "INSERT INTO sporring_versjon (sporring_id, versjon, sql, kobling_id, dataklasse, opprettet_av) "
+            "VALUES (:s, 1, 'SELECT 1', :k, 'intern', 'analytiker') RETURNING id"
         ),
-        {"s": sporring, "k": kobling, "st": status},
+        {"s": sporring, "k": kobling},
     ).scalar_one()
+    conn.execute(text("INSERT INTO parameter (versjon_id, navn, type) VALUES (:v, 'aar', 'tall')"), {"v": v})
+    for sql in OVERGANGER.get(status, []):
+        conn.execute(text(sql), {"v": v})
+    return v
 
 
 def _kjoring(conn: Connection, versjon_id: int) -> int:
@@ -162,50 +180,161 @@ def test_kjoring_avviser_ugyldig_hash(engine: Engine) -> None:
     )
 
 
-# --- publiserte versjoner er låst ---
+# --- versjoner er låst når de ikke lenger er utkast (B9) ---
 
 
 def test_utkast_kan_endres_og_slettes(engine: Engine) -> None:
     with engine.begin() as conn:
         v = _versjon(conn, "utkast")
-        conn.execute(text("UPDATE sporring_versjon SET sql = 'SELECT 2' WHERE id = :v"), {"v": v})
         conn.execute(
-            text("INSERT INTO parameter (versjon_id, navn, type) VALUES (:v, 'aar', 'tall')"), {"v": v}
+            text("UPDATE sporring_versjon SET sql = 'SELECT 2', dataklasse = 'x' WHERE id = :v"), {"v": v}
+        )
+        conn.execute(
+            text("INSERT INTO parameter (versjon_id, navn, type) VALUES (:v, 'maaned', 'tall')"), {"v": v}
         )
         conn.execute(text("DELETE FROM parameter WHERE versjon_id = :v"), {"v": v})
         conn.execute(text("DELETE FROM sporring_versjon WHERE id = :v"), {"v": v})
 
 
-def test_publisert_versjon_er_laast(engine: Engine) -> None:
+def test_lovlige_overganger(engine: Engine) -> None:
     with engine.begin() as conn:
-        v = _versjon(conn, "publisert")
-    assert "låst" in _feiler(engine, "UPDATE sporring_versjon SET sql = 'SELECT 2' WHERE id = :v", {"v": v})
-    assert "låst" in _feiler(engine, "UPDATE sporring_versjon SET status = 'utkast' WHERE id = :v", {"v": v})
+        v = _versjon(conn, "til_godkjenning")
+        conn.execute(text("UPDATE sporring_versjon SET status = 'utkast' WHERE id = :v"), {"v": v})  # avvist
+        conn.execute(text("UPDATE sporring_versjon SET sql = 'SELECT 3' WHERE id = :v"), {"v": v})
+        for sql in OVERGANGER["trukket"]:
+            conn.execute(text(sql), {"v": v})
+        status = conn.execute(
+            text("SELECT status FROM sporring_versjon WHERE id = :v"), {"v": v}
+        ).scalar_one()
+    assert status == "trukket"
+
+
+def test_ny_versjon_maa_vaere_utkast(engine: Engine) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, "utkast")
+        rad = conn.execute(
+            text("SELECT sporring_id, kobling_id FROM sporring_versjon WHERE id = :v"), {"v": v}
+        ).one()
+    for status in ("til_godkjenning", "publisert"):
+        melding = _feiler(
+            engine,
+            "INSERT INTO sporring_versjon (sporring_id, versjon, sql, kobling_id, status, dataklasse, "
+            "opprettet_av, godkjent_av, godkjent) VALUES (:s, 2, 'SELECT 1', :k, :st, 'intern', 'analytiker', "
+            "'dataansvarlig', now())",
+            {"s": rad.sporring_id, "k": rad.kobling_id, "st": status},
+        )
+        assert "utkast" in melding
+
+
+@pytest.mark.parametrize("status", ["til_godkjenning", "publisert", "trukket"])
+@pytest.mark.parametrize(
+    "endring",
+    [
+        "sql = 'SELECT 2'",
+        "kobling_id = kobling_id + 0 + 1",
+        "inn_nokkeltype = 'fnr'",
+        "dataklasse = 'hemmelig'",
+    ],
+)
+def test_laast_versjon_kan_ikke_endres(engine: Engine, status: str, endring: str) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, status)
+    assert "låst" in _feiler(engine, f"UPDATE sporring_versjon SET {endring} WHERE id = :v", {"v": v})
+
+
+@pytest.mark.parametrize("status", ["til_godkjenning", "publisert", "trukket"])
+def test_laast_versjon_kan_ikke_slettes_og_parametere_er_laast(engine: Engine, status: str) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, status)
     assert "låst" in _feiler(engine, "DELETE FROM sporring_versjon WHERE id = :v", {"v": v})
     assert "låst" in _feiler(
-        engine, "INSERT INTO parameter (versjon_id, navn, type) VALUES (:v, 'aar', 'tall')", {"v": v}
+        engine, "INSERT INTO parameter (versjon_id, navn, type) VALUES (:v, 'x', 'tall')", {"v": v}
+    )
+    assert "låst" in _feiler(engine, "UPDATE parameter SET type = 'tekst' WHERE versjon_id = :v", {"v": v})
+    assert "låst" in _feiler(engine, "DELETE FROM parameter WHERE versjon_id = :v", {"v": v})
+
+
+@pytest.mark.parametrize(
+    ("fra", "til"),
+    [
+        ("utkast", "publisert"),
+        ("utkast", "trukket"),
+        ("til_godkjenning", "trukket"),
+        ("publisert", "utkast"),
+        ("publisert", "til_godkjenning"),
+        ("trukket", "publisert"),
+        ("trukket", "utkast"),
+    ],
+)
+def test_ulovlige_overganger(engine: Engine, fra: str, til: str) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, fra)
+    _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = :til, godkjent_av = coalesce(godkjent_av, 'dataansvarlig'), "
+        "godkjent = coalesce(godkjent, now()) WHERE id = :v",
+        {"v": v, "til": til},
     )
 
 
-def test_publisert_versjon_kan_trekkes_men_ikke_endres_etterpaa(engine: Engine) -> None:
+def test_kan_ikke_endre_sql_og_publisere_i_samme_update(engine: Engine) -> None:
     with engine.begin() as conn:
-        v = _versjon(conn, "publisert")
-        conn.execute(text("UPDATE sporring_versjon SET status = 'trukket' WHERE id = :v"), {"v": v})
-    assert "låst" in _feiler(
-        engine, "UPDATE sporring_versjon SET status = 'publisert' WHERE id = :v", {"v": v}
+        v = _versjon(conn, "til_godkjenning")
+    melding = _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = 'publisert', godkjent_av = 'dataansvarlig', godkjent = now(), "
+        "sql = 'SELECT * FROM hemmelig' WHERE id = :v",
+        {"v": v},
     )
-    assert "låst" in _feiler(engine, "DELETE FROM sporring_versjon WHERE id = :v", {"v": v})
+    assert "bare endre status og godkjenning" in melding
 
 
-def test_trekking_kan_ikke_samtidig_endre_sql(engine: Engine) -> None:
+def test_kan_ikke_sende_til_godkjenning_og_endre_sql_samtidig(engine: Engine) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, "utkast")
+    _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = 'til_godkjenning', sql = 'SELECT 2' WHERE id = :v",
+        {"v": v},
+    )
+
+
+def test_trekking_kan_ikke_samtidig_endre_sql_eller_godkjenner(engine: Engine) -> None:
     with engine.begin() as conn:
         v = _versjon(conn, "publisert")
     _feiler(
         engine, "UPDATE sporring_versjon SET status = 'trukket', sql = 'SELECT 2' WHERE id = :v", {"v": v}
     )
+    _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = 'trukket', godkjent_av = 'en-annen' WHERE id = :v",
+        {"v": v},
+    )
+
+
+def test_ingen_kan_godkjenne_sin_egen_versjon(engine: Engine) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, "til_godkjenning")
+    melding = _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = 'publisert', godkjent_av = 'analytiker', godkjent = now() WHERE id = :v",
+        {"v": v},
+    )
+    assert "ikke_egen_godkjenning" in melding
 
 
 def test_publisering_krever_godkjenner(engine: Engine) -> None:
     with engine.begin() as conn:
         v = _versjon(conn, "til_godkjenning")
     _feiler(engine, "UPDATE sporring_versjon SET status = 'publisert' WHERE id = :v", {"v": v})
+
+
+def test_utkast_kan_ikke_vaere_godkjent(engine: Engine) -> None:
+    with engine.begin() as conn:
+        v = _versjon(conn, "utkast")
+    _feiler(engine, "UPDATE sporring_versjon SET godkjent_av = 'dataansvarlig' WHERE id = :v", {"v": v})
+    _feiler(
+        engine,
+        "UPDATE sporring_versjon SET status = 'til_godkjenning', godkjent_av = 'dataansvarlig' WHERE id = :v",
+        {"v": v},
+    )

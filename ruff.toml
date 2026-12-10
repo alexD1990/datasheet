@@ -13,4 +13,4 @@ known-first-party = ["app", "tests"]
 
 [lint.per-file-ignores]
 "api/tests/**" = ["E501", "S101", "S105", "S106", "S608", "ANN"]
-"db/migrations/**" = ["ANN"]
+"db/migrations/**" = ["ANN", "E501"]
