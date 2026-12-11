@@ -167,6 +167,8 @@ test("berik på nytt etter at de nye kolonnene er tømt: merknaden får den nye 
   await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 16");
   await fyll(side, "A1", [["orgnr"], [ett]]);
   await marker(side, "A1:A2");
+  await rute.getByRole("tab", { name: "Berik kolonne" }).click();
+  await expect(rute.getByTestId("markering-info")).toContainText("Fant 1 organisasjonsnummer");
   await rute.getByLabel("Berikelse").selectOption({ label: "Virksomhet fra organisasjonsnummer" });
   const kjorId = async (): Promise<string> => {
     const tittel = (await celle(side, "B1").getAttribute("title")) ?? "";
@@ -184,6 +186,7 @@ test("berik på nytt etter at de nye kolonnene er tømt: merknaden får den nye 
   await expect(celle(side, "B1")).toHaveAttribute("title", /Kjørings-ID: /);
 
   await marker(side, "A1:A2");
+  await expect(rute.getByTestId("markering-info")).toContainText("Fant 1 organisasjonsnummer");
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
   await expect(melding).toContainText("Kolonnen er beriket");
   await expect(melding).not.toContainText("merknad");
