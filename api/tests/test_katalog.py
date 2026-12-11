@@ -10,7 +10,6 @@ from sqlalchemy.exc import DBAPIError
 
 from app import katalog
 from app.katalog import KatalogFeil, ParameterDef
-from app.sqlkontroll import UlovligSql
 
 ANALYTIKER = "id-analytiker"
 DATAANSVARLIG = "id-dataansvarlig"
@@ -66,16 +65,16 @@ def test_flyten_fra_utkast_til_publisert(conn: Connection, kobling: int) -> None
 
 
 def test_ulovlig_sql_kan_ikke_lagres(conn: Connection, kobling: int) -> None:
-    with pytest.raises(UlovligSql, match="DELETE"):
+    with pytest.raises(KatalogFeil, match="DELETE"):
         _utkast(conn, kobling, sql="WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x", parametere=[])
-    with pytest.raises(UlovligSql, match="ikke erklært"):
+    with pytest.raises(KatalogFeil, match="ikke erklært"):
         _utkast(conn, kobling, sql="SELECT * FROM t WHERE a = :a", parametere=[])
 
 
 def test_berikelse_krever_nokkeltype_og_riktig_form(conn: Connection, kobling: int) -> None:
     sql = "SELECT fnr AS nokkel, etternavn FROM datasheet.person WHERE fnr = ANY(:nokler)"
     _utkast(conn, kobling, sql=sql, parametere=[], inn_nokkeltype="fnr")
-    with pytest.raises(UlovligSql, match="bare brukes i en berikelse"):
+    with pytest.raises(KatalogFeil, match="bare brukes i en berikelse"):
         _utkast(conn, kobling, sql=sql, parametere=[])
     with pytest.raises(KatalogFeil, match="ukjent nøkkeltype"):
         _utkast(conn, kobling, sql=sql, parametere=[], inn_nokkeltype="personnr")
@@ -92,7 +91,7 @@ def test_dataklasse_utenfor_listen_kan_ikke_publiseres(conn: Connection, kobling
 def test_ingen_kan_godkjenne_sin_egen_versjon(conn: Connection, kobling: int) -> None:
     _, v = _utkast(conn, kobling)
     katalog.send_til_godkjenning(conn, v)
-    with pytest.raises(KatalogFeil, match="egen versjon"):
+    with pytest.raises(KatalogFeil, match="laget selv"):
         katalog.publiser(conn, v, godkjent_av=ANALYTIKER, tillatte_dataklasser=TILLATTE)
 
 

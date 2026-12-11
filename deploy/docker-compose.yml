@@ -101,12 +101,18 @@ services:
     environment:
       DATASHEET_METADATA_URL: *metadata-eier-url
       DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
+      # Fase 3: demokjøringer som gir avvik går gjennom kjøremotoren, med loggnøkkelen og varehuset.
+      DATASHEET_LOGG_HMAC_NOKKEL: ${DATASHEET_LOGG_HMAC_NOKKEL:?Sett DATASHEET_LOGG_HMAC_NOKKEL i deploy/.env}
+      DATASHEET_KOBLING_VAREHUS: postgresql+psycopg://datasheet_leser:${DATASHEET_LESER_PASSORD:?Sett DATASHEET_LESER_PASSORD i deploy/.env}@varehus:5432/varehus
+      DATASHEET_OIDC_ISSUER: http://localhost:8080/realms/datasheet
       PYTHONPATH: /srv/api
     volumes:
       - ../demo/sporringer:/demo:ro
     depends_on:
       migrering:
         condition: service_completed_successfully
+      varehus:
+        condition: service_healthy
     restart: "no"
 
   api:
@@ -120,6 +126,9 @@ services:
       DATASHEET_OIDC_AUDIENCE: datasheet-api
       DATASHEET_OIDC_JWKS_URL: http://keycloak:8080/realms/datasheet/protocol/openid-connect/certs
       DATASHEET_TILLATTE_DATAKLASSER: *tillatte-dataklasser
+      # Roller i admin og styring (fase 3): gruppenavn i Keycloak, objekt-ID-er i Entra.
+      DATASHEET_ANALYTIKER_GRUPPER: analytikere
+      DATASHEET_DATAANSVARLIG_GRUPPER: dataansvarlige
       DATASHEET_STYRING_GRUPPER: dataansvarlige
       # Tillegget kaller API-et fra addin-web og fra Vite i utvikling (CORS). Ingen jokertegn.
       DATASHEET_CORS_OPPHAV: http://localhost:8081,http://localhost:3000,https://localhost:3000

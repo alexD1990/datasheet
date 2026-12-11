@@ -8,6 +8,16 @@ Spørringene lages slik en analytiker og en dataansvarlig ville gjort det: `anal
 utkastet og sender det til godkjenning, `dataansvarlig` godkjenner og publiserer, og gruppen
 `saksbehandlere` får tilgang. ID-ene er de faste ID-ene til testbrukerne i Keycloak-realmen.
 Skriptet kan kjøres flere ganger: spørringer som finnes fra før, røres ikke.
+
+Fra fase 3 lager det også noe å vise i admin-web:
+
+- et **utkast** («Virksomhet fra organisasjonsnummer») som analytikeren arbeider med,
+- en **versjon til godkjenning** («Personer i en kommune») med foreslått gruppe,
+- en liste med **overvåkede nøkler** («Ansatte (demo)», det 11. fødselsnummeret i varehuset) og
+  noen kjøringer som gir **avvik**: et oppslag på den ansatte og to avviste forsøk.
+
+Kjøringene går gjennom kjøremotoren med loggnøkkelen, som ekte kjøringer, og logges som
+`saksbehandler`. De lages bare hvis det ikke finnes avvik fra før.
 """
 
 from __future__ import annotations
@@ -15,12 +25,17 @@ from __future__ import annotations
 import os
 import sys
 
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 
 from app import katalog
+from app.avvik import Avviksregler, nokkel_hash
+from app.config import Innstillinger
 from app.katalog import ParameterDef
+from app.kjoring import Avvist, Kjoremotor, Koblingslager
+from app.palogging import Bruker
 
 # Faste `sub` for testbrukerne i deploy/keycloak/datasheet-realm.json.
+SAKSBEHANDLER = "8b580b3e-0000-4000-8000-000000000001"
 ANALYTIKER = "8b580b3e-0000-4000-8000-000000000002"
 DATAANSVARLIG = "8b580b3e-0000-4000-8000-000000000003"
 
@@ -82,6 +97,129 @@ SPORRINGER: list[dict] = [
 ]
 
 
+# Fase 3: et utkast og en versjon til godkjenning, så admin-web har noe å vise.
+UTKAST = {
+    "navn": "Virksomhet fra organisasjonsnummer",
+    "beskrivelse": "Navn, organisasjonsform og bransje for en liste med organisasjonsnumre.",
+    "domene": "Virksomhet",
+    "dataklasse": "intern",
+    "inn_nokkeltype": "orgnr",
+    "sql": (
+        "SELECT v.orgnr AS nokkel, v.navn, v.orgform, v.bransje\n"
+        "FROM datasheet.virksomhet v\n"
+        "WHERE v.orgnr = ANY(:nokler)"
+    ),
+    "parametere": [],
+}
+TIL_GODKJENNING = {
+    "navn": "Personer i en kommune",
+    "beskrivelse": "Personer med adresse i en kommune, valgfritt født etter en dato.",
+    "domene": "Person",
+    "dataklasse": "personopplysninger",
+    "inn_nokkeltype": None,
+    "sql": (
+        "SELECT p.fnr, p.fornavn, p.etternavn, p.fodselsdato, p.poststed\n"
+        "FROM datasheet.person p\n"
+        "WHERE p.poststed = :poststed\n"
+        "  AND (CAST(:fodt_etter AS date) IS NULL OR p.fodselsdato > :fodt_etter)\n"
+        "ORDER BY p.fnr"
+    ),
+    "parametere": [
+        ParameterDef("poststed", "tekst", beskrivelse="Poststed, f.eks. OSLO"),
+        ParameterDef(
+            "fodt_etter", "dato", pakrevd=False, beskrivelse="Bare personer født etter denne datoen"
+        ),
+    ],
+}
+OVERVAKET_LISTE = "Ansatte (demo)"
+
+
+def _utkast(conn: Connection, kobling: int, s: dict, send: bool) -> None:
+    if conn.execute(text("SELECT 1 FROM sporring WHERE navn = :n"), {"n": s["navn"]}).first():
+        print(f"Finnes fra før: {s['navn']}")
+        return
+    sid = katalog.opprett_sporring(conn, s["navn"], ANALYTIKER, s["beskrivelse"], s["domene"])
+    vid = katalog.opprett_utkast(
+        conn,
+        sporring_id=sid,
+        sql=s["sql"],
+        kobling_id=kobling,
+        dataklasse=s["dataklasse"],
+        opprettet_av=ANALYTIKER,
+        parametere=s["parametere"],
+        inn_nokkeltype=s["inn_nokkeltype"],
+    )
+    if send:
+        katalog.send_til_godkjenning(conn, vid)
+        katalog.registrer_hendelse(
+            conn,
+            vid,
+            "sendt",
+            bruker_id=ANALYTIKER,
+            bruker="analytiker",
+            begrunnelse="Til kartlegging per kommune.",
+            foreslatte_grupper=[{"ad_gruppe": "saksbehandlere", "visningsnavn": "Saksbehandlere"}],
+        )
+    print(f"{'Til godkjenning' if send else 'Utkast'}: {s['navn']} (id {sid})")
+
+
+def _avvik(engine: Engine) -> None:
+    """Et oppslag på en overvåket nøkkel og to avviste forsøk, gjennom kjøremotoren."""
+    with engine.connect() as conn:
+        if conn.execute(text("SELECT count(*) FROM avvik")).scalar_one():
+            print("Avvik finnes fra før")
+            return
+        sid = conn.execute(
+            text("SELECT id FROM sporring WHERE navn = 'Person fra fødselsnummer'")
+        ).scalar_one()
+    # Høyst to nøkler per kall: tre nøkler gir et avvist forsøk som har formål, så alle demokjøringer
+    # i loggen kan kjennes igjen på «Demo:» i formålet (også de avviste).
+    i = Innstillinger(avvik_mange_avviste=2, maks_nokler=2)  # type: ignore[call-arg]  # resten fra miljøet
+    varehus = create_engine(os.environ[KOBLING[2]])
+    try:
+        with varehus.connect() as conn:
+            ansatt = conn.execute(
+                text("SELECT fnr FROM datasheet.person ORDER BY fnr OFFSET 10 LIMIT 1")
+            ).scalar_one()
+            andre = list(
+                conn.execute(
+                    text("SELECT fnr FROM datasheet.person ORDER BY fnr OFFSET 20 LIMIT 2")
+                ).scalars()
+            )
+    finally:
+        varehus.dispose()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO overvaket_nokkel (nokkeltype, nokkel_hash, liste, opprettet_av) "
+                "VALUES ('fnr', :h, :l, :b) ON CONFLICT DO NOTHING"
+            ),
+            {"h": nokkel_hash(i.logg_nokkel, "fnr", ansatt), "l": OVERVAKET_LISTE, "b": DATAANSVARLIG},
+        )
+    koblinger = Koblingslager()
+    motor = Kjoremotor(i, engine, koblinger)
+    motor.etter_kjoring = Avviksregler(i, engine)
+    sb = Bruker(
+        bruker_id=SAKSBEHANDLER, bruker="saksbehandler", navn="Sara Saksbehandler", grupper=["saksbehandlere"]
+    )
+    try:
+        motor.kjor(sb, sid, parametre={}, formaal="Demo: sak 2026-118", nokler=[andre[0], ansatt])
+        for _ in range(2):
+            try:
+                motor.kjor(
+                    sb,
+                    sid,
+                    parametre={},
+                    formaal="Demo: forsøk med for mange nøkler",
+                    nokler=[*andre, ansatt],
+                )
+            except Avvist:
+                pass
+    finally:
+        koblinger.lukk()
+    print("Avvik laget: overvåket nøkkel og mange avviste forsøk")
+
+
 def _kobling(conn: Connection) -> int:
     navn, dialekt, ref = KOBLING
     eksisterende = conn.execute(
@@ -127,6 +265,9 @@ def main() -> int:
                     maks_rader=s["maks_rader"],
                 )
                 print(f"Publisert: {s['navn']} (id {sid})")
+            _utkast(conn, kobling, UTKAST, send=False)
+            _utkast(conn, kobling, TIL_GODKJENNING, send=True)
+        _avvik(engine)
     finally:
         engine.dispose()
     return 0

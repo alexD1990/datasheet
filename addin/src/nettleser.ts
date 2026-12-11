@@ -4,6 +4,7 @@ import "./stil.css";
 import { celleadresse, tolkAdresse } from "./bolker";
 import { FalskExcel } from "./excel/falsk";
 import type { Celleverdi } from "./excel/flate";
+import { kjorBerik } from "./meny";
 import { hentOppsett } from "./oppsett";
 import { lagPalogging } from "./palogging/velg";
 import { sprettopp } from "./palogging/vindu";
@@ -38,8 +39,9 @@ function tegn(): void {
       const valgt = m.ark === ark.navn && r >= m.rad && r < m.rad + m.rader && k >= m.kolonne && k < m.kolonne + m.kolonner;
       const tabell = tabeller.find((t) => r >= t.omrade.rad && r < t.omrade.rad + t.omrade.rader && k >= t.omrade.kolonne && k < t.omrade.kolonne + t.omrade.kolonner);
       const klasser = [valgt ? "valgt" : "", c?.merket ? "merket" : "", tabell ? (r === tabell.omrade.rad ? "tabellhode" : "tabell") : ""].filter(Boolean).join(" ");
-      const verdi = c?.verdi === null || c?.verdi === undefined ? "" : String(c.verdi);
-      html += `<td data-celle="${celleadresse(r, k)}" class="${klasser}">${verdi.replace(/[<&]/g, (t) => (t === "<" ? "&lt;" : "&amp;"))}</td>`;
+      const verdi = ark.vist(r, k);
+      const merknad = c?.merknad ? ` title="${c.merknad.replace(/[<&"]/g, (t) => (t === "<" ? "&lt;" : t === "&" ? "&amp;" : "&quot;"))}" data-merknad="1"` : "";
+      html += `<td data-celle="${celleadresse(r, k)}" class="${klasser}"${merknad}>${verdi.replace(/[<&]/g, (t) => (t === "<" ? "&lt;" : "&amp;"))}</td>`;
     }
     html += "</tr>";
   }
@@ -109,7 +111,10 @@ async function start(): Promise<void> {
   try {
     const oppsett = await hentOppsett();
     const tilbake = new URL("palogging.html", window.location.href).toString();
-    await new Oppgaverute(rute, { excel, palogging: lagPalogging(oppsett, sprettopp, tilbake), oppsett, lager: window.sessionStorage }).start();
+    const oppgaverute = new Oppgaverute(rute, { excel, palogging: lagPalogging(oppsett, sprettopp, tilbake), oppsett, lager: window.sessionStorage });
+    await oppgaverute.start();
+    // Samme kode som høyreklikkmenyen i Excel kjører (src/meny.ts); i nettleseren er ruten alltid åpen.
+    (window as unknown as { datasheetMeny: () => Promise<void> }).datasheetMeny = () => kjorBerik(() => Promise.resolve(oppgaverute), () => Promise.resolve());
   } catch (e) {
     rute.textContent = `Tillegget kunne ikke starte: ${e instanceof Error ? e.message : String(e)}`;
   }

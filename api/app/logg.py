@@ -1,12 +1,12 @@
 """Revisjonsloggen (`kjoring`): bare tillegg, med hash-kjede (B7, B9, B15).
 
-**Hash-utvalget (versjon 2).** `hash` er HMAC-SHA256 (heksadesimal) med nøkkelen i
+**Hash-utvalget (versjon 3).** `hash` er HMAC-SHA256 (heksadesimal) med nøkkelen i
 `DATASHEET_LOGG_HMAC_NOKKEL`, over kanonisk JSON (sorterte nøkler, ingen mellomrom, UTF-8) av dette
 objektet:
 
 | Nøkkel | Verdi |
 | --- | --- |
-| `v` | `2` (versjonen av utvalget, også lagret i `kjoring.hash_versjon`) |
+| `v` | `3` (versjonen av utvalget, også lagret i `kjoring.hash_versjon`) |
 | `kjoring_id` | UUID som tekst |
 | `tid` | UTC, ISO 8601 med mikrosekunder, f.eks. `2026-12-10T09:15:02.123456+00:00` |
 | `bruker_id`, `bruker` | stabil ID og visningsnavn |
@@ -17,9 +17,13 @@ objektet:
 | `status` | `ok`, `feil`, `avvist` eller `tidsavbrudd` |
 | `sql_hash` | SHA-256 av `sporring_versjon.sql` (den publiserte teksten), uansett status |
 | `grunn` | grunnen til at forsøket ble avvist, eller null |
+| `test` | `true` for testkjøringer av utkast fra admin-web, ellers `false` (fra versjon 3) |
 | `forrige_hash` | `hash` på raden før, eller 64 nuller for den første |
 
 `id` er ikke med; rekkefølgen er gitt av `forrige_hash`.
+
+Versjon 2 er det samme utvalget uten `test` (fase 1 og 2). Rader med versjon 2 verifiseres fortsatt,
+men må ha `test = false`; ellers er raden endret.
 
 **Nøkkelen** kommer fra kundens hemmelighetslager gjennom miljøet, aldri fra metadatabasen. Den som
 eier databasen, men ikke har nøkkelen, kan derfor ikke skrive om kjeden eller legge til rader uten
@@ -55,8 +59,8 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
-HASH_VERSJON = 2
-KJENTE_VERSJONER = frozenset({HASH_VERSJON})
+HASH_VERSJON = 3
+KJENTE_VERSJONER = frozenset({2, 3})
 NULLHASH = "0" * 64
 # Nøkkelen til advisory lock for skriving til kjeden: «datashee» som tall.
 LAAS_NOKKEL = 0x6461746173686565
@@ -92,12 +96,22 @@ def _tid_tekst(tid: datetime) -> str:
     return tid.astimezone(UTC).isoformat(timespec="microseconds")
 
 
-def beregn_hash(rad: Mapping[str, Any], nokkel: bytes) -> str:
-    """HMAC-SHA256 av hash-utvalget (versjon 2). `nokkel` er `DATASHEET_LOGG_HMAC_NOKKEL`."""
+def hmac_hex(nokkel: bytes, objekt: Mapping[str, Any]) -> str:
+    """HMAC-SHA256 (heksadesimal) av kanonisk JSON: sorterte nøkler, ingen mellomrom, UTF-8."""
     if not nokkel:
         raise ValueError("nøkkelen til hash-kjeden mangler")
-    objekt = {
-        "v": HASH_VERSJON,
+    kanonisk = json.dumps(objekt, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hmac.new(nokkel, kanonisk.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def beregn_hash(rad: Mapping[str, Any], nokkel: bytes) -> str:
+    """HMAC-SHA256 av hash-utvalget i radens versjon (2 eller 3). `nokkel` er
+    `DATASHEET_LOGG_HMAC_NOKKEL`."""
+    versjon = rad.get("hash_versjon", HASH_VERSJON)
+    if versjon not in KJENTE_VERSJONER:
+        raise ValueError(f"ukjent hash-versjon {versjon}")
+    objekt: dict[str, Any] = {
+        "v": versjon,
         "kjoring_id": str(rad["kjoring_id"]),
         "tid": _tid_tekst(rad["tid"]),
         "bruker_id": rad["bruker_id"],
@@ -112,8 +126,9 @@ def beregn_hash(rad: Mapping[str, Any], nokkel: bytes) -> str:
         "grunn": rad["grunn"],
         "forrige_hash": rad["forrige_hash"],
     }
-    kanonisk = json.dumps(objekt, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hmac.new(nokkel, kanonisk.encode("utf-8"), hashlib.sha256).hexdigest()
+    if versjon >= 3:
+        objekt["test"] = bool(rad["test"])
+    return hmac_hex(nokkel, objekt)
 
 
 @dataclass(frozen=True)
@@ -129,6 +144,7 @@ class NyKjoring:
     status: str
     sql_hash: str
     grunn: str | None = None
+    test: bool = False
 
 
 @dataclass(frozen=True)
@@ -159,17 +175,19 @@ def skriv(engine: Engine, ny: NyKjoring, nokkel: bytes) -> LagretKjoring:
             "sql_hash": ny.sql_hash,
             "forrige_hash": forrige or NULLHASH,
             "grunn": None if ny.grunn is None else rens(ny.grunn)[:1000],
+            "test": ny.test,
+            "hash_versjon": HASH_VERSJON,
         }
         rad["hash"] = beregn_hash(rad, nokkel)
         id_ = conn.execute(
             text(
                 "INSERT INTO kjoring (kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash_versjon, hash) VALUES "
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, hash) VALUES "
                 "(:kjoring_id, :tid, :bruker_id, :bruker, :versjon_id, CAST(:parametre AS jsonb), :formaal, "
-                ":antall_rader, :varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :hash_versjon, :hash) "
+                ":antall_rader, :varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :test, :hash_versjon, :hash) "
                 "RETURNING id"
             ),
-            {**rad, "parametre": json.dumps(parametre, ensure_ascii=False), "hash_versjon": HASH_VERSJON},
+            {**rad, "parametre": json.dumps(parametre, ensure_ascii=False)},
         ).scalar_one()
     return LagretKjoring(id=id_, kjoring_id=ny.kjoring_id, tid=rad["tid"], hash=rad["hash"])
 
@@ -201,7 +219,8 @@ def verifiser(engine: Engine, nokkel: bytes) -> Verifisering:
         resultat = conn.execution_options(yield_per=1000).execute(
             text(
                 "SELECT id, kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, hash_versjon, hash FROM kjoring ORDER BY id"
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, hash "
+                "FROM kjoring ORDER BY id"
             )
         )
         for rad in resultat.mappings():
@@ -213,6 +232,8 @@ def verifiser(engine: Engine, nokkel: bytes) -> Verifisering:
                 )
             if rad["hash_versjon"] not in KJENTE_VERSJONER:
                 meld(rad, f"ukjent hash-versjon {rad['hash_versjon']}: raden kan ikke verifiseres")
+            elif rad["hash_versjon"] < 3 and rad["test"]:
+                meld(rad, "innholdet er endret: testmerket kan ikke stå på en rad med hash-versjon 2")
             elif not hmac.compare_digest(beregn_hash(rad, nokkel), rad["hash"]):
                 meld(rad, "innholdet er endret: hashen stemmer ikke med feltene")
             forrige = rad["hash"]

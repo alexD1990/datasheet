@@ -46,6 +46,13 @@ describe("kobling av berikelsesrader via nokkel", () => {
     expect(u.rader).toEqual([[null, null, "Ugyldig: sperret"]]);
   });
 
+  it("kolonnetypene følger de nye kolonnene (uten nokkel), og statuskolonnen er tekst", () => {
+    const med = { ...svar([[a, "Ola", "N"]]), kolonner: ["nokkel", "fornavn", "stiftet"], kolonnetyper: ["tekst", "tekst", "dato"] };
+    const u = koble([a], analyser([a]), [med]);
+    expect(u.typer).toEqual(["tekst", "dato", "tekst"]);
+    expect(koble([a], analyser([a]), [svar([[a, "Ola", "N"]])]).typer).toBeUndefined();
+  });
+
   it("slår sammen svar fra flere kall", () => {
     const u = koble([a, b], analyser([a, b]), [svar([[a, "Ola", "N"]]), svar([[b, "Kari", "N"]])]);
     expect(u.rader.map((r) => r[0])).toEqual(["Ola", "Kari"]);

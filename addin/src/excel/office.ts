@@ -6,7 +6,9 @@ import {
   tolkMetadata,
   type Celleverdi,
   type ExcelFlate,
+  type Kolonneformat,
   type Markering,
+  type Merknad,
   type Omrade,
   type TabellInfo,
   type TabellMetadata,
@@ -14,6 +16,13 @@ import {
 import { unikt } from "./skriv";
 
 const MERKEFARGE = "#FDE2E1";
+
+const EXCEL_FORMAT: Record<Kolonneformat, string> = {
+  standard: "General",
+  tekst: "@",
+  dato: "dd.mm.yyyy",
+  tidspunkt: "dd.mm.yyyy hh:mm",
+};
 
 function adresse(o: Omrade): string {
   return `${celleadresse(o.rad, o.kolonne)}:${celleadresse(o.rad + o.rader - 1, o.kolonne + o.kolonner - 1)}`;
@@ -73,15 +82,61 @@ export class OfficeExcel implements ExcelFlate {
     });
   }
 
-  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], tekst: boolean[]): Promise<void> {
+  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], formater: Kolonneformat[]): Promise<void> {
     if (verdier.length === 0) return Promise.resolve();
     return Excel.run(async (ctx) => {
       const bredde = verdier[0]?.length ?? 0;
       const r = ctx.workbook.worksheets.getItem(ark).getRange(adresse({ ark, rad, kolonne, rader: verdier.length, kolonner: bredde }));
-      // Tekstformat først, så Excel ikke tolker nøkler og koder som tall eller datoer.
-      r.numberFormat = verdier.map(() => tekst.map((t) => (t ? "@" : "General")));
+      // Formatet først: tekst for nøkler og koder (Excel tolker dem ellers som tall eller datoer), ekte
+      // datoformat for datoer (verdien er et dagnummer). Koden er den engelske; Excel viser den på norsk.
+      r.numberFormat = verdier.map(() => formater.map((f) => EXCEL_FORMAT[f]));
       r.values = verdier.map((rad) => rad.map((v) => (v === null ? "" : v)));
       await ctx.sync();
+    });
+  }
+
+  settInnRad(ark: string, rad: number): Promise<void> {
+    return Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.getItem(ark).getRange(`${String(rad + 1)}:${String(rad + 1)}`).insert(Excel.InsertShiftDirection.down);
+      await ctx.sync();
+    });
+  }
+
+  /** Merknader (ExcelApi 1.18) hvis de finnes, ellers kommentarer (1.10). Gir 0 hvis ingen av dem virker. */
+  async leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number> {
+    if (merknader.length === 0) return 0;
+    const bruker = Office.context.requirements.isSetSupported("ExcelApi", "1.18") ? "merknader" : Office.context.requirements.isSetSupported("ExcelApi", "1.10") ? "kommentarer" : null;
+    if (bruker === null) return 0;
+    let lagt = 0;
+    for (const m of merknader) {
+      try {
+        await Excel.run(async (ctx) => {
+          const a = ctx.workbook.worksheets.getItem(ark);
+          const celle = celleadresse(m.rad, m.kolonne);
+          if (bruker === "merknader") a.notes.add(celle, m.tekst);
+          else ctx.workbook.comments.add(`${ark.replace(/'/g, "''")}!${celle}`, m.tekst);
+          await ctx.sync();
+        });
+        lagt++;
+      } catch {
+        // Merknader er til hjelp og skal aldri stoppe skrivingen av dataene.
+      }
+    }
+    return lagt;
+  }
+
+  vedMarkeringEndret(lytter: () => void): Promise<() => void> {
+    const hendelse = Office.EventType.DocumentSelectionChanged;
+    return new Promise((ok, feil) => {
+      Office.context.document.addHandlerAsync(hendelse, lytter, (r) => {
+        if (r.status !== Office.AsyncResultStatus.Succeeded) {
+          feil(new Error(r.error.message));
+          return;
+        }
+        ok(() => {
+          Office.context.document.removeHandlerAsync(hendelse, { handler: lytter });
+        });
+      });
     });
   }
 

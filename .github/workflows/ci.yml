@@ -107,6 +107,25 @@ jobs:
       - name: Manifest
         run: node scripts/lag-manifest.mjs https://localhost:3000
 
+  admin:
+    name: admin-web (eslint, tsc, vitest, bygg)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: admin/.nvmrc
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx eslint .
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
+
   roykttest:
     name: røyktest og Playwright med docker compose
     runs-on: ubuntu-24.04
@@ -124,6 +143,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Playwright mot compose (admin-web, port 3)
+        working-directory: admin
+        run: |
+          npm ci --no-audit --no-fund
           npx playwright test
       - name: Stopp miljøet
         if: always()
@@ -143,7 +167,7 @@ jobs:
 
   bilder:
     name: bygg ${{ matrix.navn }}
-    needs: [test, tillegg, roykttest, oppgraderingstest]
+    needs: [test, tillegg, admin, roykttest, oppgraderingstest]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

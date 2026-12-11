@@ -25,7 +25,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -33,12 +33,12 @@ from sqlalchemy import Engine
 
 from . import logg
 from .config import Innstillinger
-from .katalog import ParameterDef, Versjon, hent_publisert
+from .katalog import KatalogFeil, ParameterDef, Versjon, hent_publisert, hent_versjon
 from .koblinger import Kobling, KoblingsFeil, Tidsavbrudd, lag_kobling
 from .nokkeltyper import NOKKELTYPER, UgyldigNokkel, UgyldigVerdi, normaliser, normaliser_liste
 from .palogging import Bruker
 from .sqlkontroll import RESERVERTE_PARAMETERE, UlovligSql, kontroller
-from .tilgang import effektiv_tilgang, tell_kjoringer
+from .tilgang import Tilgang, effektiv_tilgang, tell_kjoringer
 
 log = logging.getLogger("datasheet.kjoring")
 
@@ -61,6 +61,30 @@ class UgyldigParameter(ValueError):
     pass
 
 
+def kolonnetyper(kolonner: list[str], rader: list[tuple[Any, ...]] | list[list[Any]]) -> list[str]:
+    """Typen til hver kolonne, utledet av verdiene (første verdi som ikke er tom), ikke av plattformen,
+    så den er lik på alle koblinger: `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk`. En kolonne
+    uten verdier er `tekst`. Klienter bruker typen til å velge format (f.eks. ekte datoer i Excel)."""
+    typer: list[str] = []
+    for k in range(len(kolonner)):
+        typen = "tekst"
+        for rad in rader:
+            v = rad[k]
+            if v is None:
+                continue
+            if isinstance(v, bool):
+                typen = "boolsk"
+            elif isinstance(v, datetime):
+                typen = "tidspunkt"
+            elif isinstance(v, date):
+                typen = "dato"
+            elif isinstance(v, int | float | Decimal):
+                typen = "tall"
+            break
+        typer.append(typen)
+    return typer
+
+
 @dataclass
 class Svar:
     kjoring_id: uuid.UUID
@@ -69,6 +93,7 @@ class Svar:
     avkortet: bool
     antall_rader: int
     ugyldige_nokler: list[UgyldigVerdi] | None = field(default=None)
+    kolonnetyper: list[str] = field(default_factory=list)
 
 
 class Koblingslager:
@@ -196,6 +221,8 @@ class Kjoremotor:
         self._koblinger = koblinger
         # Tiden grensene per time regnes fra. Kan byttes i tester.
         self.klokke = klokke
+        # Kalles med kjoring_id etter at en vanlig kjøring er logget (avviksreglene, se avvik.py).
+        self.etter_kjoring: Callable[[uuid.UUID], None] | None = None
 
     def kjor(
         self,
@@ -206,18 +233,63 @@ class Kjoremotor:
         formaal: str | None,
         nokler: list[Any] | None = None,
     ) -> Svar:
-        kjoring_id = uuid.uuid4()
-        berikelse = nokler is not None
-        formaal = (formaal or "").strip() or None
-
         with self._metadata.connect() as conn:
             versjon = hent_publisert(conn, sporring_id)
             if versjon is None:
                 raise Avvist(404, "Fant ingen publisert spørring med denne ID-en")
             tilgang = effektiv_tilgang(conn, sporring_id, bruker.grupper)
+        svar = self._utfor(
+            bruker, versjon, parametre=parametre, formaal=formaal, nokler=nokler, tilgang=tilgang
+        )
+        return svar
+
+    def testkjor(
+        self,
+        bruker: Bruker,
+        versjon_id: int,
+        *,
+        parametre: dict[str, Any],
+        formaal: str | None,
+        nokler: list[Any] | None = None,
+    ) -> Svar:
+        """Testkjøring av et utkast (eller en versjon til godkjenning) fra admin-web: samme kontroller
+        som en vanlig kjøring, men uten tilgangstabellen, med radgrensen `test_maks_rader` og merket
+        som test i loggen. Rollen (analytiker eller dataansvarlig) sjekkes av ruten."""
+        with self._metadata.connect() as conn:
+            try:
+                versjon = hent_versjon(conn, versjon_id)
+            except KatalogFeil:
+                raise Avvist(404, "Fant ingen versjon med denne ID-en") from None
+        if versjon.status == "trukket":
+            raise Avvist(400, "Versjonen er trukket og kan ikke testkjøres")
+        return self._utfor(
+            bruker,
+            versjon,
+            parametre=parametre,
+            formaal=(formaal or "").strip() or "Testkjøring i admin-web",
+            nokler=nokler,
+            tilgang=Tilgang(krever_formaal=False, maks_rader=self._i.test_maks_rader),
+            test=True,
+        )
+
+    def _utfor(
+        self,
+        bruker: Bruker,
+        versjon: Versjon,
+        *,
+        parametre: dict[str, Any],
+        formaal: str | None,
+        nokler: list[Any] | None,
+        tilgang: Tilgang | None,
+        test: bool = False,
+    ) -> Svar:
+        kjoring_id = uuid.uuid4()
+        berikelse = nokler is not None
+        formaal = (formaal or "").strip() or None
+        with self._metadata.connect() as conn:
             telling = tell_kjoringer(conn, bruker.bruker_id, self.klokke() - timedelta(hours=1))
 
-        # Alltid hashen av den publiserte SQL-en, uansett status, så den kan slås opp mot versjonen.
+        # Alltid hashen av versjonens SQL, uansett status, så den kan slås opp mot versjonen.
         sql_hash = logg.sha256(versjon.sql)
 
         # Det som logges hvis forsøket avvises: forespørselen slik den kom, gjort trygg for loggen.
@@ -226,20 +298,31 @@ class Kjoremotor:
         if berikelse:
             raa["nokler"] = _trygg_loggverdi(nokler or [], m)
 
-        def avvis(status_kode: int, melding: str) -> Avvist:
+        def logg_rad(
+            parametre: dict[str, Any],
+            antall: int | None,
+            ms: int | None,
+            status: str,
+            grunn: str | None = None,
+        ) -> None:
             self._logg(
                 kjoring_id,
                 bruker,
                 versjon,
-                raa,
+                parametre,
                 formaal,
-                None,
-                None,
-                "avvist",
+                antall,
+                ms,
+                status,
                 sql_hash,
-                grunn=melding,
+                grunn=grunn,
+                test=test,
             )
+
+        def avvis(status_kode: int, melding: str) -> Avvist:
+            logg_rad(raa, None, None, "avvist", grunn=melding)
             log.info("Kjøring %s avvist (%s): %s", kjoring_id, status_kode, melding)
+            self._etter(kjoring_id, test)
             return Avvist(status_kode, melding, kjoring_id)
 
         maks_avviste = self._i.avviste_per_time
@@ -290,6 +373,8 @@ class Kjoremotor:
                 versjon.sql, versjon.dialekt, (p.navn for p in versjon.parametere), berikelse=berikelse
             )
         except UlovligSql as e:
+            if test:
+                raise avvis(400, f"SQL-en besto ikke kontrollen: {e}") from None
             log.error("Publisert versjon %s besto ikke SQL-kontrollen: %s", versjon.id, e)
             raise avvis(500, "Spørringen besto ikke SQL-kontrollen; kontakt analytikeren") from None
         if kontrollert.bruker_bruker:
@@ -306,28 +391,18 @@ class Kjoremotor:
                 kjoring_id=kjoring_id,
             )
         except Tidsavbrudd:
-            ms = int((time.monotonic() - start) * 1000)
-            self._logg(
-                kjoring_id,
-                bruker,
-                versjon,
-                logget,
-                formaal,
-                None,
-                ms,
-                "tidsavbrudd",
-                sql_hash,
-            )
+            logg_rad(logget, None, int((time.monotonic() - start) * 1000), "tidsavbrudd")
+            self._etter(kjoring_id, test)
             raise Avvist(504, "Spørringen tok for lang tid og ble avbrutt", kjoring_id) from None
         except KoblingsFeil as e:
-            ms = int((time.monotonic() - start) * 1000)
             log.error("Kjøring %s feilet mot plattformen: %s", kjoring_id, e)
-            self._logg(kjoring_id, bruker, versjon, logget, formaal, None, ms, "feil", sql_hash)
+            logg_rad(logget, None, int((time.monotonic() - start) * 1000), "feil")
+            self._etter(kjoring_id, test)
             raise Avvist(502, "Datavarehuset svarte med en feil", kjoring_id) from None
 
-        ms = int((time.monotonic() - start) * 1000)
         # Logges før svaret gis: uten loggrad, ingen data.
-        self._logg(kjoring_id, bruker, versjon, logget, formaal, len(resultat.rader), ms, "ok", sql_hash)
+        logg_rad(logget, len(resultat.rader), int((time.monotonic() - start) * 1000), "ok")
+        self._etter(kjoring_id, test)
         return Svar(
             kjoring_id=kjoring_id,
             kolonner=resultat.kolonner,
@@ -335,7 +410,18 @@ class Kjoremotor:
             avkortet=resultat.avkortet,
             antall_rader=len(resultat.rader),
             ugyldige_nokler=ugyldige,
+            kolonnetyper=kolonnetyper(resultat.kolonner, resultat.rader),
         )
+
+    def _etter(self, kjoring_id: uuid.UUID, test: bool) -> None:
+        """Etter at kjøringen er logget: avviksreglene (ikke for testkjøringer). En feil her skal aldri
+        stoppe kjøringen; den logges og meldes som avvik neste gang reglene kjøres."""
+        if test or self.etter_kjoring is None:
+            return
+        try:
+            self.etter_kjoring(kjoring_id)
+        except Exception:
+            log.exception("Avviksreglene feilet for kjøring %s", kjoring_id)
 
     def _logg(
         self,
@@ -349,6 +435,7 @@ class Kjoremotor:
         status: str,
         sql_hash: str,
         grunn: str | None = None,
+        test: bool = False,
     ) -> None:
         logg.skriv(
             self._metadata,
@@ -364,6 +451,7 @@ class Kjoremotor:
                 status=status,
                 sql_hash=sql_hash,
                 grunn=grunn,
+                test=test,
             ),
             self._i.logg_nokkel,
         )

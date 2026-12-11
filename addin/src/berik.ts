@@ -65,11 +65,14 @@ export interface Berikelsessvar {
   kolonner: string[];
   rader: Celleverdi[][];
   ugyldige_nokler: { verdi: string; grunn: string }[] | null;
+  kolonnetyper?: string[];
 }
 
 export interface Utfall {
   /** Overskriftene på de nye kolonnene: svarets kolonner uten `nokkel`, og statuskolonnen. */
   kolonner: string[];
+  /** Typen til hver av de nye kolonnene (statuskolonnen er tekst), eller undefined uten typer fra API-et. */
+  typer: string[] | undefined;
   /** Én rad per celle i markeringen (også overskrift og tomme), i samme rekkefølge. */
   rader: Celleverdi[][];
   /** Indeksene (i markeringen) til celler med ugyldig nøkkel, for synlig merking. */
@@ -103,6 +106,9 @@ export function koble(
     for (const u of s.ugyldige_nokler ?? []) ugyldigFraServer.set(u.verdi, u.grunn);
   }
 
+  // Typene fra første svar som har rader (ellers er alle kolonner «tekst» fordi ingen verdier finnes).
+  const medTyper = svar.find((s) => s.kolonnetyper && s.rader.length > 0)?.kolonnetyper ?? forste?.kolonnetyper;
+  const typer = medTyper ? [...medTyper.filter((_, i) => i !== nokkelIndeks), "tekst"] : undefined;
   const tom = (): Celleverdi[] => nye.map(() => null);
   const rader: Celleverdi[][] = [];
   const ugyldige: number[] = [];
@@ -138,7 +144,7 @@ export function koble(
       rader.push([...tom(), flereTreff(funnet.length)]);
     }
   });
-  return { kolonner: [...nye, STATUSKOLONNE], rader, ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
+  return { kolonner: [...nye, STATUSKOLONNE], typer, rader, ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
 }
 
 /** Deler en liste i biter på høyst `storrelse`. */

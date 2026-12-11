@@ -34,6 +34,15 @@ button:disabled { opacity: .6; cursor: default; }
 .melding.ok { background: var(--ok); }
 .melding.advarsel { background: var(--advarsel); }
 .melding.feil { background: var(--feil); }
+/* Formål og kjøreknapp står sammen nederst i fanen og følger med når ruten rulles. */
+.handling { position: sticky; bottom: 0; background: #fff; padding: 8px 0; border-top: 1px solid var(--kant); margin-top: 8px; }
+.handling .felt { margin-bottom: 8px; }
+.advarsel-tekst { background: var(--advarsel); padding: 6px 8px; border-radius: 2px; }
+.hentet-info { border: 1px solid var(--kant); border-radius: 2px; padding: 8px 10px; margin-bottom: 12px; background: #f7f9fb; }
+.hentet-info dl { margin: 6px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; }
+.hentet-info dt { color: var(--dempet); }
+.hentet-info dd { margin: 0; grid-column: 2; }
+.hentet-info dt + dd { grid-column: 2; }
 .kjoring-id { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
 .bekreft { margin-top: 12px; padding: 10px; border: 2px solid var(--hoved); background: #fff; }
 .bekreft .knapper { display: flex; gap: 8px; flex-wrap: wrap; }

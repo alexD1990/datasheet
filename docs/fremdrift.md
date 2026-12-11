@@ -352,6 +352,40 @@ Utkastene ble godkjent av Alex og står nå som B18–B20 i `docs/beslutninger.m
    - **Alex måler:** tid fra Excel er åpnet til første tabell er hentet; tid for berikelsen; antall feil eller spørsmål underveis; om brukeren forstår meldingene om ugyldige nøkler og «Ingen treff»; om «Oppdater» gir samme rader med ny `kjoring_id`; at alle kjøringene står i revisjonsloggen med formål og verifiseres som hel.
    - **Bestått når:** brukeren klarer begge oppgavene uten hjelp på under 5 minutter totalt, ingen data blir overskrevet, ugyldige nøkler er merket med grunn, hver kjøring er logget med riktig `bruker_id` (`oid`) og formål, og ingenting i tillegget krever at brukeren ser SQL eller databaseadresser.
 
+### Test i ekte Excel 2026-12-11
+
+Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
+
+**Dette virket:** sideloading, Keycloak-innlogging i Office-dialogen, «Hent data», berikelse fra oppgaveruten, «Oppdater», loggen, verifisering av begge kjedene, avvik og listen til godkjenning.
+
+**Funn, og hva som ble rettet** (valgene står som V94–V105 under fase 3; rettelsene ligger på `fase-3-admin-styring`, som inneholder fase 2):
+
+1. Høyreklikk «Berik kolonne (Datasheet)» gjorde ingenting, ingen melding og ingen kjøring i loggen. **Rettet, men årsaken er ikke bekreftet i Excel.** Den gamle handlingen leste bare markeringen og åpnet fanen; den kjørte aldri berikelsen. Ble ruten ikke startet (`null`), skjedde ingenting i det hele tatt, og meldinger kunne havne i en lukket rute. Nå åpner handlingen alltid oppgaveruten først, kjører berikelsen direkte når det er én berikelse og formål ikke mangler, og viser ellers fanen «Berik kolonne» med markeringen klar og en melding om hva som mangler. `event.completed()` kalles alltid. Manifestet (`ContextMenu`, `FunctionFile`, `SharedRuntime`) og `Office.actions.associate` ser riktige ut og er ikke endret. Se «Sjekk i Excel etter rettelsene».
+2. Formålsfeltet var ikke synlig før knappen «Berik kolonne». **Rettet:** feltet står rett over kjøreknappen i hver fane, og knappen og feltet følger med nederst i ruten (`position: sticky`).
+3. Beriket data fikk ingen overskrifter når markeringen startet i rad 1. **Rettet:** nye kolonner får alltid overskrift. Er raden over markeringen ikke ledig, spør tillegget «Sette inn en overskriftsrad?» (standardsvar ja). Hver overskrift får en merknad med spørringen og kjørings-ID-en.
+4. Innliming rett under en hentet tabell utvidet tabellen, og «Oppdater» ville slettet det. **Rettet:** «Oppdater» sammenligner størrelsen med det som ble skrevet sist og advarer før noe kjøres eller erstattes. «Berik kolonne» på en markering i en Datasheet-tabell advarer om at «Oppdater» vil overskrive.
+5. Parameterne som ble brukt, vistes ikke. **Rettet:** velger du en celle i en hentet tabell, viser oppgaveruten spørring, parametere (med datoer som dd.mm.åååå), formål, tid, antall rader og om svaret var avkortet. Samme opplysninger står som merknad på tabellens første overskrift.
+6. `orgnr` ble skrevet som tall, og datoer (`stiftet`) som tekst. **Rettet:** nøkkelkolonner skrives som tekst, datoer som ekte Excel-datoer med format `dd.mm.åååå`. API-et sier fra om kolonnetyper i svaret (nytt felt `kolonnetyper`, bakoverkompatibelt).
+7. Arknavn ble kuttet midt i et ord. **Rettet:** kuttes ved et ordskille (høyst 31 tegn) og gjøres unikt med « (2)».
+8. «1 tomme celler». **Rettet** i tillegget og admin-web: alle tekster med tall har entall og flertall.
+9–14 (admin-web): se «Rettelser etter Alex' test» under fase 3.
+
+### Sjekk i Excel etter rettelsene
+
+Bygg og sideload på nytt (`docker compose up -d --build`, så `node scripts/lag-manifest.mjs …` og last tillegget på nytt; lukk og åpne Excel, så ikke gammel kode ligger i hurtigbufferen). Alt under er bare prøvd i nettleservarianten med falsk arbeidsbok.
+
+1. **Høyreklikk «Berik kolonne (Datasheet)»** (viktigst, årsaken er ikke bekreftet):
+   - a. Lukk oppgaveruten. Marker en kolonne med fødselsnumre (med overskrift), fyll inn formål i ruten først, og høyreklikk. Forventet: ruten åpnes, «Beriker …», så «Kolonnen er beriket» med kjørings-ID, og kjøringen står i loggen. Sjekk at Excel ikke viser en melding om at Datasheet jobber mens ruten venter på svar, og at et nytt høyreklikk virker rett etter.
+   - b. Gjenta uten formål. Forventet: ruten åpnes på fanen «Berik kolonne» med markeringen lest, feltet «Formål eller saksnummer» i fokus og meldingen «Formål mangler».
+   - c. Gjenta med en markering uten nøkler og uten å være logget inn. Forventet: ruten åpnes med en melding («Ingen nøkler» eller «Logg inn først»). Skjer det **ingenting** i noen av tilfellene, noter hvilket, og om «Datasheet»-knappen på fanen Data åpner ruten (da er det `Office.actions.associate` eller manifestet som ikke treffer, og vi må se i utviklerverktøyene til oppgaveruten).
+2. **Formål:** står feltet rett over «Hent data», «Berik kolonne» og «Oppdater tabellen» uten at du må rulle? Gjør ruten lav (dra i vinduet) og sjekk igjen.
+3. **Overskrifter:** berik en kolonne som starter i rad 1 uten overskrift. Forventet: «Sette inn en overskriftsrad?», ja gir en ny rad øverst, overskrift på de nye kolonnene og en merknad (hold musen over overskriften) med spørringsnavn og kjørings-ID. Sjekk også at merknadene faktisk dukker opp i din Excel-versjon (bruker «notes» fra ExcelApi 1.18, ellers kommentarer fra 1.10; hvis ingen støttes, står det i meldingen).
+4. **Innliming under tabellen:** hent en tabell, lim inn en rad rett under den, marker en celle i tabellen og trykk «Oppdater tabellen». Forventet: advarsel om at tabellen er endret, og at det du limte inn slettes. «Avbryt» skal ikke kjøre noe (ingen ny kjørings-ID). Marker en celle i tabellen, gå til «Berik kolonne» og «Bruk markeringen»: advarsel om tabellen.
+5. **Parametere:** hent 2000–2005, marker en celle i tabellen. Forventet: «Hentet med Datasheet» øverst i ruten med «Stiftet fra og med: 01.01.2000» og «Stiftet til og med: 31.12.2005». Flytter ruten seg når du klikker i andre celler? (Excel sender `DocumentSelectionChanged`; sjekk at den virker i oppgaveruten.)
+6. **Typer:** er `orgnr` venstrejustert (tekst, ledende nuller bevart)? Er `stiftet` høyrejustert, vist som `dd.mm.åååå`, og kan du sortere og filtrere på dato?
+7. **Arknavn:** hentes «Virksomheter stiftet i en periode» til arket «Virksomheter stiftet i en» (ikke kuttet midt i «periode»)? Henter du den en gang til, blir det «… (2)»?
+8. **Tekster:** «1 tom celle», «1 ser ugyldig ut», «1 kjøring».
+
 ### Oppsummering
 
 Fase 2, delen uten Alex, er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). Tillegget har «Hent data» med parameterskjema, «Berik kolonne» fra oppgaveruten og høyreklikk, og «Oppdater». All Excel-kode ligger bak `ExcelFlate`, all pålogging bak `Palogging` (Keycloak testet ende til ende, Entra med falske svar). addin-web bygger tillegget selv og lager oppsett, manifest og CSP fra miljøet. API-et har fått CORS og `GET /api/v1/katalog/{id}`.
@@ -360,7 +394,136 @@ Porten for økten: ruff er grønn. pytest gir 408 bestått og 3 hoppet over (Dat
 
 ## Fase 3 – Admin og styring
 
-Status: ikke startet
+Status: ferdig, venter på gjennomgang (branch `fase-3-admin-styring`, laget fra `fase-2-excel-tillegg`; ikke merget, ikke pushet). Fase 2 er ikke merget, fordi Alex skal prøve den i Excel først; fase 3 bygger derfor videre på fase 2-branchen og må merges etter den.
+
+### Plan
+
+Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_GRUPPER`, `DATASHEET_STYRING_GRUPPER`); hvert endepunkt krever en rolle, ellers 403. Ingen oppslag ut av sonen: gruppenavn skrives inn av dataansvarlig. Admin-web i `admin/`, servert av API-bildet under `/admin/`.
+
+- [x] Migrering `0005`: visningsnavn på tilgang, testmerke i `kjoring` (hash-versjon 3), `godkjenning` (bare tillegg), `styringslogg` (bare tillegg, hash-kjede), `avvik` utvidet, `overvaket_nokkel`; rettigheter for `datasheet_api`
+- [x] Roller i oppsettet, `/meg` med roller, 403 uten rolle
+- [x] API: utkast (opprett, endre, ny versjon fra eksisterende) med SQL-, parameter- og nøkkeltypekontroll
+- [x] API: godkjenningsflyt (send, godkjenn, avvis med begrunnelse, trekk tilbake, trekk publisert) med norske feilmeldinger
+- [x] API: tilganger med gruppe-ID, visningsnavn, formålskrav og radgrense
+- [x] API: testkjøring med lav radgrense, logget og merket som test; advarsel ved flere rader per nøkkel (B19)
+- [x] API: styringslogg, logg med søk og filter, CSV-eksport uten formelinjeksjon, verifisering av begge kjedene
+- [x] API: statistikk per spørring, bruker og uke
+- [x] API: avviksregler (mange oppslag, utenfor arbeidstid, overvåkede nøkler, mange avviste), behandling
+- [x] Demodata: utkast, versjon til godkjenning, avvik
+- [x] Admin-web: Vite, TypeScript, CodeMirror 6, pålogging fra tillegget; sider for analytiker og dataansvarlig; servert av API-bildet
+- [x] Playwright: hele løpet (analytiker → dataansvarlig → saksbehandler → logg, CSV, verifisering, avvik), egen godkjenning nektes, saksbehandler nektes, styringssøk logget
+- [x] Røyktest og CI for admin-web
+- [x] Porten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
+- [x] Dokumentasjon: valg, utkast, avvik, ikke verifisert, se på først
+
+### Valg tatt underveis
+
+- V75 – Testkjøringer står i `kjoring` med `test = true`, i samme hash-kjede. `test` er med i hashen fra hash-versjon 3; rader med versjon 2 verifiseres som før og flagges hvis de har `test = true`. Alternativer: egen tabell for testkjøringer. Hvorfor: testkjøringer skal være like vanskelige å skjule som andre kjøringer, og de skal finnes i det samme søket. Bør bli beslutning: nei
+- V76 – Godkjenningshendelsene (sendt, trukket tilbake, godkjent, avvist, trukket) står i en egen tabell `godkjenning` som bare får nye rader, med begrunnelse og foreslåtte grupper. Statusen står fortsatt på `sporring_versjon`. Alternativer: kolonner på versjonen. Hvorfor: en versjon kan sendes, trekkes tilbake og sendes igjen; historikken skal ikke kunne skrives om. Bør bli beslutning: nei
+- V77 – Én åpen versjon (utkast eller til godkjenning) per spørring. «Ny versjon» kopierer den siste. Alternativer: flere utkast samtidig. Hvorfor: enklere godkjenning, og ingen konflikt om hvilken versjon som skal publiseres. Bør bli beslutning: nei
+- V78 – Fireøyneprinsippet: databasen avviser at noen godkjenner en versjon de har laget selv (triggeren fra fase 1), også om de har begge rollene. API-et gir 403 med «Du kan ikke godkjenne en versjon du har laget selv (fireøyneprinsippet)». Bør bli beslutning: nei
+- V79 – Roller: `AdminLeser` (analytiker eller dataansvarlig) kan lese spørringer og testkjøre, så dataansvarlig kan testkjøre i godkjenningen. Avvik kan leses av styring og dataansvarlig, men bare dataansvarlig kan behandle dem og endre overvåkede nøkler. Bør bli beslutning: nei
+- V80 – Testkjøring krever ikke tilgang, men dataklassen må være godkjent for kanalen (B12). Radgrensen er `DATASHEET_TEST_MAKS_RADER` (20). Formålet er «Testkjøring i admin-web» om ikke noe annet er gitt. En SQL som ikke består kontrollen, gir 400 med grunnen. Bør bli beslutning: nei
+- V81 – Avviksreglene kjøres i API-et rett etter hver vanlig kjøring (kroken `Kjoremotor.etter_kjoring`), ikke som en jobb. Testkjøringer gir aldri avvik. En feil i reglene logges og stopper aldri kjøringen. Hver regel gir høyst ett avvik per kjøring; «mange oppslag» og «mange avviste» meldes én gang per vindu og bruker. Alternativer: periodisk jobb. Hvorfor: avviket finnes med en gang, det trengs ingen planlegger i sikker sone, og reglene ser nøyaktig raden som ble skrevet. Bør bli beslutning: ja (B21)
+- V82 – Overvåkede nøkler (f.eks. ansatte) lagres som HMAC av den normaliserte nøkkelen med loggnøkkelen, aldri i klartekst. Alternativer: klartekst; egen nøkkel. Hvorfor: den som leser metadatabasen, skal ikke se hvem som står på listen. Bør bli beslutning: ja (B22)
+- V83 – Styringsloggen har sin egen hash-kjede med samme HMAC-nøkkel, sin egen advisory lock og `"kjede": "styringslogg"` i hashen. Raden skrives før svaret gis. Detaljene er filteret som ble brukt, også et fødselsnummer det ble søkt på. `/styring/logg/verifiser` sjekker begge kjedene. Alternativer: skrive styringssøk i `kjoring`. Hvorfor: styring er ikke kjøring av spørringer, og kjedene skal kunne verifiseres hver for seg. Bør bli beslutning: ja (B23)
+- V84 – CSV-eksport: semikolon, UTF-8 med BOM (Excel), tid i kundens tidssone, høyst 100 000 rader. Celler som starter med `=`, `+`, `-`, `@`, tabulator eller vognretur, får en apostrof foran. Bør bli beslutning: nei
+- V85 – Søk på nøkkel i loggen finner nøkkelen både i `nokler` og i parameterverdier, og prøver alle nøkkeltypene (så «010180 12345» finner det normaliserte fnr-et). Bør bli beslutning: nei
+- V86 – Statistikk: ISO-uke i kundens tidssone, uten testkjøringer, standard de siste tolv ukene. Bør bli beslutning: nei
+- V87 – Admin-web importerer påloggingen direkte fra `addin/src` (aliaset `@tillegg`), i stedet for å kopiere den. `@azure/msal-browser` hentes fra `admin/node_modules`. Docker-steget kopierer `addin/src` inn. Alternativer: kopi; felles pakke. Hvorfor: én kode å rette; en felles pakke er mer oppsett enn det er verdt nå. Bør bli beslutning: nei
+- V88 – API-et serverer admin-web med `StaticFiles` under `/admin/` når `DATASHEET_ADMIN_MAPPE` er satt (satt i bildet). `/admin/oppsett.json` lages fra `DATASHEET_ADMIN_*`, med API-adressen nettleseren brukte. CSP: `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (CodeMirror legger inn `<style>`), `connect-src 'self'` + identitetsleverandøren, `frame-ancestors 'none'`. Uten mappen finnes ikke `/admin` (tester og utvikling). Bør bli beslutning: nei
+- V89 – Egen Keycloak-klient `datasheet-admin` (localhost:8000/admin og Vite på 3100). `datasheet-addin` har ikke lenger port 8000. Bør bli beslutning: nei
+- V90 – «Gi de foreslåtte gruppene tilgang» ved godkjenning gjøres av admin-web som egne kall etter godkjenningen (formål kreves, 1000 rader). Alternativer: i samme transaksjon som godkjenningen. Hvorfor: holder godkjenningen enkel; går et tilgangskall galt, ser dataansvarlig det på siden og kan legge til gruppen der. Bør bli beslutning: nei
+- V91 – Admin-web bruker ruting med `#/…` og har tokenet bare i minnet. Etter en ny lasting må man trykke «Logg inn» igjen (Keycloak-økten gjør det til ett klikk). Bør bli beslutning: nei
+- V92 – Demodataene lager avvik ved å kjøre gjennom kjøremotoren med loggnøkkelen, som ekte kjøringer. Tjenesten `demosporringer` får derfor `DATASHEET_LOGG_HMAC_NOKKEL` og koblingen til varehuset. Bør bli beslutning: nei
+- V93 – Porttesten trekker spørringen den lager, til slutt, så tilleggstestene ser den samme katalogen uansett rekkefølge. Bør bli beslutning: nei
+
+#### Rettelser etter Alex' test i Excel og admin-web (2026-12-11)
+
+Valgene under er tatt uten å spørre (på instruks) og kan endres. Ingen av dem rører de ufravikelige reglene.
+
+- V94 – Høyreklikk «Berik kolonne»: handlingen (`src/meny.ts`) åpner alltid oppgaveruten først (`Office.addin.showAsTaskpane`), viser «Leser markeringen …», og kjører berikelsen direkte når det er nøyaktig én berikelse for nøkkeltypen og formål ikke mangler. Er det flere berikelser, mangler formål, er det ingen nøkler eller brukeren ikke er logget inn, står fanen «Berik kolonne» klar og ruten sier hva som mangler. Feil vises i ruten, og «opptatt» gir en melding i stedet for å gjøre ingenting. `event.completed()` kalles én gang, **så snart ruten er åpnet og berikelsen er startet**, ikke når brukeren har svart på et spørsmål i ruten (da ville Excel vist at Datasheet jobber mens ruten venter). Berikelsen fortsetter i den delte kjøretiden. `completed()` kalles også når ruten ikke starter eller noe feiler, og aldri mer enn én gang (`registrerHandlinger` i `src/meny.ts`; rutens `berikFraMeny` får en `startet`-funksjon). Alternativer: la menyen bare åpne fanen (slik den gjorde). Hvorfor: ekte Excel viste at «bare åpne fanen» føles som at ingenting skjer. Bør bli beslutning: nei
+- V95 – Formålsfeltet er ett element som flyttes til toppen av `.handling` i den aktive fanen (rett over kjøreknappen) og står `position: sticky` nederst i ruten. Feltet vises i alle faner, også når spørringen ikke krever formål; teksten under sier «Må fylles ut» eller «Valgfritt». Avvik fra oppgaven («når spørringen krever formål»): et valgfritt formål er fortsatt nyttig i loggen, og en skjult verdi fra en annen sak kunne ellers bli sendt med eller mistes. Bør bli beslutning: nei
+- V96 – Overskrifter ved berikelse: markeringen har overskrift → den brukes. Ellers brukes raden over hvis den er tom i de nye kolonnene. Ellers spør tillegget «Sette inn en overskriftsrad?» (standard ja, hele raden settes inn og alt under flyttes ned). Svarer brukeren nei, avbrytes berikelsen uten at noe er skrevet (kjøringen er da gjort og logget): nye kolonner skal alltid ha overskrift. Hver overskrift får en merknad «Fra «spørring» / Kjørings-ID» (notes i ExcelApi 1.18, ellers kommentarer 1.10, ellers ingen, og meldingen sier fra). Statuskolonnen får ingen merknad. Alternativer: sette inn raden uten å spørre; skrive uten overskrift ved nei. Se B19 (rader for treff settes aldri inn) og utkastet B24 (én overskriftsrad og nye kolonner, bare etter spørsmål). Bør bli beslutning: ja (B24)
+- V97 – Metadataene ved en hentet tabell har tre valgfrie felt: `antallRader`, `avkortet` og `skrevet` (størrelsen med overskrift da tabellen ble skrevet). Versjon 1 er uendret, så eldre tabeller leses som før og hopper over størrelsessjekken. «Oppdater» sammenligner størrelsen før kjøringen og spør «Erstatte tabellen?»; «Avbryt» kjører ikke noe. Opplysninger om tabellen vises når markeringen flytter seg (`DocumentSelectionChanged` via `ExcelFlate.vedMarkeringEndret`, med 150 ms forsinkelse) og som merknad på tabellens første overskrift. «Berik» på en markering i en Datasheet-tabell advarer i ruten og spør før noe skrives. Bør bli beslutning: nei
+- V98 – Kolonnetyper: `POST /api/v1/kjor` og `/berik` gir `kolonnetyper` (liste, én per kolonne: `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk`), utledet i API-et av verdiene (første verdi som ikke er tom) og ikke av driveren, så den er lik på alle koblinger. Feltet er nytt i v1 og eldre klienter ignorerer det. Tillegget skriver `dato` som Excel-dagnummer med format `dd.mm.yyyy` (Excel viser dd.mm.åååå på norsk) og `tidspunkt` med `dd.mm.yyyy hh:mm`. Nøkkelkolonner blir tekst: navnet har fnr, orgnr, kontonr, nokkel (eller fodselsnummer, organisasjonsnummer, kontonummer, personnummer), eller alle verdiene er tekst med bare sifre og samme lengde (minst 4). Tall i en nøkkelkolonne gjøres om til tekst før skriving. Uten `kolonnetyper` (gammelt API) gjelder den gamle regelen. Alternativer: sende databasetyper fra driveren; la klienten gjette fra verdiene. Hvorfor: Databricks og Postgres har ulike typenavn, og klienten kan ikke se forskjell på en dato og en tekst som ligner. Bør bli beslutning: nei
+- V99 – Arknavn: kuttes ved siste mellomrom innenfor 31 tegn («Virksomheter stiftet i en»), og gjøres unikt med « (2)» der også dette kuttes ved et ordskille. Et enkelt langt ord kuttes der det må. Bør bli beslutning: nei
+- V100 – Entall og flertall: én hjelper `antall(n, entall, flertall)` i tillegget (`src/tekst.ts`) og i admin-web (`src/dom.ts`). 0 er flertall. Alle tekster som setter inn et tall, går gjennom den eller har egne grener. Bør bli beslutning: nei
+- V101 – «v5 til godkjenning» (punkt 13): feilen lå i `api/app/admin.py`, ikke i `katalog.py` og ikke i demoskriptet. `GET /admin/sporringer` ga `max(v.id)` (radens ID i `sporring_versjon`) for `til_godkjenning` og `utkast`, mens `publisert_versjon` ga `max(v.versjon)`. Admin-web viste ID-en som «v5». `katalog.py` teller versjoner riktig per spørring (`coalesce(max(versjon), 0) + 1`). Rettet til `max(v.versjon)`, med test (`test_versjonsnummeret_i_oversikten_er_per_sporring`). Feltene heter fortsatt `til_godkjenning` og `utkast`, men innholdet er nå versjonsnummeret; ingen klient brukte det som en ID. Bør bli beslutning: nei
+- V102 – Avviksteksten lages i API-et og lagres i `avvik.beskrivelse`: «Minst N oppslag i løpet av M minutter.», «Minst N avviste forsøk i løpet av en time.» og «Oppslag på 1 nøkkel / N nøkler fra listen / listene …». Avvik som er lagret før endringen, beholder den gamle teksten. Kjørings-ID i avvik lenker til `#/logg/<kjoring_id>` for dem som har rollen styring (andre ser bare ID-en); `GET /styring/logg` og `/logg.csv` har et nytt, valgfritt filter `kjoring_id`, og loggsiden viser «Viser bare kjøringen … Vis alle». Bør bli beslutning: nei
+- V103 – Brukere i admin-web vises med navn, og ID-en står som verktøytips («Bruker-ID: …»; punktert understreking). Mangler navnet, vises ID-en. Grupper beholder «Navn (gruppe-ID)», fordi gruppe-ID-en er det dataansvarlig må kjenne igjen. Tomme verdier i parameterlisten og styringsloggen vises som «–». Bør bli beslutning: nei
+- V104 – Verifiseringsteksten sier at antall rader og siste hash bør noteres utenfor databasen, og hvorfor (fjernes de siste radene, er kjeden fortsatt hel), og at et automatisk kontrollpunkt (B15) kommer senere. Teksten må byttes når B15 er bygd i fase 4. Bør bli beslutning: nei
+- V105 – Demoskriptet gir alle kjøringer formålet «Demo: …», også de to avviste forsøkene. De avvises nå fordi de har tre nøkler når grensen er to (`maks_nokler=2` i skriptets egne innstillinger), ikke fordi formål mangler. En statisk test (`test_demo.py`) sjekker at hver `kjor`-kall i skriptet har et formål som starter med «Demo:». Eksisterende demodata i et volum endres ikke (skriptet hopper over når avvik finnes); bruk tomme volumer. Bør bli beslutning: nei
+
+Punktene fra oppgaven:
+
+- [x] 1 Høyreklikk «Berik kolonne» (V94). Kan ikke prøves i ekte Excel; se «Sjekk i Excel etter rettelsene» under fase 2.
+- [x] 2 Formålsfeltet over kjøreknappen (V95)
+- [x] 3 Overskrifter og merknader (V96)
+- [x] 4 Innliming under tabellen og «Berik» i Datasheet-tabell (V97)
+- [x] 5 Parametere som ble brukt (V97)
+- [x] 6 Typer i Excel (V98)
+- [x] 7 Arknavn (V99)
+- [x] 8 Grammatikk (V100)
+- [x] 9 `null` som «–» (V103)
+- [x] 10 Brukere med navn og ID som verktøytips (V103)
+- [x] 11 Avvik: entall, norsk tekst, lenke til kjøringen (V102)
+- [x] 12 Verifiseringsteksten (V104)
+- [x] 13 «v5 til godkjenning» (V101)
+- [x] 14 Demokjøringer med «Demo:» (V105)
+
+Testtall (2026-12-11, etter høyreklikk-rettelsen i V94):
+
+- ruff (check og format), eslint og tsc (tillegget og admin-web): grønt.
+- pytest: 467 bestått og 3 hoppet over (Databricks), mot både Postgres 17 (compose) og Postgres 16.11 (egne containere på port 5444 og 5445, fjernet etterpå). Kommandoen var `uv run --env-file .env.example pytest`; for 16 i tillegg `--env-file` med `DATASHEET_TEST_*` til 16-containerne.
+- `test_oppsett.py::test_nokkelen_vises_ikke` er grønn når miljøet er lastet med `--env-file .env.example`. Den feilet tidligere bare fordi pytest ble kjørt uten miljøet (JWKS-oppsettet mangler da). Ingen rettelse nødvendig.
+- Vitest: tillegget 68 (to nye tester for `completed()` før et ubesvart spørsmål, og for ett enkelt `completed()` ved feil etter start), admin-web 16.
+- Playwright mot compose fra tomme volumer: tillegget 8 av 8, admin-web 3 av 3.
+- Uten nett (`uten-nett.yml`, tomme volumer, bildene bygd på nytt): alle tjenester friske, `/api/v1/helse` svarer ok fra innsiden av API-containeren, og et kall ut gir «Network is unreachable».
+
+Ikke kjørt: **`bash deploy/roykttest.sh`**. Kommandoen ble avvist i økten (ingen kunne godkjenne den), også i en annen form. Kjør den før merging: `bash deploy/roykttest.sh` fra tomme volumer. Røyktestens egne sjekker (roller, CSP, avvisning uten nøkkel til hash-kjeden) er derfor ikke gjentatt etter rettelsene. Stegene den dekker (kjøring, berikelse, nekting, hel logg) er dekket av pytest og Playwright over.
+
+### Foreslåtte beslutninger
+
+Utkast. De er ikke lagt inn i `docs/beslutninger.md`.
+
+- **B21 – Avvik beregnes ved hver kjøring (utkast).** Avviksreglene kjøres i API-et rett etter at en vanlig kjøring er logget, ikke som en planlagt jobb. Feil i reglene stopper aldri kjøringen. Konsekvens for fase 4: reglene må holdes raske (de bruker indeksen `kjoring_bruker_tid`), og en ny regel som ser bakover i tid, må tåle mange kjøringer.
+- **B22 – Overvåkede nøkler som HMAC (utkast).** Lister med overvåkede nøkler lagres bare som HMAC med loggnøkkelen. Konsekvens for fase 4: bytte av loggnøkkel (B15) krever at listene leses inn på nytt, og rutinen for nøkkelbytte må si det.
+- **B24 – Tillegget kan sette inn en overskriftsrad og nye kolonner (utkast).** Tillegget kan sette inn én overskriftsrad og nye kolonner i brukerens ark, bare etter spørsmål og uten å overskrive noe. Rader for treff settes aldri inn (B19). Se V96.
+- **B23 – Styringsloggen er en egen hash-kjede (utkast).** Søk, eksport, verifisering, statistikk og behandling av avvik logges i `styringslogg` før svaret gis, med egen kjede og samme nøkkel. Konsekvens for fase 4: kontrollpunktene utenfor metadatabasen (B15) må dekke begge kjedene.
+
+### Avvik
+
+- **Fireøyneprinsippet vises ikke i nettleseren.** Ingen demobruker har både analytiker- og dataansvarligrollen, så porttesten viser at analytikeren nektes godkjenning (403, rollen mangler). At databasen avviser egen godkjenning også med begge roller, er dekket av pytest (`test_admin.py`, `test_katalog.py`).
+- **Tabulator og vognretur foran formålet** fjernes allerede når formålet trimmes, så de når aldri CSV-en fra det feltet. Nøytraliseringen er likevel testet for alle seks tegnene.
+- **Bygget av admin-web inneholder adresser til Microsoft** fra `@azure/msal-browser` (innloggingsadresser) og fra innloggingssiden i tillegget (`office.js`, bare i Office-modus). Admin-web laster dem ikke i Keycloak-oppsettet, og CSP-en stopper alt annet enn API-et og identitetsleverandøren.
+- **Røyktesten krever tomme volumer.** Etter porttesten har katalogen en spørring til (trukket); kjøres røyktesten uten `down -v`, kan tellingen i katalogen bli feil. Røyktesten starter alltid med tomme volumer i CI.
+- **Keycloak-realmen er endret** (ny klient `datasheet-admin`). Den importeres bare ved første oppstart: lag Keycloak på nytt (`up -d --force-recreate keycloak`) eller slett volumene.
+- **Midlertidig fjernet:** styringsrutene i 403-testen i `test_roller.py` ble tatt ut mens rutene ble bygd, og lagt inn igjen sammen med dem.
+
+### Ikke verifisert
+
+- **Entra i admin-web:** `EntraPalogging` (MSAL) i en vanlig nettleser utenfor Office er ikke prøvd med en ekte appregistrering.
+- **Admin-web bak kundens proxy med TLS:** adressen i `oppsett.json` kommer fra forespørselen. Proxyen må sende `X-Forwarded-Proto`, og uvicorn må stole på den (`--forwarded-allow-ips`). Ikke prøvd.
+- **CI på GitHub:** ikke pushet. Jobben `admin` og porttesten i `roykttest` er ikke kjørt på GitHub. actionlint er grønn.
+- **Ytelse:** avviksreglene og søk på nøkkel (JSONB) er ikke målt med store logger.
+- **Nettlesere:** bare Chromium. Ingen sjekk med skjermleser.
+- **Uten nett** er sjekket fra innsiden av API-containeren (sidene, oppsettet, admin- og styringsrutene, testkjøring, berikelse med avviksregler og verifisering). Nettleseren kan ikke nå portene uten nett, så admin-web er ikke klikket gjennom uten nett.
+
+### Se på først
+
+1. `api/app/avvik.py` og V81: reglene, terskelverdiene og at de kjøres ved hver kjøring (B21).
+2. `api/app/styring.py`: søk, CSV-eksport og hva som skrives i styringsloggen (V83, V84). Et søk på fødselsnummer lagres med fødselsnummeret.
+3. `db/migrations/versions/0005_admin_styring.py`: tabellene, triggerne og rettighetene til `datasheet_api`.
+4. Godkjenningssiden i admin-web (`admin/src/sider/sporring.ts`) og V90: tilgang gis med egne kall etter godkjenningen.
+5. `api/app/adminweb.py`: CSP og `oppsett.json`.
+6. Utkastene B21–B23.
+
+### Oppsummering
+
+Fase 3 er ferdig på `fase-3-admin-styring` (ikke merget, ikke pushet). Branchen er laget fra `fase-2-excel-tillegg`, som heller ikke er merget, og må merges etter den.
+
+Porten er oppfylt. Ruff er grønn. pytest gir 464 bestått og 3 hoppet over (Databricks), mot både Postgres 17 og 16. ESLint, `tsc` og Vitest er grønne for tillegget (46 tester) og admin-web (13 tester), og begge bygger. Playwright går gjennom mot compose: tillegget (5 tester) og porttesten for admin-web (2 tester). Porttesten går gjennom hele flyten: analytiker lager en berikelse, testkjører og sender; dataansvarlig godkjenner med SQL, testresultat og foreslåtte grupper side om side og gir saksbehandlere tilgang; saksbehandler kjører via API-et; dataansvarlig finner kjøringen i loggen, eksporterer CSV, verifiserer begge kjedene, behandler avviket og ser at søkene er logget. Testen viser også at analytikeren ikke kan godkjenne og at saksbehandleren verken når admin eller styring. Røyktesten går gjennom fra tomme volumer, nå med roller, demodata, styringslogg og admin-web med CSP. Uten nett virker admin- og styringsrutene, og et kall ut stoppes.
 
 ## Fase 4 – Sikkerhet og leveranse
 

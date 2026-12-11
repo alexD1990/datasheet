@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from datetime import time
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,8 +45,36 @@ class Innstillinger(BaseSettings):
     # Opphav (scheme://vert[:port]) som får kalle API-et fra nettleseren (CORS), kommaseparert.
     # Typisk addin-web. Tom: ingen. Jokertegn og stier avvises.
     cors_opphav: str = ""
-    # Grupper som får bruke styringsendepunktene (logg, verifisering), kommaseparert. Tom: ingen.
+    # Roller (fase 3): grupper fra tokenet, kommaseparert. Objekt-ID-er i Entra, navn i Keycloak.
+    # Tom: ingen har rollen. Den som kaller et endepunkt, må ha rollen, ellers 403.
+    # Analytikere lager utkast, testkjører og sender til godkjenning.
+    analytiker_grupper: str = ""
+    # Dataansvarlige godkjenner, avviser, trekker, styrer tilganger og behandler avvik.
+    dataansvarlig_grupper: str = ""
+    # Styring: søk, eksport og verifisering av revisjonsloggen, statistikk og avvik.
     styring_grupper: str = ""
+    # Testkjøring av utkast: høyst så mange rader, alltid logget og merket som test.
+    test_maks_rader: int = 20
+
+    # Avviksregler (kjøres etter hver kjøring). Arbeidstid i kundens tidssone, f.eks. 07:00-17:00,
+    # og arbeidsdager som ISO-ukedager (1 = mandag), f.eks. 1-5.
+    avvik_mange_oppslag: int = 100
+    avvik_mange_oppslag_minutter: int = 10
+    avvik_mange_avviste: int = 10
+    arbeidstid: str = "07:00-17:00"
+    arbeidsdager: str = "1-5"
+    tidssone: str = "Europe/Oslo"
+
+    # Admin-web (fase 3): de bygde filene og påloggingen i nettleseren. Mappen settes i API-bildet.
+    admin_mappe: Path | None = None
+    admin_palogging: str = "keycloak"
+    # Utstederen slik nettleseren når den (kan være en annen adresse enn API-et bruker). Tom: oidc_issuer.
+    admin_oidc_utsteder: str = ""
+    admin_oidc_klient_id: str = "datasheet-admin"
+    admin_oidc_scope: str = "openid"
+    admin_entra_klient_id: str = ""
+    admin_entra_autoritet: str = ""
+    admin_entra_api_scope: str = ""
     # Grenser for kjøringer. Grensen per time teller kjøringer som ble utført (ok, feil, tidsavbrudd).
     maks_kjoringer_per_time: int = 200
     # Avviste forsøk har en egen grense. Tom: 3 × maks_kjoringer_per_time.
@@ -91,6 +121,82 @@ class Innstillinger(BaseSettings):
     @property
     def styringsgrupper(self) -> frozenset[str]:
         return _liste(self.styring_grupper)
+
+    @property
+    def rollegrupper(self) -> dict[str, frozenset[str]]:
+        return {
+            "analytiker": _liste(self.analytiker_grupper),
+            "dataansvarlig": _liste(self.dataansvarlig_grupper),
+            "styring": _liste(self.styring_grupper),
+        }
+
+    @field_validator("arbeidstid")
+    @classmethod
+    def _gyldig_arbeidstid(cls, v: str) -> str:
+        _tolk_arbeidstid(v)
+        return v
+
+    @field_validator("arbeidsdager")
+    @classmethod
+    def _gyldige_dager(cls, v: str) -> str:
+        _tolk_dager(v)
+        return v
+
+    @field_validator("tidssone")
+    @classmethod
+    def _gyldig_tidssone(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"ukjent tidssone {v!r}; bruk f.eks. Europe/Oslo") from None
+        return v
+
+    @field_validator("admin_palogging")
+    @classmethod
+    def _gyldig_palogging(cls, v: str) -> str:
+        if v not in ("keycloak", "entra"):
+            raise ValueError("må være keycloak eller entra")
+        return v
+
+    @property
+    def arbeidstid_fra_til(self) -> tuple[time, time]:
+        return _tolk_arbeidstid(self.arbeidstid)
+
+    @property
+    def arbeidsdager_sett(self) -> frozenset[int]:
+        return _tolk_dager(self.arbeidsdager)
+
+    @property
+    def sone(self) -> ZoneInfo:
+        return ZoneInfo(self.tidssone)
+
+
+def _tolk_arbeidstid(v: str) -> tuple[time, time]:
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*", v)
+    if not m:
+        raise ValueError("skriv arbeidstiden som TT:MM-TT:MM, f.eks. 07:00-17:00")
+    try:
+        fra, til = time(int(m[1]), int(m[2])), time(int(m[3]), int(m[4]))
+    except ValueError:
+        raise ValueError("ugyldig klokkeslett i arbeidstiden") from None
+    if fra >= til:
+        raise ValueError("arbeidstiden må slutte etter at den begynner")
+    return fra, til
+
+
+def _tolk_dager(v: str) -> frozenset[int]:
+    dager: set[int] = set()
+    for del_ in (d.strip() for d in v.split(",") if d.strip()):
+        m = re.fullmatch(r"([1-7])(?:-([1-7]))?", del_)
+        if not m:
+            raise ValueError("skriv arbeidsdagene som ukedager 1-7 (1 = mandag), f.eks. 1-5")
+        fra, til = int(m[1]), int(m[2] or m[1])
+        if fra > til:
+            raise ValueError("ugyldig intervall i arbeidsdagene")
+        dager.update(range(fra, til + 1))
+    if not dager:
+        raise ValueError("minst én arbeidsdag")
+    return frozenset(dager)
 
 
 def _liste(verdi: str) -> frozenset[str]:

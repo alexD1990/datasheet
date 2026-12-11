@@ -258,6 +258,8 @@ def test_kjor_med_parameterskjema(
     assert r.status_code == 200, r.text
     svar = r.json()
     assert svar["kolonner"] == ["orgnr", "navn", "orgform", "stiftet"]
+    # Typene sier fra til klienten at `stiftet` er en dato (ekte datoer i Excel), ikke tekst.
+    assert svar["kolonnetyper"] == ["tekst", "tekst", "tekst", "dato"]
     assert svar["avkortet"] is False
     assert svar["antall_rader"] == len(svar["rader"]) > 0
     assert all(rad[2] == "SA" for rad in svar["rader"])
@@ -747,3 +749,18 @@ def test_token_lekker_ikke_naar_tilkoblingen_feiler(
     rad = _siste_logg(eier)
     assert rad["status"] == "feil"
     assert HEMMELIG_TOKEN not in str(rad)
+
+
+def test_kolonnetyper_utledes_av_verdiene() -> None:
+    from datetime import UTC, date, datetime
+    from decimal import Decimal
+
+    from app.kjoring import kolonnetyper
+
+    rader = [
+        (None, None, None, None, None, None, None),
+        ("a", 1, Decimal("1.5"), date(2020, 1, 2), datetime(2020, 1, 2, 3, 4, tzinfo=UTC), True, None),
+    ]
+    kolonner = ["t", "h", "d", "dato", "tid", "b", "tom"]
+    assert kolonnetyper(kolonner, rader) == ["tekst", "tall", "tall", "dato", "tidspunkt", "boolsk", "tekst"]
+    assert kolonnetyper(["a"], []) == ["tekst"]

@@ -1,5 +1,17 @@
 # datasheet-api. Bygges fra roten av repoet: docker build -f api/Dockerfile .
 # Bildet brukes både av API-et og av migreringsjobben (alembic upgrade head) som kjører før det.
+
+# Steg 1: admin-web (fase 3) bygges med Node 22 og Vite. Påloggingen er koden fra Excel-tillegget
+# (addin/src), som admin-web importerer direkte. Trenger nett for npm ci; selve bildet gjør ikke.
+FROM node:22.23.5-alpine3.23 AS admin
+WORKDIR /bygg/admin
+COPY admin/package.json admin/package-lock.json ./
+RUN npm ci --no-audit --no-fund --ignore-scripts
+COPY addin/src /bygg/addin/src
+COPY admin/ ./
+RUN npm run build
+
+# Steg 2: API-et.
 FROM python:3.12.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -17,6 +29,9 @@ RUN pip install --require-hashes -r requirements.lock
 COPY api/alembic.ini ./
 COPY api/app ./app
 COPY db/migrations /srv/db/migrations
+COPY --from=admin /bygg/admin/dist /srv/admin
+# Admin-web serveres av API-et under /admin/ (B5).
+ENV DATASHEET_ADMIN_MAPPE=/srv/admin
 
 ARG VERSJON=dev
 LABEL org.opencontainers.image.title="datasheet-api" \
