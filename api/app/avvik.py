@@ -110,7 +110,7 @@ class Avviksregler:
                     (
                         "mange_oppslag",
                         "middels",
-                        f"{self._i.avvik_mange_oppslag} oppslag eller flere på {minutter} minutter.",
+                        f"Minst {self._i.avvik_mange_oppslag} oppslag i løpet av {minutter} minutter.",
                     )
                 )
         elif self._mange(conn, k, "mange_avviste", "status = 'avvist'", 60, self._i.avvik_mange_avviste):
@@ -118,14 +118,17 @@ class Avviksregler:
                 (
                     "mange_avviste",
                     "middels",
-                    f"{self._i.avvik_mange_avviste} avviste forsøk eller flere på en time.",
+                    f"Minst {self._i.avvik_mange_avviste} avviste forsøk i løpet av en time.",
                 )
             )
 
         treff = self._overvakede(conn, k)
         if treff:
-            lister = ", ".join(f"«{liste}»" for liste in sorted({t[1] for t in treff}))
-            funn.append(("overvaket_nokkel", "hoy", f"Oppslag på {len(treff)} nøkler fra listen {lister}."))
+            navn = sorted({t[1] for t in treff})
+            lister = ", ".join(f"«{liste}»" for liste in navn)
+            antall = f"{len(treff)} nøkkel" if len(treff) == 1 else f"{len(treff)} nøkler"
+            liste_tekst = "listen" if len(navn) == 1 else "listene"
+            funn.append(("overvaket_nokkel", "hoy", f"Oppslag på {antall} fra {liste_tekst} {lister}."))
         return funn
 
     def _mange(self, conn: Connection, k: Any, regel: str, filter_: str, minutter: int, grense: int) -> bool:

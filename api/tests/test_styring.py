@@ -187,6 +187,16 @@ def test_sok_i_loggen_med_filter_og_styringslogg(
         assert sok[1]["detaljer"]["nokkel"] == f"{n[:6]} {n[6:]}"
         assert sok[0]["antall_rader"] == 2
 
+        # Én bestemt kjøring, som lenken fra et avvik. Filteret logges også.
+        funnet = api.get(f"{S}/logg", params={"bruker": "id-sb-10", "status": "ok"}, headers=da).json()
+        ok = funnet["rader"][0]
+        en = api.get(f"{S}/logg", params={"kjoring_id": ok["kjoring_id"]}, headers=da)
+        assert [x["kjoring_id"] for x in en.json()["rader"]] == [ok["kjoring_id"]]
+        ingen = "00000000-0000-4000-8000-000000000000"
+        assert api.get(f"{S}/logg", params={"kjoring_id": ingen}, headers=da).json()["totalt"] == 0
+        assert api.get(f"{S}/logg", params={"kjoring_id": "ikke-en-uuid"}, headers=da).status_code == 422
+        assert _styringslogg(eier)[-1]["detaljer"]["kjoring_id"] == ingen
+
 
 def test_csv_eksport_noytraliserer_formler(
     lag_api: Any, utsteder: Utsteder, da: dict[str, str], sporring: int, fnr: list[str], eier: Engine
@@ -302,7 +312,7 @@ def test_overvaket_nokkel_gir_avvik_og_lagres_som_hmac(
         assert _avvik(eier, "id-sb-13") == [("overvaket_nokkel", "hoy")]
         liste = api.get(f"{S}/avvik", headers=da).json()
         a = next(x for x in liste if x["bruker_id"] == "id-sb-13")
-        assert a["beskrivelse"] == "Oppslag på 1 nøkler fra listen «Ansatte»."
+        assert a["beskrivelse"] == "Oppslag på 1 nøkkel fra listen «Ansatte»."
         assert a["sporring"] == "Fornavn fra fnr"
         assert _styringslogg(eier)[-1]["handling"] == "avvik_sok"
 

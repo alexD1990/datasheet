@@ -55,6 +55,8 @@ class Loggfilter(BaseModel):
     status: Status | None = None
     nokkel: str | None = Field(default=None, max_length=100)
     test: bool | None = None
+    # Én bestemt kjøring (lenken fra avvik). Lagres som tekst, så detaljene i styringsloggen er enkle JSON.
+    kjoring_id: str | None = None
 
     def detaljer(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
@@ -70,9 +72,17 @@ def _filter(
     test: Annotated[
         bool | None, Query(description="bare testkjøringer (true) eller bare vanlige (false)")
     ] = None,
+    kjoring_id: Annotated[uuid.UUID | None, Query(description="én bestemt kjøring")] = None,
 ) -> Loggfilter:
     return Loggfilter(
-        bruker=bruker, sporring_id=sporring_id, fra=fra, til=til, status=status, nokkel=nokkel, test=test
+        bruker=bruker,
+        sporring_id=sporring_id,
+        fra=fra,
+        til=til,
+        status=status,
+        nokkel=nokkel,
+        test=test,
+        kjoring_id=None if kjoring_id is None else str(kjoring_id),
     )
 
 
@@ -85,6 +95,9 @@ def _hvor(f: Loggfilter, sone: Any) -> tuple[str, dict[str, Any]]:
     if f.sporring_id is not None:
         deler.append("v.sporring_id = :sporring_id")
         p["sporring_id"] = f.sporring_id
+    if f.kjoring_id:
+        deler.append("k.kjoring_id = CAST(:kjoring_id AS uuid)")
+        p["kjoring_id"] = f.kjoring_id
     if f.fra:
         deler.append("k.tid >= :fra")
         p["fra"] = datetime.combine(f.fra, time(), sone)
@@ -161,9 +174,10 @@ def sok_i_logg(
     status: Status | None = None,
     nokkel: Annotated[str | None, Query(max_length=100)] = None,
     test: bool | None = None,
+    kjoring_id: uuid.UUID | None = None,
 ) -> LoggsideUt:
     """Søk i revisjonsloggen, nyeste først. Søket logges i styringsloggen."""
-    f = _filter(bruker_, sporring_id, fra, til, status, nokkel, test)
+    f = _filter(bruker_, sporring_id, fra, til, status, nokkel, test, kjoring_id)
     i: Innstillinger = request.app.state.innstillinger
     hvor, p = _hvor(f, i.sone)
     with request.app.state.metadata.connect() as conn:
@@ -199,10 +213,11 @@ def eksporter_logg(
     status: Status | None = None,
     nokkel: Annotated[str | None, Query(max_length=100)] = None,
     test: bool | None = None,
+    kjoring_id: uuid.UUID | None = None,
 ) -> Response:
     """CSV for Excel (semikolon, UTF-8 med BOM). Celler som kan tolkes som formel, nøytraliseres.
     Høyst 100 000 rader; eksporten logges i styringsloggen."""
-    f = _filter(bruker_, sporring_id, fra, til, status, nokkel, test)
+    f = _filter(bruker_, sporring_id, fra, til, status, nokkel, test, kjoring_id)
     i: Innstillinger = request.app.state.innstillinger
     hvor, p = _hvor(f, i.sone)
     with request.app.state.metadata.connect() as conn:

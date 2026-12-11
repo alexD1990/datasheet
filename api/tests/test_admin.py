@@ -411,3 +411,27 @@ def test_oversikt_og_koblinger(api: TestClient, da: dict[str, str], sb: dict[str
     assert k == [{"id": k[0]["id"], "navn": "varehus", "dialekt": "postgres"}]
     assert api.get(f"{A}/sporringer", headers=sb).status_code == 403
     assert api.get(f"{A}/sporringer/99999", headers=da).status_code == 404
+
+
+def test_versjonsnummeret_i_oversikten_er_per_sporring(
+    api: TestClient, an: dict[str, str], da: dict[str, str], kobling: int
+) -> None:
+    """Oversikten viser versjonsnummeret til spørringen (v1, v2 …), ikke radens ID i `sporring_versjon`.
+    Med flere spørringer er rad-ID-en høyere enn versjonsnummeret (feilen ga «v5 til godkjenning»)."""
+    for i in range(3):  # gir de neste versjonsradene høye ID-er
+        _ny(api, an, kobling, f"Fyll {i} til versjonsnummer")
+    ny = _ny(api, an, kobling, "Én versjon til godkjenning")
+    assert ny["versjon_id"] > 1
+
+    def oversikt() -> dict[str, Any]:
+        liste = api.get(f"{A}/sporringer", headers=da).json()
+        return next(s for s in liste if s["id"] == ny["sporring_id"])
+
+    assert (oversikt()["utkast"], oversikt()["til_godkjenning"]) == (1, None)
+    assert api.post(f"{A}/versjoner/{ny['versjon_id']}/send", json={}, headers=an).status_code == 200
+    assert (oversikt()["utkast"], oversikt()["til_godkjenning"]) == (None, 1)
+    # Etter en publisering og en ny versjon er nummeret 2, ikke en ID.
+    assert api.post(f"{A}/versjoner/{ny['versjon_id']}/godkjenn", json={}, headers=da).status_code == 200
+    ny2 = api.post(f"{A}/versjoner/{ny['versjon_id']}/ny-versjon", headers=an)
+    assert ny2.status_code == 201, ny2.text
+    assert (oversikt()["publisert_versjon"], oversikt()["utkast"]) == (1, 2)

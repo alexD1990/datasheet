@@ -345,8 +345,8 @@ def sporringer(request: Request, _: AdminLeser) -> list[SporringOversikt]:
             text(
                 "SELECT s.id, s.navn, s.beskrivelse, s.domene, s.eier, "
                 "max(v.versjon) FILTER (WHERE v.status = 'publisert') AS publisert_versjon, "
-                "max(v.id) FILTER (WHERE v.status = 'til_godkjenning') AS til_godkjenning, "
-                "max(v.id) FILTER (WHERE v.status = 'utkast') AS utkast, "
+                "max(v.versjon) FILTER (WHERE v.status = 'til_godkjenning') AS til_godkjenning, "
+                "max(v.versjon) FILTER (WHERE v.status = 'utkast') AS utkast, "
                 "(SELECT count(*) FROM tilgang t WHERE t.sporring_id = s.id) AS antall_tilganger "
                 "FROM sporring s LEFT JOIN sporring_versjon v ON v.sporring_id = s.id "
                 "GROUP BY s.id ORDER BY s.navn"

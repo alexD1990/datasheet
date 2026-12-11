@@ -172,7 +172,9 @@ def _avvik(engine: Engine) -> None:
         sid = conn.execute(
             text("SELECT id FROM sporring WHERE navn = 'Person fra fødselsnummer'")
         ).scalar_one()
-    i = Innstillinger(avvik_mange_avviste=2)  # type: ignore[call-arg]  # resten fra miljøet
+    # Høyst to nøkler per kall: tre nøkler gir et avvist forsøk som har formål, så alle demokjøringer
+    # i loggen kan kjennes igjen på «Demo:» i formålet (også de avviste).
+    i = Innstillinger(avvik_mange_avviste=2, maks_nokler=2)  # type: ignore[call-arg]  # resten fra miljøet
     varehus = create_engine(os.environ[KOBLING[2]])
     try:
         with varehus.connect() as conn:
@@ -201,10 +203,16 @@ def _avvik(engine: Engine) -> None:
         bruker_id=SAKSBEHANDLER, bruker="saksbehandler", navn="Sara Saksbehandler", grupper=["saksbehandlere"]
     )
     try:
-        motor.kjor(sb, sid, parametre={}, formaal="Demo: sak 2026-118", nokler=[*andre, ansatt])
+        motor.kjor(sb, sid, parametre={}, formaal="Demo: sak 2026-118", nokler=[andre[0], ansatt])
         for _ in range(2):
             try:
-                motor.kjor(sb, sid, parametre={}, formaal=None, nokler=andre)
+                motor.kjor(
+                    sb,
+                    sid,
+                    parametre={},
+                    formaal="Demo: forsøk med for mange nøkler",
+                    nokler=[*andre, ansatt],
+                )
             except Avvist:
                 pass
     finally:
