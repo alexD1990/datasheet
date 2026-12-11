@@ -488,7 +488,7 @@ Ikke kjørt: **`bash deploy/roykttest.sh`**. Kommandoen ble avvist i økten (ing
 
 ### Foreslåtte beslutninger
 
-Utkast. De er ikke lagt inn i `docs/beslutninger.md`.
+Godkjent av Alex 2026-12-11 og flyttet til `docs/beslutninger.md` som B21–B24 (med samme tekst).
 
 - **B21 – Avvik beregnes ved hver kjøring (utkast).** Avviksreglene kjøres i API-et rett etter at en vanlig kjøring er logget, ikke som en planlagt jobb. Feil i reglene stopper aldri kjøringen. Konsekvens for fase 4: reglene må holdes raske (de bruker indeksen `kjoring_bruker_tid`), og en ny regel som ser bakover i tid, må tåle mange kjøringer.
 - **B22 – Overvåkede nøkler som HMAC (utkast).** Lister med overvåkede nøkler lagres bare som HMAC med loggnøkkelen. Konsekvens for fase 4: bytte av loggnøkkel (B15) krever at listene leses inn på nytt, og rutinen for nøkkelbytte må si det.
