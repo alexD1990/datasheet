@@ -4,7 +4,7 @@ Oppdateres underveis i hver fase: plan før koding, hak av etter hvert steg, avv
 
 ## Fase 0 – Fundament
 
-Status: ferdig og slått sammen med `main` (ikke pushet)
+Status: ferdig og slått sammen med `main`. Pushet til det private GitHub-repoet `alexD1990/datasheet` 2026-12-11, og CI er grønn på GitHub (se «Status 2026-12-11» under fase 2).
 
 Første steg i fasen:
 - [x] `git init`, `.gitignore` (inkludert `.env`), og flytt `Datasheet – prosjektbeskrivelse og byggeplan.md` til `docs/prosjektbeskrivelse.md` med `git mv` etter første commit
@@ -124,7 +124,7 @@ Valg:
 
 ## Fase 1 – Spørringsmotor
 
-Status: ferdig og slått sammen med `main` 2026-12-10 (ikke pushet)
+Status: ferdig og slått sammen med `main` 2026-12-10. Pushet til GitHub 2026-12-11.
 
 Merk: koblingene `postgres` og `databricks` (B4), ruter under `/api/v1/` og migreringer som virker med to versjoner samtidig (B6).
 
@@ -238,7 +238,7 @@ Avvik:
 
 ## Fase 2 – Excel-tillegg
 
-Status: den delen som kan bygges og testes uten Alex er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). **Port 2 er ikke oppfylt** og kan ikke oppfylles i denne økten: den krever en ekte saksbehandler i ekte Excel, med pålogging gjennom Entra ID. Ingenting er prøvd i Excel eller mot Entra. Se «Det Alex må gjøre».
+Status: bygget, testet av Alex i ekte Excel på Windows (med Keycloak) i tre runder, merget til `main` og pushet 2026-12-11. Se «Status 2026-12-11» under. **Port 2 er ikke oppfylt:** den krever en testbruker som ikke er Alex, i ekte Excel, med pålogging gjennom Entra ID. Entra er fortsatt ikke prøvd mot en ekte tenant. Avsnittene under om hva som «ikke er prøvd i Excel» er skrevet før testene og gjelder ikke lenger, bortsett fra Entra.
 
 ### Plan
 
@@ -495,6 +495,18 @@ Ingen terminal. Bruk orgnr fra «Virksomheter stiftet i en periode» (2020 gir 5
 6. Trykk «Logg ut», logg inn igjen, marker A1:A6 og høyreklikk igjen. **Forventet:** «Velg berikelse» er tilbake.
 7. Marker B til E (de nye kolonnene) og trykk Delete. Berik A1:A6 på nytt, og hold musen over B1. **Forventet:** merknaden har den nye kjørings-ID-en (den fra meldingen i ruten), og ruten sier ikke at merknader mangler.
 
+### Status 2026-12-11
+
+**Git og CI.** Repoet er pushet til det private GitHub-repoet `alexD1990/datasheet`, med alle branchene. `fase-2-excel-tillegg`, `fase-3-admin-styring`, `rett-ci`, `fase-3-brukeropplevelse` og `husk-berikelse` er merget til `main`. CI er grønn på GitHub: ruff, pytest mot Postgres 16.11 og 17.7, tillegget, admin-web, røyktest og Playwright med docker compose, og bygging av bildene. Første kjøring feilet på pytest (Databricks-driveren manglet i CI, og én test var avhengig av miljøet); rettet i `rett-ci` (V106–V108).
+
+**Testene i ekte Excel** (Windows, sideloadet, Keycloak-innlogging), alle utført av Alex:
+
+- **Runde 1** (etter V94–V105): høyreklikk med og uten formål, med og uten overskrift i markeringen, formålsfeltet over knappen, overskrifter og merknader, parametere i ruten, orgnr som tekst og datoer som datoer, arknavn kuttet ved ordskille, entall og flertall, og advarselen i «Oppdater» etter innliming under tabellen. Alt virket. Høyreklikk er dermed bekreftet i Excel; den opprinnelige årsaken til at det ikke virket, er ikke kjent, men rettelsen virker. Ingen melding om at Datasheet jobber mens ruten venter på svar.
+- **Runde 2** (V109–V117): gamle meldinger skjules ved ny markering og fanebytte, «Berik kolonne» leser markeringen selv (også når den flytter seg), formålsfeltet vises med en gang, feltet for overskrift på nøkkelkolonnen, statuskolonnen bare når noe har status, «Oppdater» uten gjentatt linje, demoen uten terminal («Personer på et poststed» og «Virksomhet fra organisasjonsnummer»), høyreklikk på både fnr og orgnr («Velg berikelse» ved to berikelser). Alt virket.
+- **Runde 3** (V118, V119): husket berikelse kjøres direkte ved neste høyreklikk og nevnes ved navn, utlogging glemmer valget, og merknaden på overskriftene erstattes når kolonnene er tømt og beriket på nytt (samme kjørings-ID i merknaden som i ruten). Alt virket. Feilen med gamle merknader ble funnet i denne runden og rettet i V119 før merge.
+
+**Fortsatt ikke verifisert:** innlogging mot ekte Entra ID (NAA og MSAL), Databricks mot et ekte arbeidsområde, Excel på Mac og på nettet, ytelse med store svar, og kjøring uten nett etter rettelsene i fase 3.
+
 ### Oppsummering
 
 Fase 2, delen uten Alex, er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). Tillegget har «Hent data» med parameterskjema, «Berik kolonne» fra oppgaveruten og høyreklikk, og «Oppdater». All Excel-kode ligger bak `ExcelFlate`, all pålogging bak `Palogging` (Keycloak testet ende til ende, Entra med falske svar). addin-web bygger tillegget selv og lager oppsett, manifest og CSP fra miljøet. API-et har fått CORS og `GET /api/v1/katalog/{id}`.
@@ -503,7 +515,7 @@ Porten for økten: ruff er grønn. pytest gir 408 bestått og 3 hoppet over (Dat
 
 ## Fase 3 – Admin og styring
 
-Status: ferdig, venter på gjennomgang (branch `fase-3-admin-styring`, laget fra `fase-2-excel-tillegg`; ikke merget, ikke pushet). Fase 2 er ikke merget, fordi Alex skal prøve den i Excel først; fase 3 bygger derfor videre på fase 2-branchen og må merges etter den.
+Status: ferdig. Merget til `main` etter fase 2 og pushet 2026-12-11, sammen med rettelsene (`rett-ci`, `fase-3-brukeropplevelse` og `husk-berikelse`). CI er grønn på GitHub. Linjene under om at noe ikke er merget, pushet eller kjørt på GitHub, er skrevet før det og gjelder ikke lenger.
 
 ### Plan
 
@@ -717,7 +729,7 @@ Branch `oppdater-prosjektbeskrivelse` (laget fra `main`, 2026-12-11; ikke merget
 Valg:
 
 - V120 – «Status» har dato 2026-12-11, sier at fase 0, 1 og 3 er ferdige og at fase 2 er bygget men ikke avsluttet, lister portene (1 oppfylt, 2 ikke oppfylt, 3 hører til fase 4) og nevner det som står i veien for Port 2: Entra-tenant med appregistreringer og en testbruker som ikke er Alex. Ingen testtall. Alternativer: ha fase 2 som «ferdig». Hvorfor: Port 2 er ikke oppfylt, og det skal ikke se ut som om den er det. Bør bli beslutning: nei
-- V121 – Avhaking: fase 3 er helt avhaket. Fase 0 har ett punkt uavhaket (CI: skrevet og actionlint-grønn, men aldri kjørt på GitHub). Fase 1 har ett uavhaket (Databricks: bare enhetstester og token i adressen; B17). Fase 2 har to uavhaket: Entra (bare falske MSAL-svar, V68) og høyreklikk («Berik kolonne»; rettet i V94 og V118, men ikke bekreftet i Excel). Hver portlinje sier om porten er oppfylt. Fase 3 har ingen port i planen; det står nå. Nye punkter i fase 4: OAuth M2M for Databricks (B17), låsing av actions og basisbilder (B13), og utgivelse med signering, SBOM og oppgraderingstest (B6). B14- og B15-punktene fantes fra før; de er utvidet med B22 (rutine for nøkkelbytte), B23 (kontrollpunkter for begge kjeder) og V104 (verifiseringsteksten), og installasjonspunktet med B18 og B20. Punktet om hemmeligheter står uavhaket: miljøvariabler er gjort (V5, V32), hemmelighetslager ikke. Alternativer: avhake CI-punktet fordi workflowen finnes. Hvorfor: det er ikke prøvd der det skal kjøre. Bør bli beslutning: nei
+- V121 – Avhaking: fase 3 er helt avhaket. Fase 0 har ett punkt uavhaket (CI: skrevet og actionlint-grønn, men aldri kjørt på GitHub). Fase 1 har ett uavhaket (Databricks: bare enhetstester og token i adressen; B17). Fase 2 har to uavhaket: Entra (bare falske MSAL-svar, V68) og høyreklikk («Berik kolonne»; rettet i V94 og V118, men ikke bekreftet i Excel). Hver portlinje sier om porten er oppfylt. Fase 3 har ingen port i planen; det står nå. Nye punkter i fase 4: OAuth M2M for Databricks (B17), låsing av actions og basisbilder (B13), og utgivelse med signering, SBOM og oppgraderingstest (B6). B14- og B15-punktene fantes fra før; de er utvidet med B22 (rutine for nøkkelbytte), B23 (kontrollpunkter for begge kjeder) og V104 (verifiseringsteksten), og installasjonspunktet med B18 og B20. Punktet om hemmeligheter står uavhaket: miljøvariabler er gjort (V5, V32), hemmelighetslager ikke. Alternativer: avhake CI-punktet fordi workflowen finnes. Hvorfor: det er ikke prøvd der det skal kjøre. Bør bli beslutning: nei. *Endret samme dag: CI-punktet og høyreklikk-punktet er avhaket, fordi CI er grønn på GitHub og høyreklikk er bekreftet i Excel (se «Status 2026-12-11» under fase 2).*
 - V122 – Datamodellen er lest fra migreringene, ikke fra koden. «Sju tabeller» er blitt «Ti tabeller»: `godkjenning`, `styringslogg` og `overvaket_nokkel` er nye (migrering `0005`). Nye felt som er tatt med: `tilgang.visningsnavn`, `kjoring.kjoring_id`, `bruker_id`, `sql_hash`, `grunn`, `test`, `hash_versjon`, og utvidelsene av `avvik` (`bruker_id`, `beskrivelse`, `behandlet_kommentar`). `pakrevd` skrives uten æ, som i migreringen. Databasebrukeren `datasheet_api` (migrering `0002`) har fått et eget avsnitt. Bør bli beslutning: nei
 - V123 – Endepunktene står i tre tabeller (tillegg og drift, admin, styring), med rolle i de to siste. Nye i forhold til før: `helse`, `meg`, `openapi.json`, alle ruter under `admin/` og `styring/` utover de gamle, og `logg.csv`. Stien for tilganger er endret fra `/admin/tilganger/{id}` til `/admin/sporringer/{id}/tilganger`. `POST /admin/sporringer/{id}/test` er blitt `/admin/versjoner/{id}/test`, og `send`, `godkjenn` og `avvis` gjelder versjonen på samme måte. `PUT /admin/sporringer` er delt i `PATCH /sporringer/{id}` (beskrivelse og domene) og `PUT /versjoner/{id}` (utkastet). Admin-web under `/admin/` er nevnt i en setning, siden den ikke ligger under `/api/v1/`. Bør bli beslutning: nei
 - V124 – Rettelser mot beslutningene (resten av dokumentet er lest mot B1–B24, og dette er alt som ble endret):
@@ -751,3 +763,5 @@ Status: ikke startet
 Merk: Helm-chart, signerte bilder, SBOM, frakoblet installasjonspakke og oppgraderingstest (B5, B6).
 
 Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Bytte av HMAC-nøkkelen (B15) hører også sammen med periodene. Alle tre står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.
+
+Merk (funn fra testen i Excel 2026-12-11, til DPIA-malen i godkjenningspakken): merknaden tillegget legger på overskriftene, viser brukerens navn i Office (Excel setter det inn selv), og har formål, parametere og kjørings-ID. Det samme gjelder metadataene ved en hentet tabell (V58). Alt følger filen når den deles. DPIA-malen må beskrive dette, og kunden må vurdere det sammen med reglene for deling av arbeidsbøker.

@@ -14,7 +14,7 @@ Målet med første versjon er en pilot hos én kunde, med 10–20 spørringer i 
 
 Per 2026-12-11. Detaljene (valg, avvik, hva som ikke er verifisert) står i `docs/fremdrift.md`; beslutningene i `docs/beslutninger.md` (B1–B24).
 
-- **Ferdige faser:** fase 0 (fundament), fase 1 (spørringsmotor) og fase 3 (admin og styring) er ferdige og slått sammen med `main` (ikke pushet). Fase 2 (Excel-tillegg) er bygget og prøvd i ekte Excel med Keycloak-innlogging, men er ikke avsluttet, fordi Port 2 ikke er oppfylt.
+- **Ferdige faser:** fase 0 (fundament), fase 1 (spørringsmotor) og fase 3 (admin og styring) er ferdige. Fase 2 (Excel-tillegg) er bygget, testet i ekte Excel på Windows med Keycloak-innlogging i tre runder og merget, men er ikke avsluttet, fordi Port 2 ikke er oppfylt. Alt er slått sammen med `main` og pushet til et privat GitHub-repo, og CI er grønn der.
 - **Porter:** Port 1 er oppfylt. Port 2 er **ikke** oppfylt. Port 3 hører til fase 4, som ikke er startet.
 - **Det som står i veien for Port 2:** en Entra-tenant med appregistreringer for API og tillegg (så innloggingen kan prøves mot Entra i stedet for Keycloak), og en testbruker som ikke er Alex, som kan løse oppgaven i Excel uten hjelp.
 - **Fase 4 er ikke startet.** Revisjonsloggen i perioder med kontrollpunkter (B14, B15) må være på plass før piloten.
@@ -219,7 +219,7 @@ Fem byggefaser gir en pilotklar versjon etter omtrent 11–15 uker med fokusert 
 - [x] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus, Keycloak og addin-web
 - [x] Demo-varehus fylt med syntetiske data fra kontoscript-generatoren (lastet med `COPY`, ikke `til_sql()`; V13)
 - [x] Metadataskjema med Alembic-migreringer
-- [ ] CI som kjører tester og bygger Docker-bilder. Skrevet og sjekket med actionlint, men aldri kjørt på GitHub fordi ingenting er pushet (V22); signering, SBOM og oppgraderingstest er plassholdere til fase 4
+- [x] CI som kjører tester og bygger Docker-bilder. Grønn på GitHub (pytest mot Postgres 16 og 17, tillegget, admin-web, røyktest og Playwright, bygging av bildene; V22, V106–V108). Signering, SBOM og oppgraderingstest er plassholdere til fase 4
 
 Port 0 (ferdig når): `docker compose up` gir et kjørende miljø med testbrukere. **Oppfylt.**
 
@@ -241,7 +241,7 @@ Port 1: en publisert spørring kjøres trygt via API-et og logges. Tester viser 
 - [x] Office.js-prosjekt med manifest, HTTPS i utvikling og sideloading (prøvd i Excel på Windows)
 - [ ] Pålogging med Entra ID single sign-on (Keycloak bare lokalt). Keycloak virker i Excel; Entra (NAA) er bare testet med falske svar og er aldri prøvd mot en ekte tenant (V68)
 - [x] Panel «Hent data»: katalog, parameterskjema, resultat som Excel-tabell
-- [ ] «Berik kolonne» i høyreklikkmenyen, med gjenkjenning av nøkkeltype. Berikelse fra oppgaveruten virker i Excel. Høyreklikk gjorde ingenting i Excel; rettet (V94, V118), men ikke bekreftet i Excel (sjekkliste runde 2 og 3 i `docs/fremdrift.md`)
+- [x] «Berik kolonne» i høyreklikkmenyen, med gjenkjenning av nøkkeltype. Høyreklikk gjorde først ingenting i Excel; rettet (V94) og bekreftet i Excel, også for orgnr og med husket valg av berikelse (V118)
 - [x] Formålsfelt som huskes per økt (V65, V95, V111)
 - [x] Oppdatering av en hentet tabell (V64, V73, V97)
 
@@ -271,7 +271,7 @@ Fase 3 har ingen egen port; den er avsluttet med en porttest (Playwright) av hel
 - [ ] Helm-chart for Kubernetes (AKS, OpenShift e.l.); Azure Container Apps som alternativ
 - [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline). Installasjonsveiledningen må si at laptopen må nå Microsofts CDN for `office.js` (B18), og at adresser og innlogging for tillegget settes ved oppstart (B20)
 - [ ] Utgivelse: signerte bilder, SBOM, GitHub Release med endringslogg og oppgraderingstest fra forrige versjon (B6)
-- [ ] Godkjenningspakke: arkitektur og dataflyt, trusselmodell, maler for ROS og DPIA, liste over programvareavhengigheter (SBOM) og driftsdokumentasjon
+- [ ] Godkjenningspakke: arkitektur og dataflyt, trusselmodell, maler for ROS og DPIA, liste over programvareavhengigheter (SBOM) og driftsdokumentasjon. DPIA-malen må beskrive at arbeidsboken bærer opplysninger om oppslaget: merknaden på overskriftene viser brukerens navn i Office, formål, parametere og kjørings-ID, og følger filen når den deles (se fase 4 i `docs/fremdrift.md`)
 - [ ] Sikkerhetsgjennomgang og ekstern pentest hvis budsjettet tillater det
 
 Port 3: løsningen installeres fra bunnen i et lukket testmiljø etter dokumentasjonen alene.
