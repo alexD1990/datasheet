@@ -142,6 +142,52 @@ test("overskrift på nøkkelkolonnen skrives bare i tomme celler, og statuskolon
   await expect(celle(side, "T2")).toHaveText("fornavn");
 });
 
+test("demoen kan prøves uten terminalen: personer på et poststed og orgnr-berikelse uten «N treff»", async ({ page: side }) => {
+  await loggInn(side, ...SAKSBEHANDLER);
+  const rute = side.getByRole("complementary", { name: "Oppgaverute" });
+  const melding = side.getByTestId("melding");
+
+  // Personer med fødselsnummer, med den valgfrie født etter-datoen.
+  await rute.getByLabel("Spørring").selectOption({ label: "Personer på et poststed" });
+  await rute.getByLabel("Poststed, f.eks. Sørli *").fill("Sørli");
+  await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 14");
+  await rute.getByRole("button", { name: "Hent data" }).click();
+  await expect(melding).toContainText("Hentet 64 rader til arket «Personer på et poststed»");
+  await expect(celle(side, "A1")).toHaveText("fnr");
+  await rute.getByLabel("Bare personer født etter denne datoen").fill("01.01.1980");
+  await rute.getByRole("button", { name: "Hent data" }).click();
+  await expect(melding).toContainText("Hentet 36 rader til arket «Personer på et poststed (2)»");
+
+  // Virksomheter stiftet i 2020, og orgnr-kolonnen beriket med navn, orgform, bransje og poststed.
+  await rute.getByLabel("Spørring").selectOption({ label: "Virksomheter stiftet i en periode" });
+  await rute.getByLabel("Stiftet fra og med *").fill("01.01.2020");
+  await rute.getByLabel("Stiftet til og med *").fill("31.12.2020");
+  await rute.getByRole("button", { name: "Hent data" }).click();
+  await expect(melding).toContainText("Hentet 5 rader til arket «Virksomheter stiftet i en»");
+  const orgnr = await side.evaluate(() => {
+    const x = (window as unknown as { datasheetExcel: { finnArk: (n: string) => { verdi: (r: number, k: number) => string } } }).datasheetExcel;
+    const ark = x.finnArk("Virksomheter stiftet i en");
+    return [1, 2, 3, 4, 5].map((r) => ark.verdi(r, 0));
+  });
+  await side.getByRole("tab", { name: "Ark1" }).click();
+  await fyll(side, "A1", [["orgnr"], ...orgnr.map((o) => [o])]);
+  await marker(side, "A1:A6");
+  await rute.getByRole("tab", { name: "Berik kolonne" }).click();
+  await expect(rute.getByTestId("markering-info")).toContainText("Fant 5 organisasjonsnumre i A1:A6, første rad er overskrift");
+  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveCount(2);
+  await rute.getByLabel("Berikelse").selectOption({ label: "Virksomhet fra organisasjonsnummer" });
+  await rute.getByRole("button", { name: "Berik kolonne" }).click();
+  await expect(melding).toContainText("5 med treff");
+  await expect(melding).not.toContainText("flere treff");
+  await expect(melding).not.toContainText("uten treff");
+  await expect(celle(side, "B1")).toHaveText("navn");
+  await expect(celle(side, "E1")).toHaveText("poststed");
+  await expect(celle(side, "B2")).not.toBeEmpty();
+  await expect(celle(side, "E6")).not.toBeEmpty();
+  // Én rad per nøkkel, så ingen statuskolonne.
+  await expect(celle(side, "F1")).toBeEmpty();
+});
+
 test("«Oppdater» gjentar ikke opplysningene som står i boksen «Hentet med Datasheet»", async ({ page: side }) => {
   await loggInn(side, ...SAKSBEHANDLER);
   const rute = side.getByRole("complementary", { name: "Oppgaverute" });
