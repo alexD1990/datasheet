@@ -32,7 +32,10 @@ def test_demoen_kan_prove_tillegget_uten_terminalen() -> None:
     assert personer["dataklasse"] == "personopplysninger"
     assert personer["krever_formaal"] is True
     assert personer["inn_nokkeltype"] is None
-    assert [(p.navn, p.pakrevd) for p in personer["parametere"]] == [("poststed", True), ("fodt_etter", False)]
+    assert [(p.navn, p.pakrevd) for p in personer["parametere"]] == [
+        ("poststed", True),
+        ("fodt_etter", False),
+    ]
     assert personer["sql"].lstrip().upper().startswith("SELECT P.FNR")
 
     virksomhet = sporringer["Virksomhet fra organisasjonsnummer"]
