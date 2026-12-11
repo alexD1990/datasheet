@@ -167,7 +167,7 @@ export class Oppgaverute {
    * Er det én berikelse for nøkkeltypen og formål ikke trengs eller er fylt ut, kjøres den med en
    * gang. Ellers står fanen «Berik kolonne» klar med markeringen valgt, og ruten sier hva som mangler.
    */
-  async berikFraMeny(apneRute: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  async berikFraMeny(apneRute: () => Promise<void> = () => Promise.resolve(), startet: () => void = () => undefined): Promise<void> {
     try {
       await apneRute();
     } catch {
@@ -200,6 +200,8 @@ export class Oppgaverute {
         this.kreverFormaal();
         return;
       }
+      // Berikelsen fortsetter i den delte kjøretiden, også når den stopper for å spørre brukeren i ruten.
+      startet();
       await this.berik();
     });
   }

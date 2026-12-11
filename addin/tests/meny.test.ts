@@ -15,13 +15,13 @@ function fakeOffice(): { office: OfficeHandlinger; handlinger: Map<string, Handl
   };
 }
 
-function rute(oppforsel: (apne: () => Promise<void>) => Promise<void>): MenyRute & { feil: unknown[]; kall: number } {
+function rute(oppforsel: (apne: () => Promise<void>, startet: () => void) => Promise<void>): MenyRute & { feil: unknown[]; kall: number } {
   const r = {
     feil: [] as unknown[],
     kall: 0,
-    berikFraMeny: async (apne: () => Promise<void>) => {
+    berikFraMeny: async (apne: () => Promise<void>, startet: () => void) => {
       r.kall++;
-      await oppforsel(apne);
+      await oppforsel(apne, startet);
     },
     visMenyFeil: (f: unknown) => {
       r.feil.push(f);
@@ -66,6 +66,56 @@ describe("høyreklikkmenyen", () => {
       return Promise.resolve();
     });
     expect(hendelser).toEqual(["apnet", "berik"]);
+  });
+
+  it("completed() kalles når berikelsen er startet, før et ubesvart bekreft()-spørsmål er besvart", async () => {
+    const { office, handlinger } = fakeOffice();
+    const hendelser: string[] = [];
+    let svar: (ja: boolean) => void = () => undefined;
+    // Som Oppgaverute.berik(): starter, og stopper så på et spørsmål i ruten som ikke er besvart.
+    const bekreft = (): Promise<boolean> =>
+      new Promise((ok) => {
+        hendelser.push("spørsmål stilt");
+        svar = ok;
+      });
+    const r = rute(async (_apne, startet) => {
+      startet();
+      if (await bekreft()) hendelser.push("berikelse fullført");
+    });
+    registrerHandlinger(office, () => Promise.resolve(r), () => Promise.resolve());
+    const completed = new Promise<void>((ok) => {
+      (handlinger.get(BERIK_HANDLING) as Handling)({
+        completed: () => {
+          hendelser.push("completed");
+          ok();
+        },
+      });
+    });
+    await completed;
+    // Spørsmålet er ubesvart, men Excel er sluppet.
+    expect(hendelser).toEqual(["completed", "spørsmål stilt"]);
+    svar(true);
+    await new Promise((ok) => setTimeout(ok, 0));
+    // Berikelsen fortsetter etterpå, og completed() kalles ikke en gang til.
+    expect(hendelser).toEqual(["completed", "spørsmål stilt", "berikelse fullført"]);
+  });
+
+  it("en feil etter at berikelsen er startet, gir bare ett completed()", async () => {
+    const { office, handlinger } = fakeOffice();
+    let antall = 0;
+    const r = rute(async (_apne, startet) => {
+      startet();
+      await Promise.reject(new Error("feilet etter start"));
+    });
+    registrerHandlinger(office, () => Promise.resolve(r), () => Promise.resolve());
+    (handlinger.get(BERIK_HANDLING) as Handling)({
+      completed: () => {
+        antall++;
+      },
+    });
+    await new Promise((ok) => setTimeout(ok, 10));
+    expect(antall).toBe(1);
+    expect(r.feil).toHaveLength(1);
   });
 
   it("en feil vises i oppgaveruten, og completed() kalles likevel", async () => {

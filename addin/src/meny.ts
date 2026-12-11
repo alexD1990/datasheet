@@ -6,7 +6,8 @@
 
 /** Det handlingen trenger av oppgaveruten. */
 export interface MenyRute {
-  berikFraMeny(apneRute: () => Promise<void>): Promise<void>;
+  /** `startet` kalles når ruten er åpnet og berikelsen er i gang, før brukeren har svart på spørsmål i ruten. */
+  berikFraMeny(apneRute: () => Promise<void>, startet: () => void): Promise<void>;
   visMenyFeil(feil: unknown): void;
 }
 
@@ -23,13 +24,23 @@ export const BERIK_HANDLING = "berikKolonne";
  */
 export function registrerHandlinger(office: OfficeHandlinger, hentRute: () => Promise<MenyRute | null>, apneRute: () => Promise<void>): void {
   office.associate(BERIK_HANDLING, (event) => {
-    void kjorBerik(hentRute, apneRute).finally(() => {
+    // completed() kalles én gang: så snart berikelsen er startet (Excel skal ikke vente på svar i ruten),
+    // og ellers når handlingen er ferdig eller feilet.
+    let ferdig = false;
+    const fullfor = (): void => {
+      if (ferdig) return;
+      ferdig = true;
       event.completed();
-    });
+    };
+    void kjorBerik(hentRute, apneRute, fullfor).finally(fullfor);
   });
 }
 
-export async function kjorBerik(hentRute: () => Promise<MenyRute | null>, apneRute: () => Promise<void>): Promise<void> {
+export async function kjorBerik(
+  hentRute: () => Promise<MenyRute | null>,
+  apneRute: () => Promise<void>,
+  startet: () => void = () => undefined,
+): Promise<void> {
   let rute: MenyRute | null;
   try {
     rute = await hentRute();
@@ -46,7 +57,7 @@ export async function kjorBerik(hentRute: () => Promise<MenyRute | null>, apneRu
     return;
   }
   try {
-    await rute.berikFraMeny(apneRute);
+    await rute.berikFraMeny(apneRute, startet);
   } catch (e) {
     try {
       await apneRute();
