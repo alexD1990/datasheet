@@ -1,6 +1,6 @@
 // Rettelser etter test i ekte Excel (2026-12-11): overskrifter, advarsler om tabellen og høyreklikkmenyen.
 import { expect, test } from "@playwright/test";
-import { celle, fyll, loggInn, marker, orgnrMedKontoer, personFnr } from "./hjelp";
+import { celle, envVerdi, fyll, loggInn, marker, orgnrMedKontoer, personFnr } from "./hjelp";
 
 test("oppgaveruten husker valgt berikelse per nøkkeltype, og utlogging glemmer den", async ({ page: side }) => {
   await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
@@ -42,7 +42,14 @@ test("oppgaveruten husker valgt berikelse per nøkkeltype, og utlogging glemmer 
 
   // Utlogging glemmer valget.
   await rute.getByRole("button", { name: "Logg ut" }).click();
-  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  // Logger inn igjen uten å laste siden på nytt, så regnearket og ruten er de samme.
+  const vindu = side.waitForEvent("popup");
+  await side.getByRole("button", { name: "Logg inn" }).click();
+  const kc = await vindu;
+  await kc.locator("#username").fill("saksbehandler");
+  await kc.locator("#password").fill(envVerdi("TEST_SAKSBEHANDLER_PASSORD"));
+  await kc.locator("#kc-login").click();
+  await expect(side.getByTestId("bruker")).toHaveText("Innlogget som saksbehandler");
   await marker(side, "A1:A2");
   await meny();
   await expect(melding).toContainText("Velg berikelse");
