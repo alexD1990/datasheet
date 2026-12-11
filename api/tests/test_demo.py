@@ -10,6 +10,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 from app.sqlkontroll import kontroller
 
 SKRIPT = Path(__file__).resolve().parents[2] / "demo" / "sporringer" / "lag_demosporringer.py"
@@ -49,6 +51,28 @@ def test_utkastet_og_versjonen_til_godkjenning_har_egne_navn() -> None:
     publiserte = {s["navn"] for s in skript.SPORRINGER}
     assert skript.UTKAST["navn"] not in publiserte
     assert skript.TIL_GODKJENNING["navn"] not in publiserte
+
+
+def test_saksbehandlergruppen_er_saksbehandlere_uten_oppsett(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE", raising=False)
+    monkeypatch.delenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN", raising=False)
+    assert _skript().saksbehandlergruppe() == ("saksbehandlere", "", "Saksbehandlere")
+
+
+def test_saksbehandlergruppen_kan_settes_fra_miljoet(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE", "11111111-2222-3333-4444-555555555555")
+    monkeypatch.setenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN", "Saksbehandlere (Entra)")
+    assert _skript().saksbehandlergruppe() == (
+        "11111111-2222-3333-4444-555555555555",
+        "Saksbehandlere (Entra)",
+        "Saksbehandlere (Entra)",
+    )
+
+
+def test_tom_gruppe_i_miljoet_gir_standarden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE", "  ")
+    monkeypatch.delenv("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN", raising=False)
+    assert _skript().saksbehandlergruppe()[0] == "saksbehandlere"
 
 
 def test_all_sql_i_demoskriptet_bestaar_kontrollen() -> None:

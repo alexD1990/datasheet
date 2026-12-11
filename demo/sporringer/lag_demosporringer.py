@@ -5,8 +5,13 @@ Kjøres av compose-tjenesten `demosporringer` etter migreringene, med API-bildet
     docker compose -f deploy/docker-compose.yml run --rm demosporringer
 
 Spørringene lages slik en analytiker og en dataansvarlig ville gjort det: `analytiker` lager
-utkastet og sender det til godkjenning, `dataansvarlig` godkjenner og publiserer, og gruppen
-`saksbehandlere` får tilgang. ID-ene er de faste ID-ene til testbrukerne i Keycloak-realmen.
+utkastet og sender det til godkjenning, `dataansvarlig` godkjenner og publiserer, og saksbehandlergruppen
+får tilgang. ID-ene er de faste ID-ene til testbrukerne i Keycloak-realmen.
+
+Gruppen som får tilgang, er `saksbehandlere` (gruppenavnet i Keycloak). I et miljø med Entra ID
+settes den med `DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE` (objekt-ID-en til gruppen) og
+`DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN` (visningsnavnet). Spørringer som finnes fra før, får ikke
+ny gruppe; bytt gruppe ved å starte fra tomme volumer eller i et eget compose-prosjekt.
 Skriptet kan kjøres flere ganger: spørringer som finnes fra før, røres ikke.
 
 Fra fase 3 lager det også noe å vise i admin-web:
@@ -43,6 +48,8 @@ from app.palogging import Bruker
 SAKSBEHANDLER = "8b580b3e-0000-4000-8000-000000000001"
 ANALYTIKER = "8b580b3e-0000-4000-8000-000000000002"
 DATAANSVARLIG = "8b580b3e-0000-4000-8000-000000000003"
+
+STANDARD_GRUPPE = "saksbehandlere"
 
 KOBLING = ("demo-varehus", "postgres", "DATASHEET_KOBLING_VAREHUS")
 
@@ -140,6 +147,15 @@ SPORRINGER: list[dict] = [
 ]
 
 
+def saksbehandlergruppe() -> tuple[str, str, str]:
+    """Gruppen som får tilgang: (gruppe, visningsnavn på tilgangen, visningsnavn i forslaget).
+
+    Uten oppsett er det som før: gruppenavnet `saksbehandlere`, uten visningsnavn på tilgangen."""
+    gruppe = os.environ.get("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE", "").strip() or STANDARD_GRUPPE
+    navn = os.environ.get("DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN", "").strip()
+    return gruppe, navn, navn or "Saksbehandlere"
+
+
 # Fase 3: et utkast og en versjon til godkjenning, så admin-web har noe å vise.
 UTKAST = {
     "navn": "Stiftelse og nedleggelse for organisasjonsnummer",
@@ -181,6 +197,7 @@ def _utkast(conn: Connection, kobling: int, s: dict, send: bool) -> None:
     if conn.execute(text("SELECT 1 FROM sporring WHERE navn = :n"), {"n": s["navn"]}).first():
         print(f"Finnes fra før: {s['navn']}")
         return
+    gruppe, _, forslagsnavn = saksbehandlergruppe()
     sid = katalog.opprett_sporring(conn, s["navn"], ANALYTIKER, s["beskrivelse"], s["domene"])
     vid = katalog.opprett_utkast(
         conn,
@@ -201,7 +218,7 @@ def _utkast(conn: Connection, kobling: int, s: dict, send: bool) -> None:
             bruker_id=ANALYTIKER,
             bruker="analytiker",
             begrunnelse="Til kartlegging per postnummer.",
-            foreslatte_grupper=[{"ad_gruppe": "saksbehandlere", "visningsnavn": "Saksbehandlere"}],
+            foreslatte_grupper=[{"ad_gruppe": gruppe, "visningsnavn": forslagsnavn}],
         )
     print(f"{'Til godkjenning' if send else 'Utkast'}: {s['navn']} (id {sid})")
 
@@ -243,7 +260,10 @@ def _avvik(engine: Engine) -> None:
     motor = Kjoremotor(i, engine, koblinger)
     motor.etter_kjoring = Avviksregler(i, engine)
     sb = Bruker(
-        bruker_id=SAKSBEHANDLER, bruker="saksbehandler", navn="Sara Saksbehandler", grupper=["saksbehandlere"]
+        bruker_id=SAKSBEHANDLER,
+        bruker="saksbehandler",
+        navn="Sara Saksbehandler",
+        grupper=[saksbehandlergruppe()[0]],
     )
     try:
         motor.kjor(sb, sid, parametre={}, formaal="Demo: sak 2026-118", nokler=[andre[0], ansatt])
@@ -276,6 +296,7 @@ def main() -> int:
     tillatte = [
         k.strip() for k in os.environ.get("DATASHEET_TILLATTE_DATAKLASSER", "").split(",") if k.strip()
     ]
+    gruppe, tilgangsnavn, _ = saksbehandlergruppe()
     engine = create_engine(url)
     try:
         with engine.begin() as conn:
@@ -303,9 +324,10 @@ def main() -> int:
                 katalog.gi_tilgang(
                     conn,
                     sid,
-                    "saksbehandlere",
+                    gruppe,
                     krever_formaal=s["krever_formaal"],
                     maks_rader=s["maks_rader"],
+                    visningsnavn=tilgangsnavn,
                 )
                 print(f"Publisert: {s['navn']} (id {sid})")
             _utkast(conn, kobling, UTKAST, send=False)
