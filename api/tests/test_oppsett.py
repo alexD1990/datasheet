@@ -3,6 +3,8 @@ hemmeligheter."""
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from pydantic import ValidationError
 
@@ -14,13 +16,16 @@ PASSORD = "hemmelig-passord-som-ikke-skal-lekke"
 GRUNNOPPSETT = {
     "DATASHEET_METADATA_URL": f"postgresql+psycopg://datasheet_api:{PASSORD}@127.0.0.1:1/datasheet",
     "DATASHEET_OIDC_ISSUER": "http://localhost:8080/realms/datasheet",
+    "DATASHEET_OIDC_JWKS_URL": "http://localhost:8080/realms/datasheet/protocol/openid-connect/certs",
 }
 
 
 @pytest.fixture
 def miljo(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    for navn in ("DATASHEET_LOGG_HMAC_NOKKEL", *GRUNNOPPSETT):
-        monkeypatch.delenv(navn, raising=False)
+    # Testen skal ikke avhenge av miljøet den kjøres i: fjern alt som kan påvirke oppsettet.
+    for navn in list(os.environ):
+        if navn.startswith(("DATASHEET_", "DATABRICKS_")):
+            monkeypatch.delenv(navn)
     for navn, verdi in GRUNNOPPSETT.items():
         monkeypatch.setenv(navn, verdi)
     return monkeypatch

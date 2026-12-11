@@ -35,7 +35,7 @@ Disse kan bare endres av Alex, og bare ved en ny oppføring i `docs/beslutninger
 - **API:** alle ruter under `/api/v1/`. Endringer som bryter med eksisterende klienter krever ny versjon.
 - **Migreringer:** skrives slik at forrige og ny versjon av API-et kan kjøre samtidig (først utvid, så stram inn i en senere versjon).
 - **Koblinger:** all plattformspesifikk kode ligger i `api/app/koblinger/`. Resten av koden kjenner bare grensesnittet (se `docs/arkitektur.md`).
-- **Tester:** hver ny funksjon har tester. Sikkerhetsreglene over har egne tester (SQL-injeksjon, ulovlige setninger, tilgang nektet, logg kan ikke endres). Tester mot Databricks hoppes over automatisk når `DATABRICKS_*`-miljøvariablene mangler.
+- **Tester:** hver ny funksjon har tester. Sikkerhetsreglene over har egne tester (SQL-injeksjon, ulovlige setninger, tilgang nektet, logg kan ikke endres). Tester mot Databricks hoppes over automatisk når `DATABRICKS_*`-miljøvariablene mangler. Tester skal ikke være avhengige av miljøet de kjøres i. Før du sier at pytest er grønn, kjør den som CI gjør: `uv sync --frozen --all-extras` og bare `DATASHEET_TEST_*` satt.
 
 ## Arbeidsflyt med git
 

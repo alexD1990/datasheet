@@ -54,9 +54,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Samme avhengigheter som API-bildet (requirements.lock har databricks-extra, V39).
       - name: Installer avhengigheter
         working-directory: api
-        run: uv sync --frozen
+        run: uv sync --frozen --all-extras
 
       - name: ruff
         if: matrix.postgres == '17.7'
