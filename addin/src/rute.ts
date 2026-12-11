@@ -259,18 +259,25 @@ export class Oppgaverute {
     this.oppdaterFormaalFelt();
   }
 
-  /** Formålsfeltet vises bare når spørringen i den aktive fanen krever formål. */
+  /** Formålsfeltet står over kjøreknappen i fanen. Teksten under sier om spørringen krever formål. */
   private oppdaterFormaalFelt(): void {
     let krever: boolean;
-    if (this.fane === "hent") krever = this.valgtSporring()?.krever_formaal ?? false;
-    else if (this.fane === "berik") krever = !this.el("berik-knapp").hidden && (this.valgtBerikelse()?.krever_formaal ?? false);
-    else krever = this.oppdaterKreverFormaal ?? false;
-    this.el("formaal-felt").hidden = !krever;
+    let synlig: boolean;
+    if (this.fane === "hent") {
+      krever = this.valgtSporring()?.krever_formaal ?? false;
+      synlig = this.valgtSporring() !== undefined;
+    } else if (this.fane === "berik") {
+      synlig = !this.el("berik-knapp").hidden;
+      krever = synlig && (this.valgtBerikelse()?.krever_formaal ?? false);
+    } else {
+      synlig = true;
+      krever = this.oppdaterKreverFormaal ?? false;
+    }
+    this.el("formaal-felt").hidden = !synlig;
+    this.el("formaal-hint").textContent = `${krever ? "Må fylles ut for denne spørringen." : "Valgfritt for denne spørringen."} Huskes til du lukker tillegget. Logges sammen med kjøringen.`;
   }
 
-  /** Formålet, eller null når feltet ikke vises (da hører en gammel verdi ikke til denne kjøringen). */
   private formaal(): string | null {
-    if (this.el("formaal-felt").hidden) return null;
     return this.el<HTMLInputElement>("formaal").value.trim() || null;
   }
 
@@ -793,7 +800,6 @@ export class Oppgaverute {
     if (meta.formaal && (formaal === null || formaal === meta.formaal)) {
       const ja = await this.bekreft(`Bruke samme formål som sist: «${meta.formaal}»?`, "Bruk samme formål");
       if (!ja) {
-        this.el("formaal-felt").hidden = false;
         this.el<HTMLInputElement>("formaal").focus();
         this.vis("advarsel", { tittel: "Skriv et nytt formål", tekst: "Fyll inn feltet «Formål eller saksnummer» og trykk «Oppdater tabellen» igjen.", rad: "", kjoringId: null });
         if (formaal === meta.formaal) this.el<HTMLInputElement>("formaal").value = "";
