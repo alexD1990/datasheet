@@ -329,5 +329,5 @@ Avklart:
 - [ ] Sjekk arbeidsavtalen og navnet Datasheet
 - [ ] Finn ut hvem som godkjente OBI-kanalen, og hvem som jobber med erstatningen etter Oracle
 - [ ] Book samtaler med 3–5 saksbehandlere og én dataansvarlig; spør hvilke tre spørsmål de oftest venter på svar på
-- [ ] Opprett repoet og start fase 0
-- [ ] Skriv de tre første demospørringene mot demo-varehuset ut fra svarene
+- [x] Opprett repoet og start fase 0
+- [ ] Skriv de tre første demospørringene mot demo-varehuset ut fra svarene. Demospørringer finnes (fem publiserte, `demosporringer` i compose, V40 og V116), men er skrevet uten samtalene over; punktet står åpent til de er gjort sammen med saksbehandlere
