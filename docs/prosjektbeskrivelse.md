@@ -173,56 +173,61 @@ Fem byggefaser gir en pilotklar versjon etter omtrent 11–15 uker med fokusert 
 
 ### Fase 0 – Fundament (1–2 uker)
 
-- [ ] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus, Keycloak og addin-web
-- [ ] Demo-varehus fylt med syntetiske data fra kontoscript-generatoren
-- [ ] Metadataskjema med Alembic-migreringer
-- [ ] CI som kjører tester og bygger Docker-bilder
+- [x] Nytt repo med strukturen over, docker compose med API, metadata-Postgres, demo-varehus, Keycloak og addin-web
+- [x] Demo-varehus fylt med syntetiske data fra kontoscript-generatoren (lastet med `COPY`, ikke `til_sql()`; V13)
+- [x] Metadataskjema med Alembic-migreringer
+- [ ] CI som kjører tester og bygger Docker-bilder. Skrevet og sjekket med actionlint, men aldri kjørt på GitHub fordi ingenting er pushet (V22); signering, SBOM og oppgraderingstest er plassholdere til fase 4
 
-Ferdig når: `docker compose up` gir et kjørende miljø med testbrukere.
+Port 0 (ferdig når): `docker compose up` gir et kjørende miljø med testbrukere. **Oppfylt.**
 
 ### Fase 1 – Spørringsmotor (2–3 uker)
 
-- [ ] Katalog med spørringer, versjoner og typede parametere
-- [ ] SQL-kontroll med sqlglot (bare én SELECT)
-- [ ] Utføring med bundne parametere, tidsavbrudd og radgrense
-- [ ] Koblinger for PostgreSQL (utvikling og demo) og deretter Azure Databricks SQL warehouse
-- [ ] Berikelse med `:nokler` og bolkvis oppdeling
-- [ ] Nøkkeltyper med validering (fnr, orgnr, kontonr)
-- [ ] Tilgangssjekk på grupper fra påloggingstoken
-- [ ] Revisjonslogg med hash-kjede og verifisering
+- [x] Katalog med spørringer, versjoner og typede parametere
+- [x] SQL-kontroll med sqlglot (bare én SELECT)
+- [x] Utføring med bundne parametere, tidsavbrudd og radgrense
+- [ ] Koblinger for PostgreSQL (utvikling og demo) og deretter Azure Databricks SQL warehouse. PostgreSQL er ferdig. Databricks har bare enhetstester (ingen test-arbeidsområde ennå) og bruker token i adressen; OAuth M2M kreves før et ekte arbeidsområde (B17, se fase 4)
+- [x] Berikelse med `:nokler` og bolkvis oppdeling (V31)
+- [x] Nøkkeltyper med validering (fnr, orgnr, kontonr)
+- [x] Tilgangssjekk på grupper fra påloggingstoken (B10, B16)
+- [x] Revisjonslogg med hash-kjede og verifisering (HMAC, B15)
 
-Port 1: en publisert spørring kjøres trygt via API-et og logges. Tester viser at SQL-injeksjon og ulovlige setninger avvises.
+Port 1: en publisert spørring kjøres trygt via API-et og logges. Tester viser at SQL-injeksjon og ulovlige setninger avvises. **Oppfylt.**
 
 ### Fase 2 – Excel-tillegg (3–4 uker)
 
-- [ ] Office.js-prosjekt med manifest, HTTPS i utvikling og sideloading
-- [ ] Pålogging med Entra ID single sign-on (Keycloak bare lokalt)
-- [ ] Panel «Hent data»: katalog, parameterskjema, resultat som Excel-tabell
-- [ ] «Berik kolonne» i høyreklikkmenyen, med gjenkjenning av nøkkeltype
-- [ ] Formålsfelt som huskes per økt
-- [ ] Oppdatering av en hentet tabell
+- [x] Office.js-prosjekt med manifest, HTTPS i utvikling og sideloading (prøvd i Excel på Windows)
+- [ ] Pålogging med Entra ID single sign-on (Keycloak bare lokalt). Keycloak virker i Excel; Entra (NAA) er bare testet med falske svar og er aldri prøvd mot en ekte tenant (V68)
+- [x] Panel «Hent data»: katalog, parameterskjema, resultat som Excel-tabell
+- [ ] «Berik kolonne» i høyreklikkmenyen, med gjenkjenning av nøkkeltype. Berikelse fra oppgaveruten virker i Excel. Høyreklikk gjorde ingenting i Excel; rettet (V94, V118), men ikke bekreftet i Excel (sjekkliste runde 2 og 3 i `docs/fremdrift.md`)
+- [x] Formålsfelt som huskes per økt (V65, V95, V111)
+- [x] Oppdatering av en hentet tabell (V64, V73, V97)
 
-Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på under ett minutt uten hjelp.
+Port 2: en testbruker uten SQL-kunnskap beriker en liste med fødselsnumre på under ett minutt uten hjelp. **Ikke oppfylt:** krever en testbruker som ikke er Alex, i ekte Excel, med pålogging gjennom Entra.
 
 ### Fase 3 – Admin og styring (3 uker)
 
-- [ ] SQL-redigering med testkjøring og forhåndsvisning
-- [ ] Parameter- og nøkkeltypeoppsett
-- [ ] Godkjenningsflyt: send, godkjenn, avvis, trekk tilbake
-- [ ] Tilgangsstyring på grupper
-- [ ] Logg med søk, filter og CSV-eksport
-- [ ] Enkel statistikk og avviksliste
+- [x] SQL-redigering med testkjøring og forhåndsvisning
+- [x] Parameter- og nøkkeltypeoppsett
+- [x] Godkjenningsflyt: send, godkjenn, avvis, trekk tilbake
+- [x] Tilgangsstyring på grupper
+- [x] Logg med søk, filter og CSV-eksport
+- [x] Enkel statistikk og avviksliste (avvik beregnes ved hver kjøring, B21)
+
+Fase 3 har ingen egen port; den er avsluttet med en porttest (Playwright) av hele flyten fra analytiker til logg.
 
 ### Fase 4 – Sikkerhet og leveranse (2–3 uker)
 
 - [ ] Entra ID med single sign-on, testet med MFA og i VDI
-- [ ] Hemmeligheter fra miljø eller hemmelighetslager
+- [ ] OAuth M2M med service principal for Databricks (B17), før noen kobler til et ekte arbeidsområde. Et personlig token er bare for utvikling mot test-arbeidsområdet
+- [ ] Hemmeligheter fra miljø eller hemmelighetslager. Fra miljøvariabler er gjort (V5, V32); støtte for et hemmelighetslager (for eksempel Key Vault) gjenstår
+- [ ] Alle GitHub Actions låst til commit-SHA og alle basisbilder til digest, med Dependabot eller Renovate (B13)
 - [ ] Revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder som ikke bryter kjeden (B14). Må være på plass før piloten
-- [ ] Bytte av HMAC-nøkkelen til revisjonsloggen (B15), for eksempel ved overgang til en ny periode (B14), uten at eldre perioder slutter å kunne verifiseres
-- [ ] Kontrollpunkter (antall rader og siste hash) jevnlig til kundens logginnsamling i sikker sone (B15), sammen med periodene, hvis det ikke er gjort i fase 3
+- [ ] Bytte av HMAC-nøkkelen til revisjonsloggen (B15), for eksempel ved overgang til en ny periode (B14), uten at eldre perioder slutter å kunne verifiseres. Rutinen må også si at listene med overvåkede nøkler må leses inn på nytt (B22)
+- [ ] Kontrollpunkter (antall rader og siste hash) jevnlig til kundens logginnsamling i sikker sone (B15), sammen med periodene. Ikke gjort i fase 3. De må dekke både revisjonsloggen og styringsloggen (B23), og verifiseringsteksten i admin-web må byttes når de finnes (V104)
 - [ ] Signert lisensfil, sjekket lokalt
 - [ ] Helm-chart for Kubernetes (AKS, OpenShift e.l.); Azure Container Apps som alternativ
-- [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline)
+- [ ] Installasjonspakke for miljøer uten internett (containerbilder til internt register, utrulling via kundens pipeline). Installasjonsveiledningen må si at laptopen må nå Microsofts CDN for `office.js` (B18), og at adresser og innlogging for tillegget settes ved oppstart (B20)
+- [ ] Utgivelse: signerte bilder, SBOM, GitHub Release med endringslogg og oppgraderingstest fra forrige versjon (B6)
 - [ ] Godkjenningspakke: arkitektur og dataflyt, trusselmodell, maler for ROS og DPIA, liste over programvareavhengigheter (SBOM) og driftsdokumentasjon
 - [ ] Sikkerhetsgjennomgang og ekstern pentest hvis budsjettet tillater det
 
