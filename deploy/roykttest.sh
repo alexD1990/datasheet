@@ -113,8 +113,8 @@ ok "/api/v1/meg: $meg"
 
 katalog=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/katalog") || feil "/api/v1/katalog svarer ikke"
 antall=$(printf '%s' "$katalog" | json_hent 'len(s)')
-[[ "$antall" == "3" ]] || feil "katalogen for saksbehandler har $antall spørringer, ventet 3: $katalog"
-ok "katalogen viser saksbehandler 3 spørringer"
+[[ "$antall" == "5" ]] || feil "katalogen for saksbehandler har $antall spørringer, ventet 5: $katalog"
+ok "katalogen viser saksbehandler 5 spørringer"
 id_for() { printf '%s' "$katalog" | json_hent "next(o['id'] for o in s if o['navn'] == '$1')"; }
 id_person=$(id_for "Person fra fødselsnummer")
 id_virksomhet=$(id_for "Virksomheter stiftet i en periode")
@@ -122,6 +122,9 @@ id_virksomhet=$(id_for "Virksomheter stiftet i en periode")
 fnr=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/katalog?nokkeltype=fnr" | json_hent '[o["navn"] for o in s]')
 [[ "$fnr" == "['Person fra fødselsnummer']" ]] || feil "katalogen filtrert på fnr: $fnr"
 ok "katalogen filtrert på fnr gir bare personberikelsen"
+orgnr=$(curl -sf -H "Authorization: Bearer $token" "$API/api/v1/katalog?nokkeltype=orgnr" | json_hent 'sorted(o["navn"] for o in s)')
+[[ "$orgnr" == "['Kontoer for organisasjonsnummer', 'Virksomhet fra organisasjonsnummer']" ]] || feil "katalogen filtrert på orgnr: $orgnr"
+ok "katalogen filtrert på orgnr gir kontoer og virksomhet"
 
 post "$token" "/api/v1/kjor/$id_virksomhet" '{"parametre": {"fra": "2000-01-01", "til": "2025-12-31", "orgform": "AS"}}'
 svar=$SVAR

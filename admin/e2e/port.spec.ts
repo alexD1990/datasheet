@@ -183,6 +183,6 @@ test("loggen og avvikene bruker lesbare tekster, og kjørings-ID-en er en lenke 
 
   // Versjonsnummer: demospørringen med én versjon står som v1, ikke som radens ID.
   await da.getByRole("link", { name: "Til godkjenning" }).click();
-  await expect(da.getByTestId("sporringer").locator("tr", { hasText: "Personer i en kommune" })).toContainText("v1 til godkjenning");
+  await expect(da.getByTestId("sporringer").locator("tr", { hasText: "Personer etter postnummer" })).toContainText("v1 til godkjenning");
   await da.context().close();
 });

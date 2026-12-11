@@ -105,7 +105,9 @@ test("flere treff per nøkkel fyller ingen verdier (B19)", async ({ page: side }
   await fyll(side, "A1", [["Organisasjonsnummer"], [ett], [flere]]);
   await marker(side, "A1:A3");
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveText(["Kontoer for organisasjonsnummer"]);
+  // Orgnr har to berikelser i demoen: kontoer (flere rader per nøkkel) og virksomhet (én rad).
+  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveCount(2);
+  await rute.getByLabel("Berikelse").selectOption({ label: "Kontoer for organisasjonsnummer" });
   await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 2");
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
   await expect(side.getByTestId("melding")).toContainText("1 med flere treff");
