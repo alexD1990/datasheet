@@ -821,6 +821,24 @@ Går noe galt: `docker compose -p datasheet-entra -f deploy/docker-compose.yml -
 - pytest med database og røyktesten (`deploy/roykttest.sh`), Playwright for tillegget: se «Kontroll».
 - Den kjørende Keycloak-miljøet ble tatt ned med `down -v` for å teste fra tomme volumer. Demodata ble laget på nytt av compose; det du hadde lagt inn selv i admin-web, er borte.
 
+### Oppsettet i Azure (gjort av Alex 2026-12-11)
+
+Tenanten er Alex' private Default Directory (Entra ID Free), knyttet til en privat Microsoft-konto, ikke arbeidsgiveren. Prøveperioden på Entra ID P1 kunne ikke aktiveres («Try / Buy» er grået ut), så miljøet bruker gratisnivået (V131).
+
+- [x] Grupper: Datasheet saksbehandlere, Datasheet analytikere, Datasheet dataansvarlige (Security, Assigned)
+- [x] Testbrukere: `sara`, `anders`, `dina`, hver i sin gruppe. Passordene er bare hos Alex. Første innlogging krever nytt passord og MFA
+- [x] Appregistrering «Datasheet API»: single tenant, `api://<klient-id>`, scope `Datasheet.Kjor`, groups-krav (Security groups, Group ID), `requestedAccessTokenVersion: 2`
+- [x] Appregistrering «Datasheet tillegg»: single tenant, SPA med `https://localhost:3000/taskpane.html` og `brk-multihub://localhost:3000`, delegert `Datasheet.Kjor` med admin-samtykke
+- [ ] SPA-adressen `http://localhost:8000/admin/` i «Datasheet tillegg» (for admin-web, V130)
+
+### Neste steg (stand ved slutten av 2026-12-11)
+
+1. Push `entra-testmiljo` og la CI kjøre pytest med database, røyktesten og Playwright (ble ikke kjørt i økten). Merge når den er grønn.
+2. Legg til `http://localhost:8000/admin/` i Azure, og gå gjennom sjekklisten over (steg 2–12) med Sara, Anders og Dina.
+3. Foreslått beslutning (utkast, ikke godkjent): **B25 – Port 2 deles i to.** *2a, teknisk:* innlogging med Entra virker ende til ende (token, `oid`, grupper, roller, logg), prøvd av Alex med testbrukere i en egen tenant. *2b, brukervennlighet:* en person uten SQL-kunnskap, som ikke er Alex og ikke en kollega hos arbeidsgiveren (for eksempel familie eller venner), beriker en liste med fødselsnumre på under ett minutt uten hjelp; Keycloak holder. *Hvorfor:* Alex har ingen ekte saksbehandler å teste med før arbeidsavtalen er avklart, og de to delene tester ulike ting. Ekte single sign-on (Excel logget inn med tenantkontoen) prøves først hos piloten (V133).
+4. Fase 4: start med loggperiodene (B14) og kontrollpunktene (B15, B23), som må være på plass før en pilot.
+5. Utenfor koden: arbeidsavtalen (bierverv, rettigheter), navnet Datasheet, OBI-kanalen og samtaler med saksbehandlere (se `docs/prosjektbeskrivelse.md`).
+
 ## Fase 4 – Sikkerhet og leveranse
 
 Status: ikke startet
