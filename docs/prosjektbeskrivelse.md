@@ -96,27 +96,56 @@ API-et kobler til som en egen databasebruker, `datasheet_api`, som ikke eier tab
 
 **Konvensjon for berikelse.** En berikelsesspørring tar inn listen `:nokler` og må returnere en kolonne `nokkel`. Da kan tillegget koble svaret tilbake til riktig rad. I Postgres brukes `= ANY(:nokler)`; for andre databaser deler API-et listen opp i bolker.
 
-**Endepunkter for Excel-tillegget**
+Alle ruter ligger under `/api/v1/` og krever et gyldig token, bortsett fra `helse`. Rollene (`analytiker`, `dataansvarlig`, `styring`) settes av kunden som grupper i oppsettet (`DATASHEET_ANALYTIKER_GRUPPER` og tilsvarende); en rute uten riktig rolle gir 403. Admin-web serveres av API-et under `/admin/` (utenfor `/api/v1/`) når `DATASHEET_ADMIN_MAPPE` er satt.
+
+**Endepunkter for Excel-tillegget og drift** (`api/app/main.py`)
 
 | Metode | Sti | Hva |
 | --- | --- | --- |
+| GET | `/api/v1/helse` | Svarer når metadatabasen svarer. Krever ikke token |
+| GET | `/api/v1/meg` | Hvem tokenet tilhører: `bruker_id`, navn, grupper og roller |
+| GET | `/api/v1/openapi.json` | API-beskrivelsen. Swagger UI og ReDoc er slått av (V8) |
 | GET | `/api/v1/katalog` | Spørringer brukeren har tilgang til |
-| GET | `/api/v1/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne |
-| GET | `/api/v1/katalog/{id}` | Én spørring med parameterskjemaet (brukes når en tabell oppdateres) |
-| POST | `/api/v1/kjor/{id}` | `{parametre, formaal}` → rader |
-| POST | `/api/v1/berik/{id}` | `{nokler, formaal}` → rader per nøkkel |
+| GET | `/api/v1/katalog?nokkeltype=fnr` | Berikelser som passer en markert kolonne (`fnr`, `orgnr` eller `kontonr`) |
+| GET | `/api/v1/katalog/{id}` | Én spørring med parameterskjemaet (brukes når en tabell oppdateres). 404 hvis brukeren ikke har tilgang |
+| POST | `/api/v1/kjor/{id}` | `{parametre, formaal}` → rader, `kolonnetyper` og `kjoring_id` |
+| POST | `/api/v1/berik/{id}` | `{nokler, parametre, formaal}` → rader per nøkkel og ugyldige nøkler med grunn (`parametre` er valgfri) |
 
-**Endepunkter for admin og styring**
+**Endepunkter for admin** (`api/app/admin.py`)
 
-| Metode | Sti | Hva |
-| --- | --- | --- |
-| POST/PUT | `/api/v1/admin/sporringer` | Opprette og endre utkast |
-| POST | `/api/v1/admin/sporringer/{id}/test` | Testkjøring med lav radgrense (logges) |
-| POST | `/api/v1/admin/versjoner/{id}/send`, `/godkjenn`, `/avvis` | Godkjenningsflyten |
-| PUT | `/api/v1/admin/tilganger/{id}` | Grupper, formålskrav og radgrense |
-| GET | `/api/v1/styring/logg` | Søk på bruker, spørring, periode; eksport til CSV |
-| GET | `/api/v1/styring/logg/verifiser` | Sjekker at hash-kjeden er hel |
-| GET | `/api/v1/styring/statistikk` | Bruk per spørring, bruker og uke |
+| Metode | Sti | Rolle | Hva |
+| --- | --- | --- | --- |
+| GET | `/api/v1/admin/koblinger` | analytiker eller dataansvarlig | Koblingene en spørring kan bruke (uten hemmelighetsnavn) |
+| GET | `/api/v1/admin/sporringer` | analytiker eller dataansvarlig | Alle spørringer med versjonsstatus |
+| GET | `/api/v1/admin/sporringer/{id}` | analytiker eller dataansvarlig | Én spørring med versjoner, parametere og tilganger |
+| POST | `/api/v1/admin/sporringer` | analytiker | Ny spørring med første utkast |
+| PATCH | `/api/v1/admin/sporringer/{id}` | analytiker | Beskrivelse og domene |
+| PUT | `/api/v1/admin/versjoner/{id}` | analytiker | Endre et utkast (SQL, parametere, nøkkeltype, dataklasse, kobling) |
+| POST | `/api/v1/admin/versjoner/{id}/ny-versjon` | analytiker | Nytt utkast som kopi av siste versjon |
+| DELETE | `/api/v1/admin/versjoner/{id}` | analytiker | Slett et utkast |
+| POST | `/api/v1/admin/versjoner/{id}/test` | analytiker eller dataansvarlig | Testkjøring med lav radgrense (logges som test) |
+| POST | `/api/v1/admin/versjoner/{id}/send` | analytiker | Send til godkjenning, med foreslåtte grupper |
+| POST | `/api/v1/admin/versjoner/{id}/trekk-tilbake` | analytiker | Trekk en versjon tilbake fra godkjenning |
+| POST | `/api/v1/admin/versjoner/{id}/godkjenn` | dataansvarlig | Godkjenn og publiser (ikke egen versjon) |
+| POST | `/api/v1/admin/versjoner/{id}/avvis` | dataansvarlig | Avvis med begrunnelse |
+| POST | `/api/v1/admin/versjoner/{id}/trekk` | dataansvarlig | Trekk en publisert versjon, med begrunnelse |
+| PUT | `/api/v1/admin/sporringer/{id}/tilganger` | dataansvarlig | Gruppe, formålskrav og radgrense |
+| DELETE | `/api/v1/admin/sporringer/{id}/tilganger/{ad_gruppe}` | dataansvarlig | Fjern en gruppes tilgang |
+
+**Endepunkter for styring** (`api/app/styring.py`). Hvert søk, hver eksport og hver verifisering logges i styringsloggen før svaret gis (B23).
+
+| Metode | Sti | Rolle | Hva |
+| --- | --- | --- | --- |
+| GET | `/api/v1/styring/logg` | styring | Søk på bruker, spørring, periode, status, nøkkel, test og `kjoring_id` |
+| GET | `/api/v1/styring/logg.csv` | styring | Samme søk som CSV for Excel |
+| GET | `/api/v1/styring/logg/verifiser` | styring | Sjekker at hash-kjedene i revisjonsloggen og styringsloggen er hele |
+| GET | `/api/v1/styring/statistikk` | styring | Bruk per spørring, bruker og uke |
+| GET | `/api/v1/styring/avvik` | styring eller dataansvarlig | Avvikslisten (standard: ubehandlede) |
+| POST | `/api/v1/styring/avvik/{id}/behandlet` | dataansvarlig | Marker et avvik som behandlet, med kommentar |
+| GET | `/api/v1/styring/overvakede-nokler` | dataansvarlig | Listene med overvåkede nøkler og antall |
+| POST | `/api/v1/styring/overvakede-nokler` | dataansvarlig | Legg nøkler til en liste |
+| DELETE | `/api/v1/styring/overvakede-nokler/{liste}` | dataansvarlig | Slett en liste |
+| GET | `/api/v1/styring/styringslogg` | styring | Hvem som har søkt i, eksportert og verifisert loggen |
 
 ## Sikkerhet og personvern
 
