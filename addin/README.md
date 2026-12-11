@@ -30,6 +30,13 @@ npx playwright test   # mot compose: docker compose -f ../deploy/docker-compose.
 
 `public/oppsett.json` peker på compose-miljøet (API på 8000, Keycloak på 8080).
 
+**Eget oppsett lokalt (f.eks. Entra):** finnes `addin/oppsett.local.json`, serverer `npm run dev` den som
+`/oppsett.json` i stedet. Filen står i `.gitignore` og i `.dockerignore`, og leses ved hvert kall.
+Samme format som `public/oppsett.json`; for Entra: `{"api": "http://localhost:8000", "palogging": "entra",
+"entra": {"klientId": "…", "autoritet": "https://login.microsoftonline.com/<tenant-id>", "apiScope": "api://<api-klient-id>/Datasheet.Kjor"}}`.
+Slett filen, så virker alt som før. Playwright ser bort fra filen (`DATASHEET_LOKALT_OPPSETT=0`), men gjenbruker
+en Vite-server som allerede går på port 3000; stopp den først. Se `deploy/README.md`, «Testmiljø med Entra».
+
 HTTPS (nødvendig for Excel): sett `DATASHEET_TLS_SERTIFIKAT` og `DATASHEET_TLS_NOKKEL` til et
 sertifikat Windows stoler på, og lag manifestet med `node scripts/lag-manifest.mjs https://localhost:3000`.
 
