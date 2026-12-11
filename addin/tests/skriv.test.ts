@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { iBolker, kolonnenavn, raderPerBolk, tolkAdresse } from "../src/bolker";
 import { FalskExcel } from "../src/excel/falsk";
+import { erstattMerknader } from "../src/excel/merknader";
 import { arknavn, erNokkelkolonne, forbered, kuttVedOrd, skrivOmrade, skrivTabell, tabellnavn, tekstkolonner, tilDagnummer, unikt } from "../src/excel/skriv";
 
 describe("bolker", () => {
@@ -158,9 +159,42 @@ describe("rad over markeringen og merknader", () => {
   it("merknader legges på celler", async () => {
     const x = new FalskExcel();
     x.fyll("Ark1", 0, 0, [["a"]]);
-    expect(await x.leggMerknader("Ark1", [{ rad: 0, kolonne: 0, tekst: "Fra «Spørring»" }])).toBe(1);
+    expect(await x.leggMerknader("Ark1", [{ rad: 0, kolonne: 0, tekst: "Fra «Spørring»" }])).toEqual({ lagt: 1, mangler: [] });
     expect(x.finnArk("Ark1").hent(0, 0)?.merknad).toBe("Fra «Spørring»");
     expect(x.finnArk("Ark1").verdi(0, 0)).toBe("a");
+  });
+
+  it("en merknad som ligger der fra før, erstattes, også etter at innholdet er tømt", async () => {
+    const x = new FalskExcel();
+    x.fyll("Ark1", 0, 0, [["navn"]]);
+    await x.leggMerknader("Ark1", [{ rad: 0, kolonne: 0, tekst: "Kjørings-ID: gammel" }]);
+    x.fyll("Ark1", 0, 0, [[""]]); // som Delete i Excel: innholdet går, merknaden blir
+    expect(x.finnArk("Ark1").hent(0, 0)?.merknad).toBe("Kjørings-ID: gammel");
+    x.fyll("Ark1", 0, 0, [["navn"]]);
+    expect(await x.leggMerknader("Ark1", [{ rad: 0, kolonne: 0, tekst: "Kjørings-ID: ny" }])).toEqual({ lagt: 1, mangler: [] });
+    expect(x.finnArk("Ark1").hent(0, 0)?.merknad).toBe("Kjørings-ID: ny");
+  });
+
+  it("en celle der merknaden ikke kan byttes, meldes som manglende uten å stoppe de andre", async () => {
+    const x = new FalskExcel();
+    x.fyll("Ark1", 0, 0, [["a", "b"]]);
+    x.merknadFeil.add("0,0");
+    const ut = await x.leggMerknader("Ark1", [{ rad: 0, kolonne: 0, tekst: "ny" }, { rad: 0, kolonne: 1, tekst: "ny" }]);
+    expect(ut).toEqual({ lagt: 1, mangler: [{ rad: 0, kolonne: 0, tekst: "ny" }] });
+    expect(x.finnArk("Ark1").hent(0, 1)?.merknad).toBe("ny");
+  });
+
+  it("erstattMerknader sletter den gamle når legging feiler etterpå", async () => {
+    const lager = new Map<string, string>([["0,0", "gammel"]]);
+    const ut = await erstattMerknader([{ rad: 0, kolonne: 0, tekst: "ny" }], {
+      slett: (m) => {
+        lager.delete(`${m.rad},${m.kolonne}`);
+        return Promise.resolve();
+      },
+      legg: () => Promise.reject(new Error("avvist")),
+    });
+    expect(ut).toEqual({ lagt: 0, mangler: [{ rad: 0, kolonne: 0, tekst: "ny" }] });
+    expect(lager.size).toBe(0);
   });
 
   it("det som limes inn rett under en tabell, blir en del av tabellen (som i Excel)", async () => {

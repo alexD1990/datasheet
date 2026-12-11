@@ -1,7 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { FalskExcel } from "../src/excel/falsk";
 import { skrivNokkelOverskrift } from "../src/excel/skriv";
-import { MarkeringsVakt, Minne } from "../src/markering";
+import { MarkeringsVakt, Minne, SisteValg } from "../src/markering";
+
+describe("SisteValg", () => {
+  it("husker siste valg per nøkkeltype", () => {
+    const v = new SisteValg();
+    v.sett("orgnr", 7);
+    v.sett("fnr", 3);
+    expect(v.hent("orgnr", [5, 7])).toBe(7);
+    expect(v.hent("fnr", [3])).toBe(3);
+    v.sett("orgnr", 5);
+    expect(v.hent("orgnr", [5, 7])).toBe(5);
+  });
+
+  it("gir ingenting uten valg, eller når valget ikke lenger finnes i listen", () => {
+    const v = new SisteValg();
+    expect(v.hent("orgnr", [5, 7])).toBeUndefined();
+    v.sett("orgnr", 7);
+    expect(v.hent("orgnr", [5, 6])).toBeUndefined();
+    expect(v.hent("kontonr", [7])).toBeUndefined();
+  });
+
+  it("tømmes", () => {
+    const v = new SisteValg();
+    v.sett("orgnr", 7);
+    v.tom();
+    expect(v.hent("orgnr", [7])).toBeUndefined();
+  });
+});
 
 describe("MarkeringsVakt", () => {
   it("sier fra når markeringen flytter seg, og bare da", async () => {

@@ -53,6 +53,12 @@ export interface Merknad {
   tekst: string;
 }
 
+export interface Merknadsutfall {
+  lagt: number;
+  /** Cellene som ikke har fått den nye merknaden (en eldre merknad er forsøkt slettet). */
+  mangler: Merknad[];
+}
+
 export interface ExcelFlate {
   lesMarkering(): Promise<Markering>;
   /** Adressen til markeringen, f.eks. «Ark1!A1:A5». Rimelig å kalle ofte; leser ingen verdier. */
@@ -63,8 +69,8 @@ export interface ExcelFlate {
   skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], formater: Kolonneformat[]): Promise<void>;
   /** Setter inn en hel tom rad foran `rad`; det som stod der, flyttes ned. */
   settInnRad(ark: string, rad: number): Promise<void>;
-  /** Legger merknader på celler. Gir antall som ble lagt på (0 hvis Excel ikke støtter merknader). */
-  leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number>;
+  /** Legger merknader på celler. En merknad som ligger der fra før, erstattes. `mangler` er cellene som ikke fikk den nye (alle hvis Excel ikke støtter merknader). */
+  leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<Merknadsutfall>;
   /** Kalles når markeringen endres. Gir en funksjon som fjerner lytteren. */
   vedMarkeringEndret(lytter: () => void): Promise<() => void>;
   /** Setter inn tomme kolonner foran `kolonne`; det som stod der, flyttes til høyre. */

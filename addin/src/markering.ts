@@ -52,3 +52,22 @@ export class Minne<T> {
     this.svar.clear();
   }
 }
+
+/** Siste valgte element per nøkkeltype i økten. Ligger bare i minnet. */
+export class SisteValg {
+  private readonly valg = new Map<string, number>();
+
+  sett(nokkel: string, id: number): void {
+    this.valg.set(nokkel, id);
+  }
+
+  /** Det husket valget hvis det fortsatt finnes i `ider`, ellers `undefined`. */
+  hent(nokkel: string, ider: readonly number[]): number | undefined {
+    const id = this.valg.get(nokkel);
+    return id !== undefined && ider.includes(id) ? id : undefined;
+  }
+
+  tom(): void {
+    this.valg.clear();
+  }
+}

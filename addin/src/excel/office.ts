@@ -9,10 +9,12 @@ import {
   type Kolonneformat,
   type Markering,
   type Merknad,
+  type Merknadsutfall,
   type Omrade,
   type TabellInfo,
   type TabellMetadata,
 } from "./flate";
+import { erstattMerknader } from "./merknader";
 import { unikt } from "./skriv";
 
 const MERKEFARGE = "#FDE2E1";
@@ -111,27 +113,41 @@ export class OfficeExcel implements ExcelFlate {
     });
   }
 
-  /** Merknader (ExcelApi 1.18) hvis de finnes, ellers kommentarer (1.10). Gir 0 hvis ingen av dem virker. */
-  async leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number> {
-    if (merknader.length === 0) return 0;
+  /**
+   * Merknader (ExcelApi 1.18) hvis de finnes, ellers kommentarer (1.10). En merknad som ligger i cellen fra før,
+   * slettes først, for Excel avviser ellers den nye. Uten støtte for noen av dem mangler alle cellene.
+   */
+  async leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<Merknadsutfall> {
+    if (merknader.length === 0) return { lagt: 0, mangler: [] };
     const bruker = Office.context.requirements.isSetSupported("ExcelApi", "1.18") ? "merknader" : Office.context.requirements.isSetSupported("ExcelApi", "1.10") ? "kommentarer" : null;
-    if (bruker === null) return 0;
-    let lagt = 0;
-    for (const m of merknader) {
-      try {
-        await Excel.run(async (ctx) => {
-          const a = ctx.workbook.worksheets.getItem(ark);
-          const celle = celleadresse(m.rad, m.kolonne);
-          if (bruker === "merknader") a.notes.add(celle, m.tekst);
-          else ctx.workbook.comments.add(`${ark.replace(/'/g, "''")}!${celle}`, m.tekst);
+    if (bruker === null) return { lagt: 0, mangler: [...merknader] };
+    const qualified = (m: Merknad): string => `${ark.replace(/'/g, "''")}!${celleadresse(m.rad, m.kolonne)}`;
+    return erstattMerknader(merknader, {
+      slett: (m) =>
+        Excel.run(async (ctx) => {
+          if (bruker === "merknader") {
+            const n = ctx.workbook.worksheets.getItem(ark).notes.getItemOrNullObject(celleadresse(m.rad, m.kolonne));
+            await ctx.sync();
+            if (!n.isNullObject) {
+              n.delete();
+              await ctx.sync();
+            }
+          } else {
+            try {
+              ctx.workbook.comments.getItemByCell(qualified(m)).delete();
+              await ctx.sync();
+            } catch {
+              // Ingen kommentar i cellen.
+            }
+          }
+        }),
+      legg: (m) =>
+        Excel.run(async (ctx) => {
+          if (bruker === "merknader") ctx.workbook.worksheets.getItem(ark).notes.add(celleadresse(m.rad, m.kolonne), m.tekst);
+          else ctx.workbook.comments.add(qualified(m), m.tekst);
           await ctx.sync();
-        });
-        lagt++;
-      } catch {
-        // Merknader er til hjelp og skal aldri stoppe skrivingen av dataene.
-      }
-    }
-    return lagt;
+        }),
+    });
   }
 
   vedMarkeringEndret(lytter: () => void): Promise<() => void> {

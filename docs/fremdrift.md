@@ -483,6 +483,18 @@ Hvert steg er én handling. **Forventet** sier hva som skal skje. Tallene (64, 3
 
 **Hvis noe ikke skjer:** noter stegnummeret og hva du så. Skjer det ingenting ved høyreklikk, åpner knappen «Datasheet» på fanen Data ruten? (Da er det manifestet eller `Office.actions.associate`.) Grønne trekanter («Tall lagret som tekst») i nøkkelkolonnene er kjent og kan ikke fjernes fra tillegget (V114).
 
+### Sjekk i Excel, runde 3: oppgaveruten husker berikelsen (2026-12-11)
+
+Ingen terminal. Bruk orgnr fra «Virksomheter stiftet i en periode» (2020 gir 5), og logg inn som `saksbehandler` i en ny økt.
+
+1. Hent «Virksomheter stiftet i en periode» (01.01.2020–31.12.2020), kopier A1:A6 til et nytt ark (A1) og marker A1:A6.
+2. Høyreklikk og velg «Berik kolonne (Datasheet)». **Forventet:** meldingen «Velg berikelse».
+3. Velg «Virksomhet fra organisasjonsnummer» i listen «Berikelse». Marker en tom celle, og marker så A1:A6 igjen. **Forventet:** «Virksomhet fra organisasjonsnummer» står valgt, ikke den første i listen.
+4. Trykk «Berik kolonne». **Forventet:** meldingen sier «Beriket med «Virksomhet fra organisasjonsnummer»», og B1:E1 har navn, orgform, bransje og poststed.
+5. Kopier A1:A6 til et nytt ark, marker dem, høyreklikk og velg «Berik kolonne (Datasheet)». **Forventet:** den samme berikelsen kjøres direkte, og meldingen nevner den ved navn.
+6. Trykk «Logg ut», logg inn igjen, marker A1:A6 og høyreklikk igjen. **Forventet:** «Velg berikelse» er tilbake.
+7. Marker B til E (de nye kolonnene) og trykk Delete. Berik A1:A6 på nytt, og hold musen over B1. **Forventet:** merknaden har den nye kjørings-ID-en (den fra meldingen i ruten), og ruten sier ikke at merknader mangler.
+
 ### Oppsummering
 
 Fase 2, delen uten Alex, er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). Tillegget har «Hent data» med parameterskjema, «Berik kolonne» fra oppgaveruten og høyreklikk, og «Oppdater». All Excel-kode ligger bak `ExcelFlate`, all pålogging bak `Palogging` (Keycloak testet ende til ende, Entra med falske svar). addin-web bygger tillegget selv og lager oppsett, manifest og CSP fra miljøet. API-et har fått CORS og `GET /api/v1/katalog/{id}`.
@@ -613,6 +625,8 @@ Valg:
 - V115 – I «Oppdater» er linjen under boksen «Hentet med Datasheet» (spørring, tid, formål) fjernet. Når tabellen er hentet med Datasheet, er linjen tom, og boksen vises (den lastes på nytt når fanen åpnes). Linjen står bare igjen for «Ingen tabell er markert» og «Tabellen er ikke hentet med Datasheet». Bør bli beslutning: nei
 - V116 – Demoen: «Personer på et poststed» (parameterne `poststed`, påkrevd, og `fodt_etter`, valgfri dato; dataklasse personopplysninger; krever formål; 5000 rader) og «Virksomhet fra organisasjonsnummer» (berikelse for orgnr med navn, orgform, bransje og poststed, én rad per nøkkel fordi orgnr er unikt; dataklasse intern; krever ikke formål; 5000 rader). Katalogen for saksbehandler har nå 5 spørringer (var 3). Utkastet og versjonen til godkjenning har fått nye navn, så de ikke forveksles med de publiserte: «Stiftelse og nedleggelse for organisasjonsnummer» (utkast, `orgnr` → `stiftet`, `opphort`) og «Personer etter postnummer» (til godkjenning, parameteren `postnr`). Poststedet i sjekklisten er «Sørli» (64 personer, 36 født etter 01.01.1980), og 2020 gir 5 virksomheter. Demoskriptet legger bare til det som mangler: i et volum fra før blir de gamle navnene stående ved siden av de nye. Bruk tomme volumer. Bør bli beslutning: nei
 - V117 – Vitest har ikke et DOM-miljø (ingen jsdom), og en ny avhengighet må godkjennes av kundens sikkerhetsfolk (V56). Logikken som trengs for punkt 2, 3 og 5 ligger derfor utenfor DOM-en (`MarkeringsVakt`, `Minne`, `skrivNokkelOverskrift` og `koble`) og er testet i Vitest; selve rute-oppførselen er testet i Playwright. I tillegg: hjelperen `fyll` i Playwright lukket «Skriv i arket»-feltet ved andre kall (attributtet `open` er en tom streng når det er satt); rettet.
+- V118 – Oppgaveruten husker siste valgte berikelse per nøkkeltype i økten (klassen `SisteValg` i `src/markering.ts`, bare i minnet). Valget huskes når brukeren endrer listen og når en berikelse kjøres, og tømmes ved innlogging og utlogging, som berikelsesminnet. Når listen bygges på nytt (ny markering, fanebytte, høyreklikk), velges den huskede berikelsen hvis den fortsatt finnes i listen, ellers den første. Høyreklikk kjører den huskede berikelsen direkte når det finnes flere; uten husket valg står «Velg berikelse» som før. Meldingen etterpå har «Beriket med «navn».» (i linjen under teksten) når nøkkeltypen har flere berikelser; med bare én er meldingen som før, siden det ikke er noe å velge mellom. Alternativer: huske valget i `sessionStorage` (overlever å lukke ruten; avvist fordi minnet skal følge økten som berikelsesminnet); alltid vise navnet i meldingen. Bør bli beslutning: nei
+- V119 – `leggMerknader` erstatter en merknad som ligger i cellen. Funn fra Alex' test i ekte Excel: etter at de nye kolonnene var tømt (Delete fjerner innholdet, ikke merknaden), feilet `add` for alle overskriftene, og arket viste kjørings-ID-en fra en eldre kjøring. Nå slettes den gamle først (`notes.getItemOrNullObject` for merknader, `comments.getItemByCell` for kommentarer), så legges den nye. Feiler det likevel for en celle, forsøkes den gamle slettet, og meldingen sier «Excel kunne ikke legge merknad på B1, C1 …; merknaden mangler der». Grensesnittet er endret: `leggMerknader` gir `{ lagt, mangler }` i stedet for et tall. Alternativer: la merknaden stå og bare melde feil (avvist: en gal kjørings-ID er verre enn ingen); fjerne merknader når kolonnene tømmes (kan ikke fanges opp i Office.js). Bør bli beslutning: nei
 
 Testtall (2026-12-11, etter punkt 2–9; kjørt som CI: `uv sync --frozen --all-extras`, og bare `DATASHEET_TEST_*` i miljøfilene til pytest):
 
@@ -627,6 +641,24 @@ Ikke kjørt eller verifisert:
 - **Ekte Excel:** ingenting av dette er prøvd i Excel. `markeringsadresse()` i `OfficeExcel` (`getSelectedRange().address`), `DocumentSelectionChanged` i oppgaveruten og at tilleggets egne skrivinger ikke teller som en ny markering (V110) er bare typesjekket, lintet og prøvd med den falske arbeidsboken. Se «Sjekk i Excel, runde 2».
 - **Uten nett** (`uten-nett.yml`) er ikke kjørt på nytt etter denne runden. Ingen kode som åpner forbindelser er endret.
 - **GitHub CI** er ikke kjørt (ikke pushet).
+
+Husk berikelse (branch `husk-berikelse`, 2026-12-11, V118):
+
+- [x] Husk siste valgte berikelse per nøkkeltype, velg den ved ny liste, høyreklikk kjører den direkte og sier hvilken
+- [x] Vitest (`SisteValg`, 84 tester i tillegget, var 81) og Playwright (ny test i `rettelser.spec.ts`)
+- [x] Sjekk i Excel, runde 3 (seks steg) under fase 2
+
+Testtall: ruff grønn. eslint, tsc og Vitest grønne: tillegget 84 tester, admin-web 16. Playwright mot compose fra tomme volumer (`down -v`, `up -d --build --wait`): tillegget 14 av 14, admin-web 3 av 3. pytest er ikke kjørt (ingen Python-kode er endret, og Postgres-containerne til CI var ikke oppe i økten).
+
+Rettelse: merknader som ligger i cellen fra før (V119):
+
+- [x] `leggMerknader` sletter en eksisterende merknad (eller kommentar) før den nye legges (`src/excel/merknader.ts`, brukt av `OfficeExcel`)
+- [x] Feiler det likevel, forsøkes den gamle slettet, og ruten nevner cellene som mangler merknad
+- [x] Den falske arbeidsboken avviser `add` på en celle med merknad, og beholder merknaden når innholdet tømmes (som Delete i Excel)
+- [x] Vitest (87 tester i tillegget, var 84) og Playwright (ny test i `rettelser.spec.ts`)
+- [x] Nytt steg 7 i «Sjekk i Excel, runde 3»
+
+Testtall: eslint og tsc grønne (tillegget og admin-web). Vitest: tillegget 87, admin-web 16. Playwright mot compose fra tomme volumer: tillegget 15 av 15, admin-web 3 av 3. pytest er ikke kjørt: ingen Python-kode er endret.
 
 ### Foreslåtte beslutninger
 
