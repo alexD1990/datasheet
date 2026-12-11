@@ -50,7 +50,7 @@ Spørringstjenesten står i sikker sone ved siden av datavarehuset, på samme m�
 
 &#91;embedded content: Datasheet-arkitektur · 3 brukerflater, 1 tjeneste, 2 databaser\]
 
-Excel-tillegget er HTML/JS som lastes fra kundens egen server og rulles ut sentralt via Microsoft 365-admin eller en delt nettverksmappe. Saksbehandlerens PC når API-et bare gjennom en sikker inngang og får bare svar på godkjente spørringer, aldri databasekoblingen. Analytiker og dataansvarlig jobber i sikker sone.
+Excel-tillegget er HTML/JS som lastes fra kundens egen server (`addin-web`) og rulles ut sentralt via Microsoft 365-admin eller en delt nettverksmappe. Det eneste tillegget laster utenfra, er `office.js` fra Microsofts CDN, og det skjer i Excel på laptopen, ikke i sikker sone (B18). Saksbehandlerens PC når API-et bare gjennom en sikker inngang og får bare svar på godkjente spørringer, aldri databasekoblingen. Analytiker og dataansvarlig jobber i sikker sone.
 
 ### Arbeidsdeling med kunden
 
@@ -59,7 +59,7 @@ Datasheet leverer API-et i sikker sone, Excel-tillegget, admin og styringsflate,
 - **Retning:** laptopen kaller inn gjennom kundens sikre inngang. API-et åpner aldri forbindelser ut av sonen.
 - **Eksisterende inngang:** målet er et nytt endepunkt bak inngangen etaten allerede bruker for OBI, eller for BI-verktøyet som erstatter det, ikke en ny tunnel.
 - **Hvem bruker hva hvor:** Excel-tillegget brukes fra laptopen. Admin-web og styringsflate brukes fra nettleseren i VDI, slik analytikere bruker Databricks i dag.
-- **Tilleggsfilene:** HTML/JS for tillegget inneholder ingen data og kan ligge på en vanlig intern webserver. Bare dataforespørslene går gjennom den godkjente åpningen.
+- **Tilleggsfilene:** HTML/JS for tillegget inneholder ingen data og kan ligge på en vanlig intern webserver. Bare dataforespørslene går gjennom den godkjente åpningen. Adresser og innlogging for tillegget settes av kunden ved oppstart (B20). Laptopen må kunne nå Microsofts CDN for `office.js`; kunder som stenger den, kan ikke bruke tillegget (B18).
 
 ### Drift hos en etat på Azure Databricks
 
@@ -94,7 +94,7 @@ Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus (mi
 
 API-et kobler til som en egen databasebruker, `datasheet_api`, som ikke eier tabellene. Den har bare `SELECT` og `INSERT` på `kjoring`, `godkjenning` og `styringslogg`, og bare de rettighetene på de andre tabellene som admin trenger (B9). Migreringene kjører med en annen bruker.
 
-**Konvensjon for berikelse.** En berikelsesspørring tar inn listen `:nokler` og må returnere en kolonne `nokkel`. Da kan tillegget koble svaret tilbake til riktig rad. I Postgres brukes `= ANY(:nokler)`; for andre databaser deler API-et listen opp i bolker.
+**Konvensjon for berikelse.** En berikelsesspørring tar inn listen `:nokler` og må returnere en kolonne `nokkel`. Da kan tillegget koble svaret tilbake til riktig rad. I Postgres brukes `= ANY(:nokler)`; i Databricks brukes `IN (:nokler)`, og API-et deler listen opp i bolker. Gir en nøkkel flere rader, fylles ingen verdier for den, og statuskolonnen sier «N treff – bruk Hent data»; rader settes aldri inn i brukerens ark (B19).
 
 Alle ruter ligger under `/api/v1/` og krever et gyldig token, bortsett fra `helse`. Rollene (`analytiker`, `dataansvarlig`, `styring`) settes av kunden som grupper i oppsettet (`DATASHEET_ANALYTIKER_GRUPPER` og tilsvarende); en rute uten riktig rolle gir 403. Admin-web serveres av API-et under `/admin/` (utenfor `/api/v1/`) når `DATASHEET_ADMIN_MAPPE` er satt.
 
@@ -151,16 +151,16 @@ Alle ruter ligger under `/api/v1/` og krever et gyldig token, bortsett fra `hels
 
 Sikkerheten er det kunden kjøper, så den bygges inn fra fase 1, ikke til slutt.
 
-- **SQL:** bare én `SELECT`/`WITH`-setning per spørring, kontrollert med en SQL-parser ved lagring. Parametere bindes alltid og limes aldri inn i teksten.
-- **Databasetilgang:** tjenestekontoen har bare lesetilgang, helst bare til views. I Databricks er dette en service principal med SELECT på godkjente views i Unity Catalog. Én konto per datadomene gir mindre skade om én lekker.
-- **Grenser:** tidsavbrudd per kjøring, radgrense per tilgang og en grense for antall kjøringer per bruker per time.
-- **Pålogging:** Entra ID (Microsoft 365) med kundens MFA, for eksempel Microsoft Authenticator. Tillegget bruker single sign-on, så brukeren slipper å logge inn på nytt. Ingen egen brukerdatabase.
-- **Rettigheter på radnivå:** brukerens identitet og enhet sendes som skjulte parametere (`:bruker`, `:bruker_enhet`), så analytikeren kan begrense hva spørringen returnerer.
-- **Revisjonslogg:** bare tillegg, med hash-kjede. Resultatdata lagres ikke (dataminimering).
-- **Avviksregler (enkle i MVP):** mange oppslag på kort tid, oppslag utenfor arbeidstid, oppslag på egne ansatte eller kjente personer hvis kunden har en slik liste.
+- **SQL:** bare én `SELECT`/`WITH`-setning per spørring, kontrollert med en SQL-parser ved lagring, ved publisering og ved hver kjøring. Parametere bindes alltid og limes aldri inn i teksten.
+- **Databasetilgang:** tjenestekontoen har bare lesetilgang, helst bare til views. I Databricks er dette en service principal med SELECT på godkjente views i Unity Catalog, som API-et logger inn med via OAuth M2M (B17). Én konto per datadomene gir mindre skade om én lekker.
+- **Grenser:** tidsavbrudd per kjøring, radgrense per tilgang, en grense for antall kjøringer per bruker per time og en egen grense for avviste forsøk, så loggen ikke kan fylles.
+- **Pålogging:** Entra ID (Microsoft 365) med kundens MFA, for eksempel Microsoft Authenticator. Tillegget bruker single sign-on, så brukeren slipper å logge inn på nytt. Ingen egen brukerdatabase. Identiteten er den stabile `bruker_id` fra tokenet (`oid` i Entra), og gruppene kommer fra tokenet; for mange grupper avvises kallet, aldri behandlet som en tom liste (B10).
+- **Rettigheter på radnivå:** brukerens stabile ID sendes som en skjult parameter (`:bruker`), så analytikeren kan begrense hva spørringen returnerer. Parameteren `:bruker_enhet` er ikke laget.
+- **Revisjonslogg:** bare tillegg, håndhevet av triggere i databasen og av en databasebruker uten eierrettigheter (B9). Hash-kjeden er HMAC-SHA256 med nøkkel fra kundens hemmelighetslager (B15). Resultatdata lagres ikke (dataminimering). Nøkler i en berikelse lagres normalisert i loggen (B14), så loggen er et register med personopplysninger og krever lagringstid og sletting av hele perioder (fase 4). Styring av loggen har en egen hash-kjede (B23).
+- **Avviksregler (enkle i MVP):** mange oppslag på kort tid, mange avviste forsøk, oppslag utenfor arbeidstid og oppslag på nøkler fra lister kunden selv legger inn (for eksempel ansatte), lagret bare som HMAC (B22). Reglene kjøres i API-et rett etter hver kjøring (B21).
 - **Kundens personvernvurdering (DPIA):** lever en ferdig beskrivelse av dataflyt, lagring og logging som kunden kan bruke i sin egen vurdering.
 
-**Klassifisering per spørring.** Dataansvarlig angir hvilken dataklasse hver spørring gir ut. Kundens godkjenning av kanalen gjelder bestemte dataklasser, og Datasheet avviser spørringer som ligger utenfor.
+**Klassifisering per spørring.** Hver spørringsversjon har en dataklasse, som dataansvarlig ser og godkjenner sammen med SQL-en. Kundens godkjenning av kanalen gjelder bestemte dataklasser. Hvilke klasser som er godkjent, settes av kundens drift i oppsettet (`DATASHEET_TILLATTE_DATAKLASSER`), ikke i admin-web, og Datasheet avviser kjøring og publisering av versjoner utenfor listen (B7, B12).
 
 ## Teknologivalg og repostruktur
 
@@ -173,25 +173,34 @@ Stacken holdes lik kontoscript der det går, så mest mulig kan gjenbrukes.
 | SQL-kontroll | sqlglot | Parser og sjekker SQL på tvers av dialekter |
 | Metadata | PostgreSQL + Alembic-migreringer | Samme som kontoscript |
 | Excel-tillegg | Office.js, TypeScript, Vite | Fungerer i Excel på PC, Mac og nett. Gjenbruker JS fra kontoscript |
-| Admin-web | TypeScript, Vite, enkel komponentbibliotek | Samme verktøy som tillegget |
+| Admin-web | TypeScript, Vite, CodeMirror 6 for SQL, uten rammeverk | Samme verktøy og samme pålogging som tillegget; få avhengigheter (V56, V87). Serveres av API-bildet under `/admin/` (B5) |
 | Pålogging i utvikling | Keycloak i docker compose | Står i for Entra ID lokalt; test også mot en ekte Entra-tenant |
 | Leveranse | Docker-bilder, docker compose, Helm-chart i fase 4 | Enkelt for utvikling, Kubernetes hos piloten |
-| Test | pytest, Playwright | API- og grensesnittester |
+| Test | pytest, Vitest, Playwright | API-, enhets- og grensesnittester |
 
 **Gjenbruk fra kontoscript:** `norsk.py` (MOD11 og normalisering av kontonumre) blir grunnlaget for nøkkeltypene. Den syntetiske generatoren blir et demo-datavarehus. Høyreklikk-logikken fra regnearket blir berikelsesflyten i tillegget.
 
 ```
 datasheet/
   api/app/
-    main.py            ruter
-    katalog.py         spørringer, versjoner, parametere
+    main.py            oppstart og ruter for tillegget (`/api/v1/`)
+    admin.py           ruter for admin (utkast, godkjenning, tilgang)
+    styring.py         ruter for styring (logg, statistikk, avvik)
+    adminweb.py        serverer admin-web under `/admin/`, med CSP
+    config.py          oppsett fra miljøvariabler
+    palogging.py       tokenkontroll (OIDC) og nøkkelsett
+    roller.py          roller fra grupper
+    katalog.py         spørringer, versjoner, parametere, godkjenning
+    sqlkontroll.py     SQL-kontroll med sqlglot
     kjoring.py         validering, binding, grenser, utføring
     tilgang.py         grupper, formålskrav
     logg.py            revisjonslogg med hash-kjede
+    styringslogg.py    styringsloggen med egen hash-kjede
+    avvik.py           avviksregler, kjøres etter hver kjøring
     nokkeltyper.py     fnr, orgnr, kontonr (fra norsk.py)
-    koblinger/         én modul per databasedialekt
-    lisens.py          signert lisensfil, sjekkes lokalt
-  addin/               Office.js-tillegg + manifest.xml
+    koblinger/         én modul per databasedialekt (postgres, databricks)
+    lisens.py          signert lisensfil, sjekkes lokalt (fase 4, ikke laget)
+  addin/               Office.js-tillegg, addin-web og manifest
   admin/               admin-web og styringsflate
   db/migrations/       Alembic
   demo/varehus/        syntetisk datavarehus (fra kontoscript)
