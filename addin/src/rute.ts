@@ -6,7 +6,7 @@ import { celleadresse } from "./bolker";
 import type { ExcelFlate, Markering, Merknad, TabellInfo, TabellMetadata } from "./excel/flate";
 import { arknavn, forbered, skrivNokkelOverskrift, skrivOmrade, skrivTabell, tabellnavn } from "./excel/skriv";
 import { forklar, type Forklaring } from "./feil";
-import { MarkeringsVakt, Minne } from "./markering";
+import { MarkeringsVakt, Minne, SisteValg } from "./markering";
 import { NOKKELNAVN, NOKKELNAVN_ENTALL } from "./nokkeltyper";
 import type { Oppsett } from "./oppsett";
 import { IkkeInnlogget, type Palogging } from "./palogging/flate";
@@ -115,6 +115,8 @@ export class Oppgaverute {
   private readonly vakt: MarkeringsVakt;
   /** Berikelsene per nøkkeltype, hentet én gang i økten. */
   private readonly berikelsesminne = new Minne<KatalogOppforing[]>();
+  /** Siste valgte berikelse per nøkkeltype i økten (V118). */
+  private readonly sisteBerikelse = new SisteValg();
 
   constructor(
     private readonly rot: HTMLElement,
@@ -147,6 +149,7 @@ export class Oppgaverute {
       this.visSkjema();
     });
     this.el<HTMLSelectElement>("berikelse").addEventListener("change", () => {
+      this.husk();
       this.visBerikelse();
     });
     this.el("kjor").addEventListener("click", () => void this.jobb(() => this.hentData()));
@@ -194,7 +197,7 @@ export class Oppgaverute {
     await this.jobb(async () => {
       this.vis("ok", { tittel: "Leser markeringen …", tekst: "", rad: "", kjoringId: null });
       if (!(await this.lesMarkering())) return;
-      if (this.berikelser.length > 1) {
+      if (this.berikelser.length > 1 && !this.husketBerikelse()) {
         this.vis("advarsel", {
           tittel: "Velg berikelse",
           tekst: `Det finnes ${String(this.berikelser.length)} berikelser for denne nøkkeltypen.`,
@@ -242,6 +245,7 @@ export class Oppgaverute {
     await this.a.palogging.loggUt();
     this.katalog = [];
     this.berikelsesminne.tom();
+    this.sisteBerikelse.tom();
     this.visInnlogging();
     this.skjulMelding();
   }
@@ -253,6 +257,7 @@ export class Oppgaverute {
     this.el("innhold").hidden = false;
     this.skjulMelding();
     this.berikelsesminne.tom();
+    this.sisteBerikelse.tom();
     await this.jobb(() => this.lastKatalog());
     this.planleggInfo(false);
   }
@@ -676,6 +681,8 @@ export class Oppgaverute {
     const velg = this.el<HTMLSelectElement>("berikelse");
     velg.replaceChildren();
     for (const o of this.berikelser) velg.append(new Option(o.navn, String(o.id)));
+    const husket = this.sisteBerikelse.hent(type, this.berikelser.map((o) => o.id));
+    if (husket !== undefined) velg.value = String(husket);
     if (this.berikelser.length === 0) {
       const tekst = `Du har ingen berikelser for ${NOKKELNAVN[type]}.`;
       if (stille) info.textContent = `${info.textContent} ${tekst}`;
@@ -705,6 +712,18 @@ export class Oppgaverute {
     this.oppdaterFormaalFelt();
   }
 
+  /** Husker den valgte berikelsen for nøkkeltypen i markeringen. */
+  private husk(): void {
+    const type = this.markering?.analyse.type;
+    const o = this.valgtBerikelse();
+    if (type && o) this.sisteBerikelse.sett(type, o.id);
+  }
+
+  private husketBerikelse(): boolean {
+    const type = this.markering?.analyse.type;
+    return !!type && this.sisteBerikelse.hent(type, this.berikelser.map((o) => o.id)) !== undefined;
+  }
+
   private valgtBerikelse(): KatalogOppforing | undefined {
     const id = Number(this.el<HTMLSelectElement>("berikelse").value);
     return this.berikelser.find((o) => o.id === id);
@@ -720,6 +739,7 @@ export class Oppgaverute {
       return;
     }
     const { markering: m, analyse } = valgt;
+    this.husk();
     if (valgt.tabellnavn !== null) {
       const ja = await this.bekreft(
         `Markeringen ligger i tabellen «${valgt.tabellnavn}», som er hentet med Datasheet. Trykker du «Oppdater» på tabellen senere, blir den erstattet, og kolonnene du legger til her kan bli overskrevet. Vil du berike likevel?`,
@@ -806,6 +826,7 @@ export class Oppgaverute {
       tittel: "Kolonnen er beriket",
       tekst: `${tekst.join(", ")}.`,
       rad: [
+        this.berikelser.length > 1 ? `Beriket med «${o.navn}».` : "",
         svar.some((s) => s.avkortet) ? "Svaret ble avkortet ved radgrensen; noen nøkler kan mangle treff." : "",
         settInnRad ? "Det er satt inn en overskriftsrad over markeringen." : "",
         skrevetNokkelOverskrift ? `«${nokkelOverskrift ?? ""}» er skrevet som overskrift over nøklene.` : "",

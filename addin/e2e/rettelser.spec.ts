@@ -1,6 +1,52 @@
 // Rettelser etter test i ekte Excel (2026-12-11): overskrifter, advarsler om tabellen og høyreklikkmenyen.
 import { expect, test } from "@playwright/test";
-import { celle, fyll, loggInn, marker, personFnr } from "./hjelp";
+import { celle, fyll, loggInn, marker, orgnrMedKontoer, personFnr } from "./hjelp";
+
+test("oppgaveruten husker valgt berikelse per nøkkeltype, og utlogging glemmer den", async ({ page: side }) => {
+  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  const rute = side.getByRole("complementary", { name: "Oppgaverute" });
+  const melding = side.getByTestId("melding");
+  const { ett } = orgnrMedKontoer();
+  const ANDRE = "Virksomhet fra organisasjonsnummer";
+  const meny = async (): Promise<void> => {
+    await side.evaluate(() => (window as unknown as { datasheetMeny: () => Promise<void> }).datasheetMeny());
+  };
+  await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 15");
+  await fyll(side, "A1", [["orgnr"], [ett]]);
+  await fyll(side, "F1", [["Notat"], ["noe annet"]]);
+
+  // Uten husket valg og med flere berikelser: «Velg berikelse».
+  await marker(side, "A1:A2");
+  await meny();
+  await expect(melding).toContainText("Velg berikelse");
+  await expect(celle(side, "B1")).toBeEmpty();
+
+  // Velg den andre, marker noe annet, og marker orgnr på nytt: den andre står valgt.
+  const liste = rute.getByLabel("Berikelse");
+  await liste.selectOption({ label: ANDRE });
+  await marker(side, "F1:F2");
+  await expect(rute.getByTestId("markering-info")).toContainText("Fant ingen");
+  await marker(side, "A1:A2");
+  await expect(rute.getByTestId("markering-info")).toContainText("Fant 1 organisasjonsnummer");
+  await expect(liste.locator("option:checked")).toHaveText(ANDRE);
+
+  // Etter at en er kjørt, kjører neste høyreklikk den samme direkte og sier hvilken.
+  await rute.getByRole("button", { name: "Berik kolonne" }).click();
+  await expect(melding).toContainText(`Beriket med «${ANDRE}»`);
+  await expect(celle(side, "B1")).toHaveText("navn");
+  await fyll(side, "H1", [["orgnr"], [ett]]);
+  await marker(side, "H1:H2");
+  await meny();
+  await expect(melding).toContainText(`Beriket med «${ANDRE}»`);
+  await expect(celle(side, "I1")).toHaveText("navn");
+
+  // Utlogging glemmer valget.
+  await rute.getByRole("button", { name: "Logg ut" }).click();
+  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  await marker(side, "A1:A2");
+  await meny();
+  await expect(melding).toContainText("Velg berikelse");
+});
 
 test("nye kolonner får alltid overskrift: tillegget spør om å sette inn en rad", async ({ page: side }) => {
   await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
