@@ -11,6 +11,12 @@ export const NOKKELNAVN: Record<Nokkeltype, string> = {
   kontonr: "kontonumre",
 };
 
+export const NOKKELNAVN_ENTALL: Record<Nokkeltype, string> = {
+  fnr: "fødselsnummer",
+  orgnr: "organisasjonsnummer",
+  kontonr: "kontonummer",
+};
+
 const KONTO_VEKTER = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
 const ORGNR_VEKTER = [3, 2, 7, 6, 5, 4, 3, 2];
 const FNR_VEKTER_1 = [3, 7, 6, 1, 8, 9, 4, 5, 2];

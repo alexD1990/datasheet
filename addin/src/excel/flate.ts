@@ -6,6 +6,9 @@
 
 export type Celleverdi = string | number | boolean | null;
 
+/** Hvordan en kolonne formateres når den skrives: tekst (nøkler, koder), ekte dato eller tidspunkt. */
+export type Kolonneformat = "standard" | "tekst" | "dato" | "tidspunkt";
+
 export interface Omrade {
   ark: string;
   rad: number;
@@ -36,14 +39,32 @@ export interface TabellMetadata {
   kjoringId: string;
   /** Tidspunktet for kjøringen, ISO 8601. */
   tid: string;
+  /** Antall rader i svaret og om det var avkortet (nye felt; mangler i eldre tabeller). */
+  antallRader?: number;
+  avkortet?: boolean;
+  /** Størrelsen på tabellen (med overskrift) da den ble skrevet sist. «Oppdater» advarer hvis den er endret. */
+  skrevet?: { rader: number; kolonner: number };
+}
+
+/** En merknad (note) på en celle, f.eks. hvor verdiene i en kolonne kommer fra. */
+export interface Merknad {
+  rad: number;
+  kolonne: number;
+  tekst: string;
 }
 
 export interface ExcelFlate {
   lesMarkering(): Promise<Markering>;
   lesOmrade(omrade: Omrade): Promise<Celleverdi[][]>;
-  /** Skriver verdiene i ett kall. `tekst[k]` sier om kolonne k skal formateres som tekst, så Excel
-   * ikke gjør «01019912345» om til et tall. */
-  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], tekst: boolean[]): Promise<void>;
+  /** Skriver verdiene i ett kall. `formater[k]` sier hvordan kolonne k formateres: tekst, så Excel
+   * ikke gjør «01019912345» om til et tall, eller dato (`dd.mm.åååå`; verdien er et Excel-dagnummer). */
+  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], formater: Kolonneformat[]): Promise<void>;
+  /** Setter inn en hel tom rad foran `rad`; det som stod der, flyttes ned. */
+  settInnRad(ark: string, rad: number): Promise<void>;
+  /** Legger merknader på celler. Gir antall som ble lagt på (0 hvis Excel ikke støtter merknader). */
+  leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number>;
+  /** Kalles når markeringen endres. Gir en funksjon som fjerner lytteren. */
+  vedMarkeringEndret(lytter: () => void): Promise<() => void>;
   /** Setter inn tomme kolonner foran `kolonne`; det som stod der, flyttes til høyre. */
   settInnKolonner(ark: string, kolonne: number, antall: number): Promise<void>;
   /** Merker celler synlig (lys rød bakgrunn), f.eks. ugyldige nøkler. */

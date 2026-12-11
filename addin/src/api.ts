@@ -23,6 +23,8 @@ export interface Kjoring {
   avkortet: boolean;
   antall_rader: number;
   ugyldige_nokler: { verdi: string; grunn: string }[] | null;
+  /** `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk` per kolonne. Mangler hos eldre API-er. */
+  kolonnetyper?: string[];
 }
 
 /** En feil fra API-et eller nettet. `status` er 0 når API-et ikke kunne nås. */

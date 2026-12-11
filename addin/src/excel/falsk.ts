@@ -6,7 +6,9 @@ import {
   tolkMetadata,
   type Celleverdi,
   type ExcelFlate,
+  type Kolonneformat,
   type Markering,
+  type Merknad,
   type Omrade,
   type TabellInfo,
   type TabellMetadata,
@@ -15,8 +17,17 @@ import { unikt } from "./skriv";
 
 export interface FalskCelle {
   verdi: Celleverdi;
-  tekstformat: boolean;
+  format: Kolonneformat;
   merket: boolean;
+  merknad?: string;
+}
+
+/** Excel-dagnummer til «dd.mm.åååå» (og klokkeslett for tidspunkt), slik Excel viser det. */
+function visDagnummer(n: number, format: Kolonneformat): string {
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86_400_000));
+  const to = (x: number): string => String(x).padStart(2, "0");
+  const dato = `${to(d.getUTCDate())}.${to(d.getUTCMonth() + 1)}.${String(d.getUTCFullYear())}`;
+  return format === "tidspunkt" ? `${dato} ${to(d.getUTCHours())}:${to(d.getUTCMinutes())}` : dato;
 }
 
 export class FalskArk {
@@ -31,16 +42,24 @@ export class FalskArk {
     return this.hent(rad, kolonne)?.verdi ?? null;
   }
 
-  sett(rad: number, kolonne: number, verdi: Celleverdi, tekstformat = false): void {
+  /** Verdien slik Excel viser den: datoer som dd.mm.åååå. */
+  vist(rad: number, kolonne: number): string {
+    const c = this.hent(rad, kolonne);
+    if (c?.verdi === null || c?.verdi === undefined) return "";
+    if (typeof c.verdi === "number" && (c.format === "dato" || c.format === "tidspunkt")) return visDagnummer(c.verdi, c.format);
+    return String(c.verdi);
+  }
+
+  sett(rad: number, kolonne: number, verdi: Celleverdi, format: Kolonneformat = "standard"): void {
     const gammel = this.hent(rad, kolonne);
     // Som Excel: uten tekstformat blir en tekst med bare sifre et tall (og ledende nuller forsvinner).
-    const lagret = !tekstformat && typeof verdi === "string" && /^-?\d+(\.\d+)?$/.test(verdi) ? Number(verdi) : verdi;
+    const lagret = format !== "tekst" && typeof verdi === "string" && /^-?\d+(\.\d+)?$/.test(verdi) ? Number(verdi) : verdi;
     if (lagret === null || lagret === "") {
       if (gammel?.merket) this.celler.set(`${rad},${kolonne}`, { ...gammel, verdi: null });
       else this.celler.delete(`${rad},${kolonne}`);
       return;
     }
-    this.celler.set(`${rad},${kolonne}`, { verdi: lagret, tekstformat, merket: gammel?.merket ?? false });
+    this.celler.set(`${rad},${kolonne}`, { verdi: lagret, format, merket: gammel?.merket ?? false, ...(gammel?.merknad ? { merknad: gammel.merknad } : {}) });
   }
 
   /** Antall rader og kolonner i bruk (fra A1). */
@@ -68,6 +87,7 @@ export class FalskExcel implements ExcelFlate {
   markering: Omrade = { ark: "Ark1", rad: 0, kolonne: 0, rader: 1, kolonner: 1 };
   private nesteId = 1;
   private lyttere: (() => void)[] = [];
+  private markeringslyttere = new Set<() => void>();
 
   /** Kalles etter hver endring (nettleservarianten tegner arbeidsboken på nytt). */
   vedEndring(lytter: () => void): void {
@@ -89,6 +109,45 @@ export class FalskExcel implements ExcelFlate {
     this.markering = omrade;
     this.aktivt = omrade.ark;
     this.endret();
+    this.markeringEndret();
+  }
+
+  private markeringEndret(): void {
+    for (const l of this.markeringslyttere) l();
+  }
+
+  vedMarkeringEndret(lytter: () => void): Promise<() => void> {
+    this.markeringslyttere.add(lytter);
+    return Promise.resolve(() => {
+      this.markeringslyttere.delete(lytter);
+    });
+  }
+
+  settInnRad(ark: string, rad: number): Promise<void> {
+    const a = this.finnArk(ark);
+    const flyttes = [...a.celler.entries()].filter(([n]) => Number(n.split(",")[0]) >= rad);
+    for (const [n] of flyttes) a.celler.delete(n);
+    for (const [n, c] of flyttes) {
+      const [r, k] = n.split(",").map(Number);
+      a.celler.set(`${(r ?? 0) + 1},${k ?? 0}`, c);
+    }
+    for (const t of this.tabeller.values()) {
+      if (t.omrade.ark !== ark) continue;
+      if (t.omrade.rad >= rad) t.omrade = { ...t.omrade, rad: t.omrade.rad + 1 };
+      else if (rad < t.omrade.rad + t.omrade.rader) t.omrade = { ...t.omrade, rader: t.omrade.rader + 1 };
+    }
+    this.endret();
+    return Promise.resolve();
+  }
+
+  leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number> {
+    const a = this.finnArk(ark);
+    for (const m of merknader) {
+      const c = a.hent(m.rad, m.kolonne);
+      a.celler.set(`${m.rad},${m.kolonne}`, { verdi: c?.verdi ?? null, format: c?.format ?? "standard", merket: c?.merket ?? false, merknad: m.tekst });
+    }
+    this.endret();
+    return Promise.resolve(merknader.length);
   }
 
   /** Skriver verdier som brukeren ville (ikke en del av ExcelFlate). */
@@ -99,6 +158,13 @@ export class FalskExcel implements ExcelFlate {
         a.sett(rad + i, kolonne + k, v);
       });
     });
+    // Som Excel: det som limes inn rett under en tabell, blir en del av tabellen (autoutvidelse).
+    for (const t of this.tabeller.values()) {
+      const o = t.omrade;
+      const bredde = Math.max(0, ...verdier.map((r) => r.length));
+      const overlapper = o.ark === ark && kolonne < o.kolonne + o.kolonner && kolonne + bredde > o.kolonne;
+      if (overlapper && rad === o.rad + o.rader) t.omrade = { ...o, rader: o.rader + verdier.length };
+    }
     this.endret();
   }
 
@@ -121,12 +187,12 @@ export class FalskExcel implements ExcelFlate {
     );
   }
 
-  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], tekst: boolean[]): Promise<void> {
+  skrivBolk(ark: string, rad: number, kolonne: number, verdier: Celleverdi[][], formater: Kolonneformat[]): Promise<void> {
     const a = this.finnArk(ark);
     this.skrivinger.push(verdier.reduce((s, r) => s + r.length, 0));
     verdier.forEach((r, i) => {
       r.forEach((v, k) => {
-        a.sett(rad + i, kolonne + k, v, tekst[k] ?? false);
+        a.sett(rad + i, kolonne + k, v, formater[k] ?? "standard");
       });
     });
     this.endret();
@@ -152,7 +218,7 @@ export class FalskExcel implements ExcelFlate {
     const a = this.finnArk(ark);
     for (const { rad, kolonne } of celler) {
       const c = a.hent(rad, kolonne);
-      a.celler.set(`${rad},${kolonne}`, { verdi: c?.verdi ?? null, tekstformat: c?.tekstformat ?? false, merket: true });
+      a.celler.set(`${rad},${kolonne}`, { verdi: c?.verdi ?? null, format: c?.format ?? "standard", merket: true, ...(c?.merknad ? { merknad: c.merknad } : {}) });
     }
     this.endret();
     return Promise.resolve();
@@ -170,6 +236,7 @@ export class FalskExcel implements ExcelFlate {
     this.aktivt = ark;
     this.markering = { ark, rad: 0, kolonne: 0, rader: 1, kolonner: 1 };
     this.endret();
+    this.markeringEndret();
     return Promise.resolve();
   }
 
