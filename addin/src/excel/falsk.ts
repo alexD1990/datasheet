@@ -1,5 +1,6 @@
 // En falsk arbeidsbok i minnet med samme grensesnitt som Excel. Brukes av testene og av
 // nettleservarianten (nettleser.html), som viser arbeidsboken som HTML.
+import { erstattMerknader } from "./merknader";
 import { celleadresse } from "../bolker";
 import {
   metadataNokkel,
@@ -9,6 +10,7 @@ import {
   type Kolonneformat,
   type Markering,
   type Merknad,
+  type Merknadsutfall,
   type Omrade,
   type TabellInfo,
   type TabellMetadata,
@@ -55,7 +57,8 @@ export class FalskArk {
     // Som Excel: uten tekstformat blir en tekst med bare sifre et tall (og ledende nuller forsvinner).
     const lagret = format !== "tekst" && typeof verdi === "string" && /^-?\d+(\.\d+)?$/.test(verdi) ? Number(verdi) : verdi;
     if (lagret === null || lagret === "") {
-      if (gammel?.merket) this.celler.set(`${rad},${kolonne}`, { ...gammel, verdi: null });
+      // Som Excel: å tømme innholdet (Delete) fjerner ikke merknaden i cellen.
+      if (gammel?.merket || gammel?.merknad) this.celler.set(`${rad},${kolonne}`, { ...gammel, verdi: null });
       else this.celler.delete(`${rad},${kolonne}`);
       return;
     }
@@ -140,14 +143,32 @@ export class FalskExcel implements ExcelFlate {
     return Promise.resolve();
   }
 
-  leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<number> {
+  /** Celler (`rad,kolonne`) der merknaden ikke kan slettes eller legges; for å prøve feilveien. */
+  readonly merknadFeil = new Set<string>();
+
+  /** Som Excel: å legge en merknad i en celle som har en fra før, feiler. Derfor slettes den gamle først. */
+  async leggMerknader(ark: string, merknader: readonly Merknad[]): Promise<Merknadsutfall> {
     const a = this.finnArk(ark);
-    for (const m of merknader) {
-      const c = a.hent(m.rad, m.kolonne);
-      a.celler.set(`${m.rad},${m.kolonne}`, { verdi: c?.verdi ?? null, format: c?.format ?? "standard", merket: c?.merket ?? false, merknad: m.tekst });
-    }
+    const nokkel = (m: Merknad): string => `${m.rad},${m.kolonne}`;
+    const ut = await erstattMerknader(merknader, {
+      slett: (m) => {
+        if (this.merknadFeil.has(nokkel(m))) return Promise.reject(new Error("kan ikke slettes"));
+        const c = a.hent(m.rad, m.kolonne);
+        if (c?.merknad !== undefined) {
+          if (c.verdi === null && !c.merket) a.celler.delete(nokkel(m));
+          else a.celler.set(nokkel(m), { verdi: c.verdi, format: c.format, merket: c.merket });
+        }
+        return Promise.resolve();
+      },
+      legg: (m) => {
+        const c = a.hent(m.rad, m.kolonne);
+        if (c?.merknad !== undefined || this.merknadFeil.has(nokkel(m))) return Promise.reject(new Error("cellen har en merknad fra før"));
+        a.celler.set(nokkel(m), { verdi: c?.verdi ?? null, format: c?.format ?? "standard", merket: c?.merket ?? false, merknad: m.tekst });
+        return Promise.resolve();
+      },
+    });
     this.endret();
-    return Promise.resolve(merknader.length);
+    return ut;
   }
 
   /** Skriver verdier som brukeren ville (ikke en del av ExcelFlate). */

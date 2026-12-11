@@ -158,3 +158,37 @@ test("høyreklikk «Berik kolonne» kjører berikelsen, eller sier hva som mangl
   await expect(celle(side, "B1")).toHaveText("fornavn");
   await expect(celle(side, "B2")).not.toBeEmpty();
 });
+
+test("berik på nytt etter at de nye kolonnene er tømt: merknaden får den nye kjørings-ID-en", async ({ page: side }) => {
+  await loggInn(side, "saksbehandler", "TEST_SAKSBEHANDLER_PASSORD");
+  const rute = side.getByRole("complementary", { name: "Oppgaverute" });
+  const melding = side.getByTestId("melding");
+  const { ett } = orgnrMedKontoer();
+  await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 16");
+  await fyll(side, "A1", [["orgnr"], [ett]]);
+  await marker(side, "A1:A2");
+  await rute.getByLabel("Berikelse").selectOption({ label: "Virksomhet fra organisasjonsnummer" });
+  const kjorId = async (): Promise<string> => {
+    const tittel = (await celle(side, "B1").getAttribute("title")) ?? "";
+    return /Kjørings-ID: ([0-9a-f-]{36})/.exec(tittel)?.[1] ?? "";
+  };
+
+  await rute.getByRole("button", { name: "Berik kolonne" }).click();
+  await expect(melding).toContainText("Kolonnen er beriket");
+  const forste = await kjorId();
+  expect(forste).not.toBe("");
+
+  // Som å markere B til E og trykke Delete: innholdet går, merknadene blir (som i Excel).
+  await fyll(side, "B1", [["", "", "", ""], ["", "", "", ""]]);
+  await expect(celle(side, "B1")).toBeEmpty();
+  await expect(celle(side, "B1")).toHaveAttribute("title", /Kjørings-ID: /);
+
+  await marker(side, "A1:A2");
+  await rute.getByRole("button", { name: "Berik kolonne" }).click();
+  await expect(melding).toContainText("Kolonnen er beriket");
+  await expect(melding).not.toContainText("merknad");
+  await expect(celle(side, "B1")).toHaveText("navn");
+  const andre = await kjorId();
+  expect(andre).not.toBe("");
+  expect(andre).not.toBe(forste);
+});

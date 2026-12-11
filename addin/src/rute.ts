@@ -815,7 +815,7 @@ export class Oppgaverute {
     // Hver overskrift sier hvor verdiene kommer fra (statuskolonnen kommer fra tillegget selv).
     const kilde = `Fra «${o.navn}»\nKjørings-ID: ${ider.join(", ")}`;
     const merknader: Merknad[] = (utfall.harStatus ? utfall.kolonner.slice(0, -1) : utfall.kolonner).map((_, j) => ({ rad: overskriftRad, kolonne: kol + j, tekst: kilde }));
-    const lagt = await this.a.excel.leggMerknader(m.ark, merknader);
+    const utfallMerknader = await this.a.excel.leggMerknader(m.ark, merknader);
     const tekst = [
       `${String(utfall.antallTreff)} med treff`,
       utfall.antallUtenTreff ? `${String(utfall.antallUtenTreff)} uten treff` : "",
@@ -830,7 +830,9 @@ export class Oppgaverute {
         svar.some((s) => s.avkortet) ? "Svaret ble avkortet ved radgrensen; noen nøkler kan mangle treff." : "",
         settInnRad ? "Det er satt inn en overskriftsrad over markeringen." : "",
         skrevetNokkelOverskrift ? `«${nokkelOverskrift ?? ""}» er skrevet som overskrift over nøklene.` : "",
-        merknader.length > 0 && lagt === 0 ? "Excel kunne ikke legge merknader på overskriftene; kjørings-ID-en står her og i loggen." : "",
+        utfallMerknader.mangler.length > 0
+          ? `Excel kunne ikke legge merknad på ${utfallMerknader.mangler.map((x) => celleadresse(x.rad, x.kolonne)).join(", ")}; merknaden mangler der (en gammel er forsøkt slettet). Kjørings-ID-en står her og i loggen.`
+          : "",
       ].filter(Boolean).join(" "),
       kjoringId: ider.join(", "),
     });
