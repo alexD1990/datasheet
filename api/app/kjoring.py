@@ -25,7 +25,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -61,6 +61,30 @@ class UgyldigParameter(ValueError):
     pass
 
 
+def kolonnetyper(kolonner: list[str], rader: list[tuple[Any, ...]] | list[list[Any]]) -> list[str]:
+    """Typen til hver kolonne, utledet av verdiene (første verdi som ikke er tom), ikke av plattformen,
+    så den er lik på alle koblinger: `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk`. En kolonne
+    uten verdier er `tekst`. Klienter bruker typen til å velge format (f.eks. ekte datoer i Excel)."""
+    typer: list[str] = []
+    for k in range(len(kolonner)):
+        typen = "tekst"
+        for rad in rader:
+            v = rad[k]
+            if v is None:
+                continue
+            if isinstance(v, bool):
+                typen = "boolsk"
+            elif isinstance(v, datetime):
+                typen = "tidspunkt"
+            elif isinstance(v, date):
+                typen = "dato"
+            elif isinstance(v, int | float | Decimal):
+                typen = "tall"
+            break
+        typer.append(typen)
+    return typer
+
+
 @dataclass
 class Svar:
     kjoring_id: uuid.UUID
@@ -69,6 +93,7 @@ class Svar:
     avkortet: bool
     antall_rader: int
     ugyldige_nokler: list[UgyldigVerdi] | None = field(default=None)
+    kolonnetyper: list[str] = field(default_factory=list)
 
 
 class Koblingslager:
@@ -385,6 +410,7 @@ class Kjoremotor:
             avkortet=resultat.avkortet,
             antall_rader=len(resultat.rader),
             ugyldige_nokler=ugyldige,
+            kolonnetyper=kolonnetyper(resultat.kolonner, resultat.rader),
         )
 
     def _etter(self, kjoring_id: uuid.UUID, test: bool) -> None:

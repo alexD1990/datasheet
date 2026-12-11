@@ -104,6 +104,8 @@ class KjoringUt(BaseModel):
     avkortet: bool
     antall_rader: int
     ugyldige_nokler: list[UgyldigNokkelUt] | None = None
+    # Tillegg i v1 (eldre klienter ignorerer feltet): `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk`.
+    kolonnetyper: list[str] = Field(default_factory=list)
 
 
 def _ut(svar: Svar) -> KjoringUt:
@@ -113,6 +115,7 @@ def _ut(svar: Svar) -> KjoringUt:
         rader=jsonable_encoder(svar.rader),
         avkortet=svar.avkortet,
         antall_rader=svar.antall_rader,
+        kolonnetyper=svar.kolonnetyper,
         ugyldige_nokler=None
         if svar.ugyldige_nokler is None
         else [UgyldigNokkelUt(verdi=u.verdi, grunn=u.grunn) for u in svar.ugyldige_nokler],
