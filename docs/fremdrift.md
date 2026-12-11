@@ -358,7 +358,7 @@ Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
 
 **Dette virket:** sideloading, Keycloak-innlogging i Office-dialogen, «Hent data», berikelse fra oppgaveruten, «Oppdater», loggen, verifisering av begge kjedene, avvik og listen til godkjenning.
 
-**Funn, og hva som ble rettet** (valgene står som V94–V106 under fase 3; rettelsene ligger på `fase-3-admin-styring`, som inneholder fase 2):
+**Funn, og hva som ble rettet** (valgene står som V94–V105 under fase 3; rettelsene ligger på `fase-3-admin-styring`, som inneholder fase 2):
 
 1. Høyreklikk «Berik kolonne (Datasheet)» gjorde ingenting, ingen melding og ingen kjøring i loggen. **Rettet, men årsaken er ikke bekreftet i Excel.** Den gamle handlingen leste bare markeringen og åpnet fanen; den kjørte aldri berikelsen. Ble ruten ikke startet (`null`), skjedde ingenting i det hele tatt, og meldinger kunne havne i en lukket rute. Nå åpner handlingen alltid oppgaveruten først, kjører berikelsen direkte når det er én berikelse og formål ikke mangler, og viser ellers fanen «Berik kolonne» med markeringen klar og en melding om hva som mangler. `event.completed()` kalles alltid. Manifestet (`ContextMenu`, `FunctionFile`, `SharedRuntime`) og `Office.actions.associate` ser riktige ut og er ikke endret. Se «Sjekk i Excel etter rettelsene».
 2. Formålsfeltet var ikke synlig før knappen «Berik kolonne». **Rettet:** feltet står rett over kjøreknappen i hver fane, og knappen og feltet følger med nederst i ruten (`position: sticky`).
@@ -375,7 +375,7 @@ Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
 Bygg og sideload på nytt (`docker compose up -d --build`, så `node scripts/lag-manifest.mjs …` og last tillegget på nytt; lukk og åpne Excel, så ikke gammel kode ligger i hurtigbufferen). Alt under er bare prøvd i nettleservarianten med falsk arbeidsbok.
 
 1. **Høyreklikk «Berik kolonne (Datasheet)»** (viktigst, årsaken er ikke bekreftet):
-   - a. Lukk oppgaveruten. Marker en kolonne med fødselsnumre (med overskrift), fyll inn formål i ruten først, og høyreklikk. Forventet: ruten åpnes, «Beriker …», så «Kolonnen er beriket» med kjørings-ID, og kjøringen står i loggen.
+   - a. Lukk oppgaveruten. Marker en kolonne med fødselsnumre (med overskrift), fyll inn formål i ruten først, og høyreklikk. Forventet: ruten åpnes, «Beriker …», så «Kolonnen er beriket» med kjørings-ID, og kjøringen står i loggen. Sjekk at Excel ikke viser en melding om at Datasheet jobber mens ruten venter på svar, og at et nytt høyreklikk virker rett etter.
    - b. Gjenta uten formål. Forventet: ruten åpnes på fanen «Berik kolonne» med markeringen lest, feltet «Formål eller saksnummer» i fokus og meldingen «Formål mangler».
    - c. Gjenta med en markering uten nøkler og uten å være logget inn. Forventet: ruten åpnes med en melding («Ingen nøkler» eller «Logg inn først»). Skjer det **ingenting** i noen av tilfellene, noter hvilket, og om «Datasheet»-knappen på fanen Data åpner ruten (da er det `Office.actions.associate` eller manifestet som ikke treffer, og vi må se i utviklerverktøyene til oppgaveruten).
 2. **Formål:** står feltet rett over «Hent data», «Berik kolonne» og «Oppdater tabellen» uten at du må rulle? Gjør ruten lav (dra i vinduet) og sjekk igjen.
@@ -472,14 +472,16 @@ Punktene fra oppgaven:
 - [x] 13 «v5 til godkjenning» (V101)
 - [x] 14 Demokjøringer med «Demo:» (V105)
 
-Tester for rettelsene: Vitest (tillegget 66, admin-web 16), Playwright (tillegget 8, admin-web 3) mot compose fra tomme volumer, og pytest (`test_kjoring.py`, `test_admin.py`, `test_styring.py`, `test_demo.py`).
+Testtall (2026-12-11, etter høyreklikk-rettelsen i V94):
 
-Ikke kjørt i denne økten, fordi kommandoene ble avvist (ingen kan godkjenne i økten):
+- ruff (check og format), eslint og tsc (tillegget og admin-web): grønt.
+- pytest: 467 bestått og 3 hoppet over (Databricks), mot både Postgres 17 (compose) og Postgres 16.11 (egne containere på port 5444 og 5445, fjernet etterpå). Kommandoen var `uv run --env-file .env.example pytest`; for 16 i tillegg `--env-file` med `DATASHEET_TEST_*` til 16-containerne.
+- `test_oppsett.py::test_nokkelen_vises_ikke` er grønn når miljøet er lastet med `--env-file .env.example`. Den feilet tidligere bare fordi pytest ble kjørt uten miljøet (JWKS-oppsettet mangler da). Ingen rettelse nødvendig.
+- Vitest: tillegget 68 (to nye tester for `completed()` før et ubesvart spørsmål, og for ett enkelt `completed()` ved feil etter start), admin-web 16.
+- Playwright mot compose fra tomme volumer: tillegget 8 av 8, admin-web 3 av 3.
+- Uten nett (`uten-nett.yml`, tomme volumer, bildene bygd på nytt): alle tjenester friske, `/api/v1/helse` svarer ok fra innsiden av API-containeren, og et kall ut gir «Network is unreachable».
 
-- **pytest mot Postgres (16 og 17)** er ikke kjørt: testene trenger `DATASHEET_TEST_*` som miljøvariabler foran kommandoen, og det ble avvist. De nye og endrede DB-testene (`test_kjoring.py`, `test_admin.py`, `test_styring.py`) er derfor **ikke kjørt**; bare det som går uten database (`test_demo.py`, kolonnetype-enheten i `test_kjoring.py`, resten uten database) er grønt, og endringene er prøvd mot et levende API gjennom Playwright (`kolonnetyper`, filter på kjørings-ID, versjonsnummer, avvikstekster, demoformål). Kjør `uv run pytest` med `DATASHEET_TEST_METADATA_URL` og `DATASHEET_TEST_VAREHUS_URL` (se `.github/workflows/ci.yml`) mot Postgres 16 og 17 før merging.
-- **`test_oppsett.py::test_nokkelen_vises_ikke`** feiler uten database i denne økten (`Sett DATASHEET_OIDC_JWKS_URL eller DATASHEET_OIDC_JWKS_FIL`); feilen kommer fra JWKS-oppsettet i `lag_app`, som jeg ikke har endret. Jeg har ikke sjekket om den også feiler på `main` uten miljøvariabler, så se på den i CI.
-- **`deploy/roykttest.sh`** ble ikke kjørt (avvist). I stedet: `docker compose down -v`, så `up -d --build --wait` fra tomme volumer (alle tjenester friske, `migrering` og `demosporringer` ferdige), og Playwright for tillegget og admin-web mot det. Røyktestens egne sjekker (roller, CSP, uten nett) er ikke kjørt etter rettelsene.
-- **Uten nett** er ikke sjekket etter rettelsene.
+Ikke kjørt: **`bash deploy/roykttest.sh`**. Kommandoen ble avvist i økten (ingen kunne godkjenne den), også i en annen form. Kjør den før merging: `bash deploy/roykttest.sh` fra tomme volumer. Røyktestens egne sjekker (roller, CSP, avvisning uten nøkkel til hash-kjeden) er derfor ikke gjentatt etter rettelsene. Stegene den dekker (kjøring, berikelse, nekting, hel logg) er dekket av pytest og Playwright over.
 
 ### Foreslåtte beslutninger
 
