@@ -2,6 +2,7 @@
 // samme kjøretid som oppgaveruten.
 import "./stil.css";
 import { OfficeExcel } from "./excel/office";
+import { registrerHandlinger } from "./meny";
 import { hentOppsett } from "./oppsett";
 import { lagPalogging } from "./palogging/velg";
 import { officeDialog } from "./palogging/vindu";
@@ -30,10 +31,5 @@ async function start(): Promise<Oppgaverute | null> {
 
 void Office.onReady(() => {
   const rute = start();
-  Office.actions.associate("berikKolonne", (event: Office.AddinCommands.Event) => {
-    void Office.addin.showAsTaskpane();
-    void rute.then((r) => r?.berikFraMeny()).finally(() => {
-      event.completed();
-    });
-  });
+  registrerHandlinger(Office.actions, () => rute, () => Office.addin.showAsTaskpane());
 });
