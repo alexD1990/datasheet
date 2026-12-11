@@ -77,17 +77,22 @@ Etter migreringen fra Oracle strekker sikker sone seg inn i etatens private Azur
 
 ## Datamodell og API
 
-Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus. Sju tabeller dekker MVP-en:
+Metadata ligger i en egen Postgres-database, adskilt fra kundens datavarehus (minst PostgreSQL 16, B11). Ti tabeller dekker MVP-en. De lages av migreringene `0001`–`0005` i `db/migrations/versions/`; `id` er løpenummer i alle tabeller, og `opprettet` er satt av databasen.
 
 | Tabell | Viktigste felter | Merknad |
 | --- | --- | --- |
-| `sporring` | id, navn, beskrivelse, domene, eier | Den stabile identiteten |
-| `sporring_versjon` | sporring\_id, versjon, sql, kobling\_id, status, inn\_nokkeltype, dataklasse, opprettet\_av, godkjent\_av | Status: utkast → til godkjenning → publisert → trukket. Låst når publisert |
-| `parameter` | versjon\_id, navn, type, påkrevd, er\_liste, beskrivelse | Typer: tekst, tall, dato, fnr, orgnr, kontonr |
-| `tilgang` | sporring\_id, ad\_gruppe, krever\_formaal, maks\_rader | Tilgang gis til grupper, aldri enkeltpersoner |
-| `kobling` | id, navn, dialekt, hemmelighet\_ref | Passord ligger i hemmelighetslager, ikke i tabellen |
-| `kjoring` | tid, bruker, versjon\_id, parametre, formaal, antall\_rader, varighet\_ms, status, forrige\_hash, hash | Bare tillegg, aldri endring. Hash-kjede avslører sletting |
-| `avvik` | kjoring\_id, regel, alvorlighet, behandlet\_av | Fylles av enkle avviksregler |
+| `sporring` | id, navn, beskrivelse, domene, eier, opprettet | Den stabile identiteten. Navnet endres ikke etter opprettelsen |
+| `sporring_versjon` | id, sporring\_id, versjon, sql, kobling\_id, status, inn\_nokkeltype, dataklasse, opprettet\_av, godkjent\_av, godkjent | Status: utkast → til\_godkjenning → publisert → trukket. Låst fra `til_godkjenning`, og ingen kan godkjenne sin egen versjon (B9). Høyst én publisert versjon per spørring. `dataklasse` er fri tekst som må stå på listen i driftsoppsettet (B12). `opprettet_av` og `godkjent_av` er `bruker_id` fra tokenet (B10) |
+| `parameter` | id, versjon\_id, navn, type, pakrevd, er\_liste, beskrivelse | Typer: tekst, tall, dato, fnr, orgnr, kontonr. Låst sammen med versjonen |
+| `tilgang` | id, sporring\_id, ad\_gruppe, visningsnavn, krever\_formaal, maks\_rader | Tilgang gis til grupper, aldri enkeltpersoner. `ad_gruppe` er gruppens objekt-ID fra tokenet; `visningsnavn` brukes bare i admin-web (B10). Med flere grupper gjelder den høyeste radgrensen, og formål kreves hvis minst én gruppe krever det (B16) |
+| `kobling` | id, navn, dialekt, hemmelighet\_ref, opprettet | `hemmelighet_ref` er *navnet* på miljøvariabelen med adressen og tjenestekontoen (må starte med `DATASHEET_KOBLING_`, V32). Passordet ligger aldri i tabellen |
+| `kjoring` | id, kjoring\_id (UUID), tid, bruker\_id, bruker, versjon\_id, parametre, formaal, antall\_rader, varighet\_ms, status, grunn, sql\_hash, test, hash\_versjon, forrige\_hash, hash | Revisjonsloggen: bare tillegg, aldri endring (triggere, B9). Alle kjøringer logges, også avviste (`grunn`) og testkjøringer (`test`). `parametre` har de normaliserte nøklene (B14). `hash` er HMAC-SHA256 i en kjede (B15), og `hash_versjon` sier hvilket utvalg av felt hashen dekker. Resultatdata lagres aldri |
+| `avvik` | id, kjoring\_id, regel, alvorlighet, bruker\_id, beskrivelse, opprettet, behandlet\_av, behandlet, behandlet\_kommentar | Fylles av avviksreglene ved hver kjøring (B21). Kan bare behandles, én gang, og ikke slettes |
+| `godkjenning` | id, versjon\_id, hendelse, bruker\_id, bruker, begrunnelse, foreslatte\_grupper, tid | Hendelsene sendt, trukket\_tilbake, godkjent, avvist og trukket. Bare tillegg (V76) |
+| `styringslogg` | id, tid, bruker\_id, bruker, handling, detaljer, antall\_rader, hash\_versjon, forrige\_hash, hash | Hvem som har søkt i, eksportert eller verifisert loggen, behandlet avvik og endret overvåkede nøkler. Egen hash-kjede med samme nøkkel (B23). Bare tillegg |
+| `overvaket_nokkel` | id, nokkeltype, nokkel\_hash, liste, opprettet\_av, opprettet | Lister med nøkler (for eksempel ansatte) som gir avvik ved oppslag. Lagres bare som HMAC av den normaliserte nøkkelen (B22) |
+
+API-et kobler til som en egen databasebruker, `datasheet_api`, som ikke eier tabellene. Den har bare `SELECT` og `INSERT` på `kjoring`, `godkjenning` og `styringslogg`, og bare de rettighetene på de andre tabellene som admin trenger (B9). Migreringene kjører med en annen bruker.
 
 **Konvensjon for berikelse.** En berikelsesspørring tar inn listen `:nokler` og må returnere en kolonne `nokkel`. Da kan tillegget koble svaret tilbake til riktig rad. I Postgres brukes `= ANY(:nokler)`; for andre databaser deler API-et listen opp i bolker.
 
