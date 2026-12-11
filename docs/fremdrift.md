@@ -702,6 +702,48 @@ Fase 3 er ferdig på `fase-3-admin-styring` (ikke merget, ikke pushet). Branchen
 
 Porten er oppfylt. Ruff er grønn. pytest gir 464 bestått og 3 hoppet over (Databricks), mot både Postgres 17 og 16. ESLint, `tsc` og Vitest er grønne for tillegget (46 tester) og admin-web (13 tester), og begge bygger. Playwright går gjennom mot compose: tillegget (5 tester) og porttesten for admin-web (2 tester). Porttesten går gjennom hele flyten: analytiker lager en berikelse, testkjører og sender; dataansvarlig godkjenner med SQL, testresultat og foreslåtte grupper side om side og gir saksbehandlere tilgang; saksbehandler kjører via API-et; dataansvarlig finner kjøringen i loggen, eksporterer CSV, verifiserer begge kjedene, behandler avviket og ser at søkene er logget. Testen viser også at analytikeren ikke kan godkjenne og at saksbehandleren verken når admin eller styring. Røyktesten går gjennom fra tomme volumer, nå med roller, demodata, styringslogg og admin-web med CSP. Uten nett virker admin- og styringsrutene, og et kall ut stoppes.
 
+## Dokumentasjon
+
+Branch `oppdater-prosjektbeskrivelse` (laget fra `main`, 2026-12-11; ikke merget, ikke pushet). `docs/prosjektbeskrivelse.md` var ikke oppdatert siden 10.12 og er nå ført fram til dagens status. Visjonen, problemet, målgruppen og de fem prinsippene er ikke rørt. Valgene under er tatt uten å spørre (på instruks) og kan endres. Ingen av dem rører de ufravikelige reglene.
+
+- [x] 1 Seksjonen «Status» etter sammendraget (V120)
+- [x] 2 Byggeplanen avhaket etter fase 0–3, og fase 4-punktene fra B13 og B17 lagt inn (V121)
+- [x] 3 Datamodellen gjort lik migreringene `0001`–`0005` (V122)
+- [x] 4 Endepunktene gjort lik rutene i `api/app/` (V123)
+- [x] 5 Resten av dokumentet sjekket mot B1–B24 (V124)
+- [x] 6 Risikoer og neste steg (V125)
+- [x] 7 Henvisninger til filer, B-numre og V-numre sjekket med et skript: alle finnes
+
+Valg:
+
+- V120 – «Status» har dato 2026-12-11, sier at fase 0, 1 og 3 er ferdige og at fase 2 er bygget men ikke avsluttet, lister portene (1 oppfylt, 2 ikke oppfylt, 3 hører til fase 4) og nevner det som står i veien for Port 2: Entra-tenant med appregistreringer og en testbruker som ikke er Alex. Ingen testtall. Alternativer: ha fase 2 som «ferdig». Hvorfor: Port 2 er ikke oppfylt, og det skal ikke se ut som om den er det. Bør bli beslutning: nei
+- V121 – Avhaking: fase 3 er helt avhaket. Fase 0 har ett punkt uavhaket (CI: skrevet og actionlint-grønn, men aldri kjørt på GitHub). Fase 1 har ett uavhaket (Databricks: bare enhetstester og token i adressen; B17). Fase 2 har to uavhaket: Entra (bare falske MSAL-svar, V68) og høyreklikk («Berik kolonne»; rettet i V94 og V118, men ikke bekreftet i Excel). Hver portlinje sier om porten er oppfylt. Fase 3 har ingen port i planen; det står nå. Nye punkter i fase 4: OAuth M2M for Databricks (B17), låsing av actions og basisbilder (B13), og utgivelse med signering, SBOM og oppgraderingstest (B6). B14- og B15-punktene fantes fra før; de er utvidet med B22 (rutine for nøkkelbytte), B23 (kontrollpunkter for begge kjeder) og V104 (verifiseringsteksten), og installasjonspunktet med B18 og B20. Punktet om hemmeligheter står uavhaket: miljøvariabler er gjort (V5, V32), hemmelighetslager ikke. Alternativer: avhake CI-punktet fordi workflowen finnes. Hvorfor: det er ikke prøvd der det skal kjøre. Bør bli beslutning: nei
+- V122 – Datamodellen er lest fra migreringene, ikke fra koden. «Sju tabeller» er blitt «Ti tabeller»: `godkjenning`, `styringslogg` og `overvaket_nokkel` er nye (migrering `0005`). Nye felt som er tatt med: `tilgang.visningsnavn`, `kjoring.kjoring_id`, `bruker_id`, `sql_hash`, `grunn`, `test`, `hash_versjon`, og utvidelsene av `avvik` (`bruker_id`, `beskrivelse`, `behandlet_kommentar`). `pakrevd` skrives uten æ, som i migreringen. Databasebrukeren `datasheet_api` (migrering `0002`) har fått et eget avsnitt. Bør bli beslutning: nei
+- V123 – Endepunktene står i tre tabeller (tillegg og drift, admin, styring), med rolle i de to siste. Nye i forhold til før: `helse`, `meg`, `openapi.json`, alle ruter under `admin/` og `styring/` utover de gamle, og `logg.csv`. Stien for tilganger er endret fra `/admin/tilganger/{id}` til `/admin/sporringer/{id}/tilganger`. `POST /admin/sporringer/{id}/test` er blitt `/admin/versjoner/{id}/test`, og `send`, `godkjenn` og `avvis` gjelder versjonen på samme måte. `PUT /admin/sporringer` er delt i `PATCH /sporringer/{id}` (beskrivelse og domene) og `PUT /versjoner/{id}` (utkastet). Admin-web under `/admin/` er nevnt i en setning, siden den ikke ligger under `/api/v1/`. Bør bli beslutning: nei
+- V124 – Rettelser mot beslutningene (resten av dokumentet er lest mot B1–B24, og dette er alt som ble endret):
+  - Tabellen `sporring_versjon`: «Låst når publisert» → låst fra `til_godkjenning`, ingen egen godkjenning (B9).
+  - Revisjonslogg: «hash-kjede» → HMAC-SHA256 med nøkkel fra hemmelighetslageret, databasetriggere og egen databasebruker (B9, B15). Nøkler i loggen og perioder (B14). Styringsloggen (B23).
+  - `kobling.hemmelighet_ref`: «Passord ligger i hemmelighetslager» → navnet på en miljøvariabel som starter med `DATASHEET_KOBLING_` (V32; B4).
+  - Radnivå: `:bruker_enhet` er ikke laget (søkt i `api/app/`), og `:bruker` er `bruker_id` (B10). Teksten sier det.
+  - Identitet og grupper fra tokenet, og at for mange grupper avvises (B10).
+  - Databricks: «service principal» presisert til OAuth M2M (B17). Nøkkellisten: `IN (:nokler)` i Databricks, `= ANY` i Postgres (B4).
+  - Flere treff per nøkkel (B19).
+  - Dataklassen: godkjente klasser settes av kundens drift, ikke av dataansvarlig i admin-web (B12, B7).
+  - Avviksregler: lagt til «mange avviste forsøk», overvåkede nøkler som HMAC (B22) og at reglene kjøres ved hver kjøring (B21).
+  - Tillegget laster `office.js` fra Microsofts CDN (B18) og får oppsett fra miljøet (B20). Prinsipp 5 («kontakter aldri leverandøren», «kan installeres uten internett») er ikke endret, siden prinsippene ikke skulle skrives om; CLAUDE.md og B18 avgrenser regelen til API-et og sikker sone.
+  - Admin-web: «enkelt komponentbibliotek» → CodeMirror 6, uten rammeverk (V56, V87). Testverktøy: Vitest lagt til.
+  - Grenser: egen grense for avviste forsøk. SQL-kontroll ved lagring, publisering og hver kjøring (V38).
+  - Repostrukturen har alle modulene i `api/app/`; `lisens.py` er merket «fase 4, ikke laget».
+
+  Bør bli beslutning: nei (alt følger av eksisterende beslutninger)
+- V125 – Risikoer og neste steg: ingenting er avhaket som ikke kan sjekkes i repoet. Arbeidsavtalen, navnet, OBI-kanalen og erstatningen etter Oracle, intern støttespiller og samtalene med saksbehandlere står åpne, og risikotabellen og «Åpne spørsmål» er uendret. «Opprett repoet og start fase 0» er avhaket. «Skriv de tre første demospørringene» står åpent, med en merknad om at demospørringer finnes (V40, V116) men ikke er laget ut fra samtalene. Alternativer: avhake demospørringene. Hvorfor: poenget var at de skulle komme fra svarene til saksbehandlerne. Bør bli beslutning: nei
+
+Avvik og observasjoner:
+
+- **Fase 2-statuslinjen i denne filen er utdatert.** Den sier at `fase-2-excel-tillegg` ikke er merget, men `git branch --merged main` viser at den er det (sammen med fase 3). Ikke rettet her; statuslinjene under fase 2 og 3 bør oppdateres av den som avslutter fasene. Prosjektbeskrivelsen følger git.
+- **Ikke verifisert:** at hver rute i tabellene oppfører seg som beskrevet (rollene og stiene er lest fra koden, ikke kjørt), og at alt som er skrevet om Excel stemmer ut over det fremdrift.md selv sier. Ingen kode er endret, så ruff og pytest er ikke kjørt.
+- Tre kommandoer i økten ble avvist (sammensatte skallkommandoer); jeg brukte Read og Edit i stedet. Ingen steg ble hoppet over.
+
 ## Fase 4 – Sikkerhet og leveranse
 
 Status: ikke startet
