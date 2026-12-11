@@ -352,6 +352,40 @@ Utkastene ble godkjent av Alex og står nå som B18–B20 i `docs/beslutninger.m
    - **Alex måler:** tid fra Excel er åpnet til første tabell er hentet; tid for berikelsen; antall feil eller spørsmål underveis; om brukeren forstår meldingene om ugyldige nøkler og «Ingen treff»; om «Oppdater» gir samme rader med ny `kjoring_id`; at alle kjøringene står i revisjonsloggen med formål og verifiseres som hel.
    - **Bestått når:** brukeren klarer begge oppgavene uten hjelp på under 5 minutter totalt, ingen data blir overskrevet, ugyldige nøkler er merket med grunn, hver kjøring er logget med riktig `bruker_id` (`oid`) og formål, og ingenting i tillegget krever at brukeren ser SQL eller databaseadresser.
 
+### Test i ekte Excel 2026-12-11
+
+Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
+
+**Dette virket:** sideloading, Keycloak-innlogging i Office-dialogen, «Hent data», berikelse fra oppgaveruten, «Oppdater», loggen, verifisering av begge kjedene, avvik og listen til godkjenning.
+
+**Funn, og hva som ble rettet** (valgene står som V94–V106 under fase 3; rettelsene ligger på `fase-3-admin-styring`, som inneholder fase 2):
+
+1. Høyreklikk «Berik kolonne (Datasheet)» gjorde ingenting, ingen melding og ingen kjøring i loggen. **Rettet, men årsaken er ikke bekreftet i Excel.** Den gamle handlingen leste bare markeringen og åpnet fanen; den kjørte aldri berikelsen. Ble ruten ikke startet (`null`), skjedde ingenting i det hele tatt, og meldinger kunne havne i en lukket rute. Nå åpner handlingen alltid oppgaveruten først, kjører berikelsen direkte når det er én berikelse og formål ikke mangler, og viser ellers fanen «Berik kolonne» med markeringen klar og en melding om hva som mangler. `event.completed()` kalles alltid. Manifestet (`ContextMenu`, `FunctionFile`, `SharedRuntime`) og `Office.actions.associate` ser riktige ut og er ikke endret. Se «Sjekk i Excel etter rettelsene».
+2. Formålsfeltet var ikke synlig før knappen «Berik kolonne». **Rettet:** feltet står rett over kjøreknappen i hver fane, og knappen og feltet følger med nederst i ruten (`position: sticky`).
+3. Beriket data fikk ingen overskrifter når markeringen startet i rad 1. **Rettet:** nye kolonner får alltid overskrift. Er raden over markeringen ikke ledig, spør tillegget «Sette inn en overskriftsrad?» (standardsvar ja). Hver overskrift får en merknad med spørringen og kjørings-ID-en.
+4. Innliming rett under en hentet tabell utvidet tabellen, og «Oppdater» ville slettet det. **Rettet:** «Oppdater» sammenligner størrelsen med det som ble skrevet sist og advarer før noe kjøres eller erstattes. «Berik kolonne» på en markering i en Datasheet-tabell advarer om at «Oppdater» vil overskrive.
+5. Parameterne som ble brukt, vistes ikke. **Rettet:** velger du en celle i en hentet tabell, viser oppgaveruten spørring, parametere (med datoer som dd.mm.åååå), formål, tid, antall rader og om svaret var avkortet. Samme opplysninger står som merknad på tabellens første overskrift.
+6. `orgnr` ble skrevet som tall, og datoer (`stiftet`) som tekst. **Rettet:** nøkkelkolonner skrives som tekst, datoer som ekte Excel-datoer med format `dd.mm.åååå`. API-et sier fra om kolonnetyper i svaret (nytt felt `kolonnetyper`, bakoverkompatibelt).
+7. Arknavn ble kuttet midt i et ord. **Rettet:** kuttes ved et ordskille (høyst 31 tegn) og gjøres unikt med « (2)».
+8. «1 tomme celler». **Rettet** i tillegget og admin-web: alle tekster med tall har entall og flertall.
+9–14 (admin-web): se «Rettelser etter Alex' test» under fase 3.
+
+### Sjekk i Excel etter rettelsene
+
+Bygg og sideload på nytt (`docker compose up -d --build`, så `node scripts/lag-manifest.mjs …` og last tillegget på nytt; lukk og åpne Excel, så ikke gammel kode ligger i hurtigbufferen). Alt under er bare prøvd i nettleservarianten med falsk arbeidsbok.
+
+1. **Høyreklikk «Berik kolonne (Datasheet)»** (viktigst, årsaken er ikke bekreftet):
+   - a. Lukk oppgaveruten. Marker en kolonne med fødselsnumre (med overskrift), fyll inn formål i ruten først, og høyreklikk. Forventet: ruten åpnes, «Beriker …», så «Kolonnen er beriket» med kjørings-ID, og kjøringen står i loggen.
+   - b. Gjenta uten formål. Forventet: ruten åpnes på fanen «Berik kolonne» med markeringen lest, feltet «Formål eller saksnummer» i fokus og meldingen «Formål mangler».
+   - c. Gjenta med en markering uten nøkler og uten å være logget inn. Forventet: ruten åpnes med en melding («Ingen nøkler» eller «Logg inn først»). Skjer det **ingenting** i noen av tilfellene, noter hvilket, og om «Datasheet»-knappen på fanen Data åpner ruten (da er det `Office.actions.associate` eller manifestet som ikke treffer, og vi må se i utviklerverktøyene til oppgaveruten).
+2. **Formål:** står feltet rett over «Hent data», «Berik kolonne» og «Oppdater tabellen» uten at du må rulle? Gjør ruten lav (dra i vinduet) og sjekk igjen.
+3. **Overskrifter:** berik en kolonne som starter i rad 1 uten overskrift. Forventet: «Sette inn en overskriftsrad?», ja gir en ny rad øverst, overskrift på de nye kolonnene og en merknad (hold musen over overskriften) med spørringsnavn og kjørings-ID. Sjekk også at merknadene faktisk dukker opp i din Excel-versjon (bruker «notes» fra ExcelApi 1.18, ellers kommentarer fra 1.10; hvis ingen støttes, står det i meldingen).
+4. **Innliming under tabellen:** hent en tabell, lim inn en rad rett under den, marker en celle i tabellen og trykk «Oppdater tabellen». Forventet: advarsel om at tabellen er endret, og at det du limte inn slettes. «Avbryt» skal ikke kjøre noe (ingen ny kjørings-ID). Marker en celle i tabellen, gå til «Berik kolonne» og «Bruk markeringen»: advarsel om tabellen.
+5. **Parametere:** hent 2000–2005, marker en celle i tabellen. Forventet: «Hentet med Datasheet» øverst i ruten med «Stiftet fra og med: 01.01.2000» og «Stiftet til og med: 31.12.2005». Flytter ruten seg når du klikker i andre celler? (Excel sender `DocumentSelectionChanged`; sjekk at den virker i oppgaveruten.)
+6. **Typer:** er `orgnr` venstrejustert (tekst, ledende nuller bevart)? Er `stiftet` høyrejustert, vist som `dd.mm.åååå`, og kan du sortere og filtrere på dato?
+7. **Arknavn:** hentes «Virksomheter stiftet i en periode» til arket «Virksomheter stiftet i en» (ikke kuttet midt i «periode»)? Henter du den en gang til, blir det «… (2)»?
+8. **Tekster:** «1 tom celle», «1 ser ugyldig ut», «1 kjøring».
+
 ### Oppsummering
 
 Fase 2, delen uten Alex, er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). Tillegget har «Hent data» med parameterskjema, «Berik kolonne» fra oppgaveruten og høyreklikk, og «Oppdater». All Excel-kode ligger bak `ExcelFlate`, all pålogging bak `Palogging` (Keycloak testet ende til ende, Entra med falske svar). addin-web bygger tillegget selv og lager oppsett, manifest og CSP fra miljøet. API-et har fått CORS og `GET /api/v1/katalog/{id}`.
@@ -403,6 +437,49 @@ Roller fra oppsettet (`DATASHEET_ANALYTIKER_GRUPPER`, `DATASHEET_DATAANSVARLIG_G
 - V91 – Admin-web bruker ruting med `#/…` og har tokenet bare i minnet. Etter en ny lasting må man trykke «Logg inn» igjen (Keycloak-økten gjør det til ett klikk). Bør bli beslutning: nei
 - V92 – Demodataene lager avvik ved å kjøre gjennom kjøremotoren med loggnøkkelen, som ekte kjøringer. Tjenesten `demosporringer` får derfor `DATASHEET_LOGG_HMAC_NOKKEL` og koblingen til varehuset. Bør bli beslutning: nei
 - V93 – Porttesten trekker spørringen den lager, til slutt, så tilleggstestene ser den samme katalogen uansett rekkefølge. Bør bli beslutning: nei
+
+#### Rettelser etter Alex' test i Excel og admin-web (2026-12-11)
+
+Valgene under er tatt uten å spørre (på instruks) og kan endres. Ingen av dem rører de ufravikelige reglene.
+
+- V94 – Høyreklikk «Berik kolonne»: handlingen (`src/meny.ts`) åpner alltid oppgaveruten først (`Office.addin.showAsTaskpane`), viser «Leser markeringen …», og kjører berikelsen direkte når det er nøyaktig én berikelse for nøkkeltypen og formål ikke mangler. Er det flere berikelser, mangler formål, er det ingen nøkler eller brukeren ikke er logget inn, står fanen «Berik kolonne» klar og ruten sier hva som mangler. Feil vises i ruten, `event.completed()` kalles alltid, og «opptatt» gir en melding i stedet for å gjøre ingenting. Alternativer: la menyen bare åpne fanen (slik den gjorde). Hvorfor: ekte Excel viste at «bare åpne fanen» føles som at ingenting skjer. Bør bli beslutning: nei
+- V95 – Formålsfeltet er ett element som flyttes til toppen av `.handling` i den aktive fanen (rett over kjøreknappen) og står `position: sticky` nederst i ruten. Feltet vises i alle faner, også når spørringen ikke krever formål; teksten under sier «Må fylles ut» eller «Valgfritt». Avvik fra oppgaven («når spørringen krever formål»): et valgfritt formål er fortsatt nyttig i loggen, og en skjult verdi fra en annen sak kunne ellers bli sendt med eller mistes. Bør bli beslutning: nei
+- V96 – Overskrifter ved berikelse: markeringen har overskrift → den brukes. Ellers brukes raden over hvis den er tom i de nye kolonnene. Ellers spør tillegget «Sette inn en overskriftsrad?» (standard ja, hele raden settes inn og alt under flyttes ned). Svarer brukeren nei, avbrytes berikelsen uten at noe er skrevet (kjøringen er da gjort og logget): nye kolonner skal alltid ha overskrift. Hver overskrift får en merknad «Fra «spørring» / Kjørings-ID» (notes i ExcelApi 1.18, ellers kommentarer 1.10, ellers ingen, og meldingen sier fra). Statuskolonnen får ingen merknad. Alternativer: sette inn raden uten å spørre; skrive uten overskrift ved nei. Bør bli beslutning: nei
+- V97 – Metadataene ved en hentet tabell har tre valgfrie felt: `antallRader`, `avkortet` og `skrevet` (størrelsen med overskrift da tabellen ble skrevet). Versjon 1 er uendret, så eldre tabeller leses som før og hopper over størrelsessjekken. «Oppdater» sammenligner størrelsen før kjøringen og spør «Erstatte tabellen?»; «Avbryt» kjører ikke noe. Opplysninger om tabellen vises når markeringen flytter seg (`DocumentSelectionChanged` via `ExcelFlate.vedMarkeringEndret`, med 150 ms forsinkelse) og som merknad på tabellens første overskrift. «Berik» på en markering i en Datasheet-tabell advarer i ruten og spør før noe skrives. Bør bli beslutning: nei
+- V98 – Kolonnetyper: `POST /api/v1/kjor` og `/berik` gir `kolonnetyper` (liste, én per kolonne: `tekst`, `tall`, `dato`, `tidspunkt` eller `boolsk`), utledet i API-et av verdiene (første verdi som ikke er tom) og ikke av driveren, så den er lik på alle koblinger. Feltet er nytt i v1 og eldre klienter ignorerer det. Tillegget skriver `dato` som Excel-dagnummer med format `dd.mm.yyyy` (Excel viser dd.mm.åååå på norsk) og `tidspunkt` med `dd.mm.yyyy hh:mm`. Nøkkelkolonner blir tekst: navnet har fnr, orgnr, kontonr, nokkel (eller fodselsnummer, organisasjonsnummer, kontonummer, personnummer), eller alle verdiene er tekst med bare sifre og samme lengde (minst 4). Tall i en nøkkelkolonne gjøres om til tekst før skriving. Uten `kolonnetyper` (gammelt API) gjelder den gamle regelen. Alternativer: sende databasetyper fra driveren; la klienten gjette fra verdiene. Hvorfor: Databricks og Postgres har ulike typenavn, og klienten kan ikke se forskjell på en dato og en tekst som ligner. Bør bli beslutning: nei
+- V99 – Arknavn: kuttes ved siste mellomrom innenfor 31 tegn («Virksomheter stiftet i en»), og gjøres unikt med « (2)» der også dette kuttes ved et ordskille. Et enkelt langt ord kuttes der det må. Bør bli beslutning: nei
+- V100 – Entall og flertall: én hjelper `antall(n, entall, flertall)` i tillegget (`src/tekst.ts`) og i admin-web (`src/dom.ts`). 0 er flertall. Alle tekster som setter inn et tall, går gjennom den eller har egne grener. Bør bli beslutning: nei
+- V101 – «v5 til godkjenning» (punkt 13): feilen lå i `api/app/admin.py`, ikke i `katalog.py` og ikke i demoskriptet. `GET /admin/sporringer` ga `max(v.id)` (radens ID i `sporring_versjon`) for `til_godkjenning` og `utkast`, mens `publisert_versjon` ga `max(v.versjon)`. Admin-web viste ID-en som «v5». `katalog.py` teller versjoner riktig per spørring (`coalesce(max(versjon), 0) + 1`). Rettet til `max(v.versjon)`, med test (`test_versjonsnummeret_i_oversikten_er_per_sporring`). Feltene heter fortsatt `til_godkjenning` og `utkast`, men innholdet er nå versjonsnummeret; ingen klient brukte det som en ID. Bør bli beslutning: nei
+- V102 – Avviksteksten lages i API-et og lagres i `avvik.beskrivelse`: «Minst N oppslag i løpet av M minutter.», «Minst N avviste forsøk i løpet av en time.» og «Oppslag på 1 nøkkel / N nøkler fra listen / listene …». Avvik som er lagret før endringen, beholder den gamle teksten. Kjørings-ID i avvik lenker til `#/logg/<kjoring_id>` for dem som har rollen styring (andre ser bare ID-en); `GET /styring/logg` og `/logg.csv` har et nytt, valgfritt filter `kjoring_id`, og loggsiden viser «Viser bare kjøringen … Vis alle». Bør bli beslutning: nei
+- V103 – Brukere i admin-web vises med navn, og ID-en står som verktøytips («Bruker-ID: …»; punktert understreking). Mangler navnet, vises ID-en. Grupper beholder «Navn (gruppe-ID)», fordi gruppe-ID-en er det dataansvarlig må kjenne igjen. Tomme verdier i parameterlisten og styringsloggen vises som «–». Bør bli beslutning: nei
+- V104 – Verifiseringsteksten sier at antall rader og siste hash bør noteres utenfor databasen, og hvorfor (fjernes de siste radene, er kjeden fortsatt hel), og at et automatisk kontrollpunkt (B15) kommer senere. Teksten må byttes når B15 er bygd i fase 4. Bør bli beslutning: nei
+- V105 – Demoskriptet gir alle kjøringer formålet «Demo: …», også de to avviste forsøkene. De avvises nå fordi de har tre nøkler når grensen er to (`maks_nokler=2` i skriptets egne innstillinger), ikke fordi formål mangler. En statisk test (`test_demo.py`) sjekker at hver `kjor`-kall i skriptet har et formål som starter med «Demo:». Eksisterende demodata i et volum endres ikke (skriptet hopper over når avvik finnes); bruk tomme volumer. Bør bli beslutning: nei
+
+Punktene fra oppgaven:
+
+- [x] 1 Høyreklikk «Berik kolonne» (V94). Kan ikke prøves i ekte Excel; se «Sjekk i Excel etter rettelsene» under fase 2.
+- [x] 2 Formålsfeltet over kjøreknappen (V95)
+- [x] 3 Overskrifter og merknader (V96)
+- [x] 4 Innliming under tabellen og «Berik» i Datasheet-tabell (V97)
+- [x] 5 Parametere som ble brukt (V97)
+- [x] 6 Typer i Excel (V98)
+- [x] 7 Arknavn (V99)
+- [x] 8 Grammatikk (V100)
+- [x] 9 `null` som «–» (V103)
+- [x] 10 Brukere med navn og ID som verktøytips (V103)
+- [x] 11 Avvik: entall, norsk tekst, lenke til kjøringen (V102)
+- [x] 12 Verifiseringsteksten (V104)
+- [x] 13 «v5 til godkjenning» (V101)
+- [x] 14 Demokjøringer med «Demo:» (V105)
+
+Tester for rettelsene: Vitest (tillegget 66, admin-web 16), Playwright (tillegget 8, admin-web 3) mot compose fra tomme volumer, og pytest (`test_kjoring.py`, `test_admin.py`, `test_styring.py`, `test_demo.py`).
+
+Ikke kjørt i denne økten, fordi kommandoene ble avvist (ingen kan godkjenne i økten):
+
+- **pytest mot Postgres (16 og 17)** er ikke kjørt: testene trenger `DATASHEET_TEST_*` som miljøvariabler foran kommandoen, og det ble avvist. De nye og endrede DB-testene (`test_kjoring.py`, `test_admin.py`, `test_styring.py`) er derfor **ikke kjørt**; bare det som går uten database (`test_demo.py`, kolonnetype-enheten i `test_kjoring.py`, resten uten database) er grønt, og endringene er prøvd mot et levende API gjennom Playwright (`kolonnetyper`, filter på kjørings-ID, versjonsnummer, avvikstekster, demoformål). Kjør `uv run pytest` med `DATASHEET_TEST_METADATA_URL` og `DATASHEET_TEST_VAREHUS_URL` (se `.github/workflows/ci.yml`) mot Postgres 16 og 17 før merging.
+- **`test_oppsett.py::test_nokkelen_vises_ikke`** feiler uten database i denne økten (`Sett DATASHEET_OIDC_JWKS_URL eller DATASHEET_OIDC_JWKS_FIL`); feilen kommer fra JWKS-oppsettet i `lag_app`, som jeg ikke har endret. Jeg har ikke sjekket om den også feiler på `main` uten miljøvariabler, så se på den i CI.
+- **`deploy/roykttest.sh`** ble ikke kjørt (avvist). I stedet: `docker compose down -v`, så `up -d --build --wait` fra tomme volumer (alle tjenester friske, `migrering` og `demosporringer` ferdige), og Playwright for tillegget og admin-web mot det. Røyktestens egne sjekker (roller, CSP, uten nett) er ikke kjørt etter rettelsene.
+- **Uten nett** er ikke sjekket etter rettelsene.
 
 ### Foreslåtte beslutninger
 
