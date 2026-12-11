@@ -1,6 +1,6 @@
 # Datasheet – prosjektbeskrivelse og byggeplan
 
-Dec 10, 2026 · @Alex · Arbeidsnavn
+Dec 10, 2026 · @Alex · Arbeidsnavn · oppdatert 2026-12-11
 
 ## Sammendrag
 
@@ -9,6 +9,15 @@ Datasheet gir saksbehandlere svar fra datavarehuset rett i Excel, uten SQL og ut
 Løsningen er selvhostet: den kjører i kundens eget nettverk, og data forlater aldri virksomheten. Tjenesten står i sikker sone ved siden av datavarehuset, og saksbehandleren får svar på laptopen gjennom en godkjent kanal, slik OBI gjør i dag. Den bygger videre på kontoscript, som allerede viser kjernegrepet: marker en kolonne, høyreklikk og få den beriket med data fra databasen.
 
 Målet med første versjon er en pilot hos én kunde, med 10–20 spørringer i bruk av ekte saksbehandlere.
+
+## Status
+
+Per 2026-12-11. Detaljene (valg, avvik, hva som ikke er verifisert) står i `docs/fremdrift.md`; beslutningene i `docs/beslutninger.md` (B1–B24).
+
+- **Ferdige faser:** fase 0 (fundament), fase 1 (spørringsmotor) og fase 3 (admin og styring) er ferdige og slått sammen med `main` (ikke pushet). Fase 2 (Excel-tillegg) er bygget og prøvd i ekte Excel med Keycloak-innlogging, men er ikke avsluttet, fordi Port 2 ikke er oppfylt.
+- **Porter:** Port 1 er oppfylt. Port 2 er **ikke** oppfylt. Port 3 hører til fase 4, som ikke er startet.
+- **Det som står i veien for Port 2:** en Entra-tenant med appregistreringer for API og tillegg (så innloggingen kan prøves mot Entra i stedet for Keycloak), og en testbruker som ikke er Alex, som kan løse oppgaven i Excel uten hjelp.
+- **Fase 4 er ikke startet.** Revisjonsloggen i perioder med kontrollpunkter (B14, B15) må være på plass før piloten.
 
 ## Problem og målgruppe
 
