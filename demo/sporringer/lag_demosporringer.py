@@ -11,10 +11,15 @@ Skriptet kan kjøres flere ganger: spørringer som finnes fra før, røres ikke.
 
 Fra fase 3 lager det også noe å vise i admin-web:
 
-- et **utkast** («Virksomhet fra organisasjonsnummer») som analytikeren arbeider med,
-- en **versjon til godkjenning** («Personer i en kommune») med foreslått gruppe,
+- et **utkast** («Stiftelse og nedleggelse for organisasjonsnummer») som analytikeren arbeider med,
+- en **versjon til godkjenning** («Personer etter postnummer») med foreslått gruppe,
 - en liste med **overvåkede nøkler** («Ansatte (demo)», det 11. fødselsnummeret i varehuset) og
   noen kjøringer som gir **avvik**: et oppslag på den ansatte og to avviste forsøk.
+
+De publiserte spørringene er laget så tillegget kan prøves helt uten terminalen: en spørring som
+henter personer med fødselsnummer («Personer på et poststed», med valgfri født etter-dato) og en
+berikelse for organisasjonsnumre som gir høyst én rad per nøkkel («Virksomhet fra
+organisasjonsnummer»). Utkastet og versjonen til godkjenning har egne navn, så de ikke forveksles med dem.
 
 Kjøringene går gjennom kjøremotoren med loggnøkkelen, som ekte kjøringer, og logges som
 `saksbehandler`. De lages bare hvis det ikke finnes avvik fra før.
@@ -94,38 +99,76 @@ SPORRINGER: list[dict] = [
         "krever_formaal": False,
         "maks_rader": 1000,
     },
+    {
+        "navn": "Personer på et poststed",
+        "beskrivelse": "Personer med fødselsnummer som bor på et poststed, valgfritt født etter en dato.",
+        "domene": "Person",
+        "dataklasse": "personopplysninger",
+        "inn_nokkeltype": None,
+        "sql": (
+            "SELECT p.fnr, p.fornavn, p.etternavn, p.fodselsdato, p.adresse, p.postnr, p.poststed\n"
+            "FROM datasheet.person p\n"
+            "WHERE p.poststed = :poststed\n"
+            "  AND (CAST(:fodt_etter AS date) IS NULL OR p.fodselsdato > :fodt_etter)\n"
+            "ORDER BY p.fnr"
+        ),
+        "parametere": [
+            ParameterDef("poststed", "tekst", beskrivelse="Poststed, f.eks. Sørli"),
+            ParameterDef(
+                "fodt_etter", "dato", pakrevd=False, beskrivelse="Bare personer født etter denne datoen"
+            ),
+        ],
+        "krever_formaal": True,
+        "maks_rader": 5000,
+    },
+    {
+        "navn": "Virksomhet fra organisasjonsnummer",
+        "beskrivelse": "Navn, organisasjonsform, bransje og poststed for en liste med organisasjonsnumre.",
+        "domene": "Virksomhet",
+        "dataklasse": "intern",
+        "inn_nokkeltype": "orgnr",
+        # orgnr er unikt i varehuset, så hver nøkkel gir høyst én rad (ellers fylles ingen verdier, B19).
+        "sql": (
+            "SELECT v.orgnr AS nokkel, v.navn, v.orgform, v.bransje, v.poststed\n"
+            "FROM datasheet.virksomhet v\n"
+            "WHERE v.orgnr = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
+        "maks_rader": 5000,
+    },
 ]
 
 
 # Fase 3: et utkast og en versjon til godkjenning, så admin-web har noe å vise.
 UTKAST = {
-    "navn": "Virksomhet fra organisasjonsnummer",
-    "beskrivelse": "Navn, organisasjonsform og bransje for en liste med organisasjonsnumre.",
+    "navn": "Stiftelse og nedleggelse for organisasjonsnummer",
+    "beskrivelse": "Når en virksomhet ble stiftet og eventuelt opphørt, for en liste med organisasjonsnumre.",
     "domene": "Virksomhet",
     "dataklasse": "intern",
     "inn_nokkeltype": "orgnr",
     "sql": (
-        "SELECT v.orgnr AS nokkel, v.navn, v.orgform, v.bransje\n"
+        "SELECT v.orgnr AS nokkel, v.stiftet, v.opphort\n"
         "FROM datasheet.virksomhet v\n"
         "WHERE v.orgnr = ANY(:nokler)"
     ),
     "parametere": [],
 }
 TIL_GODKJENNING = {
-    "navn": "Personer i en kommune",
-    "beskrivelse": "Personer med adresse i en kommune, valgfritt født etter en dato.",
+    "navn": "Personer etter postnummer",
+    "beskrivelse": "Personer med et bestemt postnummer, valgfritt født etter en dato.",
     "domene": "Person",
     "dataklasse": "personopplysninger",
     "inn_nokkeltype": None,
     "sql": (
-        "SELECT p.fnr, p.fornavn, p.etternavn, p.fodselsdato, p.poststed\n"
+        "SELECT p.fnr, p.fornavn, p.etternavn, p.fodselsdato, p.postnr, p.poststed\n"
         "FROM datasheet.person p\n"
-        "WHERE p.poststed = :poststed\n"
+        "WHERE p.postnr = :postnr\n"
         "  AND (CAST(:fodt_etter AS date) IS NULL OR p.fodselsdato > :fodt_etter)\n"
         "ORDER BY p.fnr"
     ),
     "parametere": [
-        ParameterDef("poststed", "tekst", beskrivelse="Poststed, f.eks. OSLO"),
+        ParameterDef("postnr", "tekst", beskrivelse="Postnummer, f.eks. 6150"),
         ParameterDef(
             "fodt_etter", "dato", pakrevd=False, beskrivelse="Bare personer født etter denne datoen"
         ),
@@ -157,7 +200,7 @@ def _utkast(conn: Connection, kobling: int, s: dict, send: bool) -> None:
             "sendt",
             bruker_id=ANALYTIKER,
             bruker="analytiker",
-            begrunnelse="Til kartlegging per kommune.",
+            begrunnelse="Til kartlegging per postnummer.",
             foreslatte_grupper=[{"ad_gruppe": "saksbehandlere", "visningsnavn": "Saksbehandlere"}],
         )
     print(f"{'Til godkjenning' if send else 'Utkast'}: {s['navn']} (id {sid})")

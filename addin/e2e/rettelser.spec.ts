@@ -11,7 +11,6 @@ test("nye kolonner får alltid overskrift: tillegget spør om å sette inn en ra
   await fyll(side, "A1", [[fnr1], [fnr2]]);
   await marker(side, "A1:A2");
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
   await expect(rute.getByTestId("markering-info")).toContainText("Fant 2 fødselsnumre i A1:A2");
   await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 4");
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
@@ -22,7 +21,8 @@ test("nye kolonner får alltid overskrift: tillegget spør om å sette inn en ra
   await dialog.getByRole("button", { name: "Sett inn rad" }).click();
   await expect(side.getByTestId("melding")).toContainText("2 med treff");
   await expect(side.getByTestId("melding")).toContainText("Det er satt inn en overskriftsrad");
-  await expect(celle(side, "A1")).toBeEmpty();
+  // Nøkkelkolonnen får en overskrift i den nye raden (B24), fylt ut på forhånd.
+  await expect(celle(side, "A1")).toHaveText("Fødselsnummer");
   await expect(celle(side, "B1")).toHaveText("fornavn");
   await expect(celle(side, "B1")).toHaveAttribute("title", /Kjørings-ID: [0-9a-f-]{36}/);
   await expect(celle(side, "A2")).not.toBeEmpty();
@@ -59,7 +59,6 @@ test("«Oppdater» advarer når noe er limt inn under tabellen, og «Berik» adv
   // «Berik kolonne» på en markering inne i tabellen: advarsel om at «Oppdater» overskriver.
   await side.locator('[data-celle="A2"]').click();
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
   await expect(rute.getByTestId("markering-advarsel")).toContainText("hentet med Datasheet");
   await expect(rute.getByTestId("markering-advarsel")).toContainText("«Oppdater» erstatter hele tabellen");
 

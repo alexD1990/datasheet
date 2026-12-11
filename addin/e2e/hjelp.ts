@@ -57,7 +57,8 @@ export const celle = (side: Page, adresse: string) => side.locator(`[data-celle=
 export async function fyll(side: Page, start: string, rader: string[][]): Promise<void> {
   await marker(side, start);
   const detaljer = side.locator("details.fyll");
-  if (!(await detaljer.getAttribute("open"))) await detaljer.locator("summary").click();
+  // `open` er en tom streng når den er satt, så sjekk egenskapen i stedet for attributtet.
+  if (!(await detaljer.evaluate((d: HTMLDetailsElement) => d.open))) await detaljer.locator("summary").click();
   await side.locator("#fyll-tekst").fill(rader.map((r) => r.join("\t")).join("\n"));
   await side.getByRole("button", { name: "Skriv i arket" }).click();
 }

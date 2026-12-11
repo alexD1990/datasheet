@@ -73,6 +73,15 @@ export class OfficeExcel implements ExcelFlate {
     });
   }
 
+  markeringsadresse(): Promise<string> {
+    return Excel.run(async (ctx) => {
+      const r = ctx.workbook.getSelectedRange();
+      r.load("address");
+      await ctx.sync();
+      return r.address;
+    });
+  }
+
   lesOmrade(o: Omrade): Promise<Celleverdi[][]> {
     return Excel.run(async (ctx) => {
       const r = ctx.workbook.worksheets.getItem(o.ark).getRange(adresse(o));

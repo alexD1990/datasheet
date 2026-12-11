@@ -1,11 +1,12 @@
 // Oppgaveruten: «Hent data», «Berik kolonne» og «Oppdater». Kjenner bare ExcelFlate, Palogging og
 // ApiKlient, så den er lik i Excel og i nettleservarianten.
 import { ApiKlient, type KatalogOppforing, type Kjoring } from "./api";
-import { analyser, del, koble, type Analyse } from "./berik";
+import { NOKKELOVERSKRIFT, analyser, del, koble, type Analyse } from "./berik";
 import { celleadresse } from "./bolker";
 import type { ExcelFlate, Markering, Merknad, TabellInfo, TabellMetadata } from "./excel/flate";
-import { arknavn, forbered, skrivOmrade, skrivTabell, tabellnavn } from "./excel/skriv";
+import { arknavn, forbered, skrivNokkelOverskrift, skrivOmrade, skrivTabell, tabellnavn } from "./excel/skriv";
 import { forklar, type Forklaring } from "./feil";
+import { MarkeringsVakt, Minne } from "./markering";
 import { NOKKELNAVN, NOKKELNAVN_ENTALL } from "./nokkeltyper";
 import type { Oppsett } from "./oppsett";
 import { IkkeInnlogget, type Palogging } from "./palogging/flate";
@@ -61,8 +62,7 @@ const MAL = `
     </div>
   </section>
   <section id="berik" role="tabpanel" aria-labelledby="fane-berik" hidden>
-    <p>Marker cellene med fødselsnumre, organisasjonsnumre eller kontonumre (gjerne med overskriften), og trykk «Bruk markeringen».</p>
-    <button type="button" id="les-markering">Bruk markeringen</button>
+    <p>Marker cellene med fødselsnumre, organisasjonsnumre eller kontonumre (gjerne med overskriften). Datasheet leser markeringen selv.</p>
     <p id="markering-info" data-testid="markering-info"></p>
     <p id="markering-advarsel" class="advarsel-tekst" data-testid="markering-advarsel" hidden></p>
     <div class="felt" id="berikelse-felt" hidden>
@@ -84,6 +84,10 @@ const MAL = `
 </main>
 <div id="bekreft" class="bekreft" role="alertdialog" aria-modal="true" aria-labelledby="bekreft-tekst" hidden>
   <p id="bekreft-tekst"></p>
+  <div class="felt" id="bekreft-felt-boks" hidden>
+    <label for="bekreft-felt" id="bekreft-felt-etikett"></label>
+    <input id="bekreft-felt" autocomplete="off" maxlength="100">
+  </div>
   <div class="knapper">
     <button type="button" id="bekreft-ja" class="hoved"></button>
     <button type="button" id="bekreft-nei">Avbryt</button>
@@ -107,6 +111,10 @@ export class Oppgaverute {
   private oppdaterKreverFormaal: boolean | null = null;
   private infoTidtaker: ReturnType<typeof setTimeout> | undefined;
   private infoLop = 0;
+  /** Hvor markeringen sto sist ruten så den. Brukes til å skjule gamle meldinger og lese markeringen på nytt. */
+  private readonly vakt: MarkeringsVakt;
+  /** Berikelsene per nøkkeltype, hentet én gang i økten. */
+  private readonly berikelsesminne = new Minne<KatalogOppforing[]>();
 
   constructor(
     private readonly rot: HTMLElement,
@@ -114,6 +122,7 @@ export class Oppgaverute {
   ) {
     this.api = a.api ?? new ApiKlient(a.oppsett.api, a.palogging);
     this.na = a.na ?? (() => new Date());
+    this.vakt = new MarkeringsVakt(() => a.excel.markeringsadresse());
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- typen bestemmes av kalleren
@@ -141,7 +150,6 @@ export class Oppgaverute {
       this.visBerikelse();
     });
     this.el("kjor").addEventListener("click", () => void this.jobb(() => this.hentData()));
-    this.el("les-markering").addEventListener("click", () => void this.jobb(() => this.lesMarkering().then(() => undefined)));
     this.el("berik-knapp").addEventListener("click", () => void this.jobb(() => this.berik()));
     this.el("oppdater-knapp").addEventListener("click", () => void this.jobb(() => this.oppdater()));
     this.oppdaterFormaalFelt();
@@ -182,7 +190,7 @@ export class Oppgaverute {
       this.vis("advarsel", { tittel: "Logg inn først", tekst: "Du må være logget inn for å berike en kolonne.", rad: "Trykk «Logg inn».", kjoringId: null });
       return;
     }
-    await this.visFane("berik");
+    await this.visFane("berik", false);
     await this.jobb(async () => {
       this.vis("ok", { tittel: "Leser markeringen …", tekst: "", rad: "", kjoringId: null });
       if (!(await this.lesMarkering())) return;
@@ -233,6 +241,7 @@ export class Oppgaverute {
   private async loggUt(): Promise<void> {
     await this.a.palogging.loggUt();
     this.katalog = [];
+    this.berikelsesminne.tom();
     this.visInnlogging();
     this.skjulMelding();
   }
@@ -243,13 +252,17 @@ export class Oppgaverute {
     this.el("logg-ut").hidden = this.a.palogging.type === "entra";
     this.el("innhold").hidden = false;
     this.skjulMelding();
+    this.berikelsesminne.tom();
     await this.jobb(() => this.lastKatalog());
-    this.planleggInfo();
+    this.planleggInfo(false);
   }
 
   // --- felles ---
 
-  private async visFane(fane: Fane): Promise<void> {
+  private async visFane(fane: Fane, les = true): Promise<void> {
+    // En melding om noe som er gjort, hører ikke hjemme på en annen fane. Mens en jobb pågår, eller et
+    // spørsmål venter på svar (det skjer alltid i en jobb), står den.
+    if (!this.opptatt) this.skjulMelding();
     this.fane = fane;
     for (const f of FANER) {
       this.el(f).hidden = f !== fane;
@@ -258,25 +271,29 @@ export class Oppgaverute {
     // Formålsfeltet står rett over knappen i fanen, så det er synlig uten å rulle.
     this.el(`handling-${fane}`).prepend(this.el("formaal-felt"));
     if (fane === "oppdater") await this.jobb(() => this.visTabell());
+    // «Berik kolonne» leser markeringen selv når fanen åpnes.
+    else if (fane === "berik" && les) await this.jobb(() => this.lesMarkering(true).then(() => undefined));
     this.oppdaterFormaalFelt();
   }
 
   /** Formålsfeltet står over kjøreknappen i fanen. Teksten under sier om spørringen krever formål. */
   private oppdaterFormaalFelt(): void {
-    let krever: boolean;
+    let krever: boolean | null;
     let synlig: boolean;
     if (this.fane === "hent") {
       krever = this.valgtSporring()?.krever_formaal ?? false;
       synlig = this.valgtSporring() !== undefined;
     } else if (this.fane === "berik") {
-      synlig = !this.el("berik-knapp").hidden;
-      krever = synlig && (this.valgtBerikelse()?.krever_formaal ?? false);
+      // Feltet står der så snart brukeren er innlogget. Om berikelsen krever formål, vet vi først når markeringen er lest.
+      synlig = true;
+      krever = this.el("berik-knapp").hidden ? null : (this.valgtBerikelse()?.krever_formaal ?? false);
     } else {
       synlig = true;
       krever = this.oppdaterKreverFormaal ?? false;
     }
     this.el("formaal-felt").hidden = !synlig;
-    this.el("formaal-hint").textContent = `${krever ? "Må fylles ut for denne spørringen." : "Valgfritt for denne spørringen."} Huskes til du lukker tillegget. Logges sammen med kjøringen.`;
+    const krav = krever === null ? "Må fylles ut hvis berikelsen krever det." : krever ? "Må fylles ut for denne spørringen." : "Valgfritt for denne spørringen.";
+    this.el("formaal-hint").textContent = `${krav} Huskes til du lukker tillegget. Logges sammen med kjøringen.`;
   }
 
   private formaal(): string | null {
@@ -305,6 +322,8 @@ export class Oppgaverute {
     } catch (e) {
       this.visFeil(e);
     } finally {
+      // Tilleggets egne skrivinger kan ha flyttet markeringen; det er ikke noe brukeren har gjort.
+      await this.vakt.settBasis();
       this.opptatt = false;
       this.rot.removeAttribute("aria-busy");
       for (const k of this.rot.querySelectorAll<HTMLButtonElement>("main button")) k.disabled = false;
@@ -350,11 +369,20 @@ export class Oppgaverute {
   }
 
   /** Spør brukeren i ruten (confirm() virker ikke i Office). Første knapp har fokus og er standardsvaret. */
-  private bekreft(tekst: string, ja: string, nei = "Avbryt"): Promise<boolean> {
+  private async bekreft(tekst: string, ja: string, nei = "Avbryt"): Promise<boolean> {
+    return (await this.sporr(tekst, ja, nei)).ja;
+  }
+
+  /** Som `bekreft`, men med et tekstfelt som er fylt ut på forhånd. Gir også teksten brukeren endte opp med. */
+  private sporr(tekst: string, ja: string, nei = "Avbryt", felt?: { etikett: string; verdi: string }): Promise<{ ja: boolean; verdi: string }> {
     const boks = this.el("bekreft");
     this.el("bekreft-tekst").textContent = tekst;
     const jaKnapp = this.el<HTMLButtonElement>("bekreft-ja");
     const neiKnapp = this.el<HTMLButtonElement>("bekreft-nei");
+    const inn = this.el<HTMLInputElement>("bekreft-felt");
+    this.el("bekreft-felt-boks").hidden = felt === undefined;
+    this.el("bekreft-felt-etikett").textContent = felt?.etikett ?? "";
+    inn.value = felt?.verdi ?? "";
     jaKnapp.textContent = ja;
     neiKnapp.textContent = nei;
     jaKnapp.disabled = false;
@@ -366,7 +394,8 @@ export class Oppgaverute {
         boks.hidden = true;
         jaKnapp.onclick = null;
         neiKnapp.onclick = null;
-        ok(v);
+        inn.onkeydown = null;
+        ok({ ja: v, verdi: inn.value.trim() });
       };
       jaKnapp.onclick = () => {
         svar(true);
@@ -374,16 +403,38 @@ export class Oppgaverute {
       neiKnapp.onclick = () => {
         svar(false);
       };
+      inn.onkeydown = (e) => {
+        if (e.key === "Enter") svar(true);
+      };
     });
   }
 
   // --- Hva som står om tabellen ---
 
-  private planleggInfo(): void {
+  /** Etter en kort pause: vis hva som står om tabellen, og (når markeringen har flyttet seg) skjul gamle meldinger. */
+  private planleggInfo(markeringEndret = true): void {
     clearTimeout(this.infoTidtaker);
     this.infoTidtaker = setTimeout(() => {
       void this.visHentetInfo();
+      if (markeringEndret) void this.markeringFlyttet();
     }, 150);
+  }
+
+  /**
+   * Brukeren har markert noe annet: meldingen om det forrige skjules (men ikke mens en jobb pågår eller et
+   * spørsmål venter), og «Berik kolonne» leser den nye markeringen.
+   */
+  private erOpptatt(): boolean {
+    return this.opptatt;
+  }
+
+  private async markeringFlyttet(): Promise<void> {
+    if (this.opptatt || this.el("innhold").hidden) return;
+    const endret = await this.vakt.erEndret();
+    // En jobb kan ha startet mens markeringen ble lest; da står meldingen, og jobben setter utgangspunktet selv.
+    if (!endret || this.erOpptatt()) return;
+    this.skjulMelding();
+    if (this.fane === "berik") await this.jobb(() => this.lesMarkering(true).then(() => undefined));
   }
 
   /** Parameterne slik brukeren skjønner dem: «Stiftet fra og med: 01.01.2000». */
@@ -591,8 +642,11 @@ export class Oppgaverute {
 
   // --- Berik kolonne ---
 
-  /** Leser markeringen og lister berikelsene. Gir true når en berikelse kan kjøres (eller velges). */
-  private async lesMarkering(): Promise<boolean> {
+  /**
+   * Leser markeringen og lister berikelsene. Gir true når en berikelse kan kjøres (eller velges).
+   * `stille`: ingen melding om manglende nøkler eller berikelser; teksten under overskriften sier det.
+   */
+  private async lesMarkering(stille = false): Promise<boolean> {
     this.markering = null;
     this.el("berikelse-felt").hidden = true;
     this.el("berik-knapp").hidden = true;
@@ -605,7 +659,7 @@ export class Oppgaverute {
     const info = this.el("markering-info");
     if (analyse.type === null) {
       info.textContent = `Fant ingen fødselsnumre, organisasjonsnumre eller kontonumre i ${adresse}.`;
-      this.vis("advarsel", { tittel: "Ingen nøkler", tekst: info.textContent, rad: "Marker cellene med nøklene og prøv igjen.", kjoringId: null });
+      if (!stille) this.vis("advarsel", { tittel: "Ingen nøkler", tekst: info.textContent, rad: "Marker cellene med nøklene og prøv igjen.", kjoringId: null });
       return false;
     }
     const gyldige = analyse.verdier.length - analyse.antallUgyldige;
@@ -617,12 +671,15 @@ export class Oppgaverute {
       m.kolonner > 1 ? "bare første kolonne brukes" : "",
     ].filter(Boolean);
     info.textContent = `${deler.join(", ")}.`;
-    this.berikelser = await this.api.katalog(analyse.type);
+    const type = analyse.type;
+    this.berikelser = await this.berikelsesminne.hent(type, () => this.api.katalog(type));
     const velg = this.el<HTMLSelectElement>("berikelse");
     velg.replaceChildren();
     for (const o of this.berikelser) velg.append(new Option(o.navn, String(o.id)));
     if (this.berikelser.length === 0) {
-      this.vis("advarsel", { tittel: "Ingen berikelser", tekst: `Du har ingen berikelser for ${NOKKELNAVN[analyse.type]}.`, rad: "Be dataansvarlig om tilgang hvis du trenger det.", kjoringId: null });
+      const tekst = `Du har ingen berikelser for ${NOKKELNAVN[type]}.`;
+      if (stille) info.textContent = `${info.textContent} ${tekst}`;
+      else this.vis("advarsel", { tittel: "Ingen berikelser", tekst, rad: "Be dataansvarlig om tilgang hvis du trenger det.", kjoringId: null });
       return false;
     }
     // Står markeringen i en tabell fra Datasheet, vil «Oppdater» erstatte den (og det som legges ved siden av).
@@ -688,21 +745,28 @@ export class Oppgaverute {
     let overskriftRad = m.rad;
     let forsteCelle = m.rad;
     let settInnRad = false;
+    // Overskriften på nøkkelkolonnen (B24): skrives i overskriftsraden, og bare i en celle som er tom.
+    let nokkelOverskrift: string | null = null;
+    const standardOverskrift = analyse.type === null ? "" : NOKKELOVERSKRIFT[analyse.type];
     if (!analyse.overskrift) {
       const ledig = m.rad > 0 && (await this.a.excel.lesOmrade({ ark: m.ark, rad: m.rad - 1, kolonne: kol, rader: 1, kolonner: bredde })).flat().every((v) => v === null);
       if (ledig) {
         overskriftRad = m.rad - 1;
+        nokkelOverskrift = standardOverskrift;
       } else {
-        const ja = await this.bekreft(
+        const svarRad = await this.sporr(
           "Det er ingen ledig rad over markeringen til overskriftene på de nye kolonnene. Sette inn en overskriftsrad?",
           "Sett inn rad",
+          "Avbryt",
+          { etikett: "Overskrift på kolonnen med nøklene", verdi: standardOverskrift },
         );
-        if (!ja) {
+        if (!svarRad.ja) {
           this.vis("advarsel", { tittel: "Avbrutt", tekst: "Ingenting er endret i arket. De nye kolonnene trenger en overskrift.", rad: "Gjør plass til en overskriftsrad over markeringen, eller svar ja på spørsmålet.", kjoringId: ider[0] ?? null });
           return;
         }
         settInnRad = true;
         forsteCelle = m.rad + 1;
+        nokkelOverskrift = svarRad.verdi;
       }
     }
     // Det som står i kolonnene fra før (før eventuell innsetting av overskriftsrad).
@@ -724,12 +788,13 @@ export class Oppgaverute {
     if (settInnKolonner) await this.a.excel.settInnKolonner(m.ark, kol, bredde);
     const f = forbered(utfall.kolonner, utfall.typer, data);
     await skrivOmrade(this.a.excel, m.ark, overskriftRad, kol, [utfall.kolonner, ...f.rader], undefined, f.formater);
+    const skrevetNokkelOverskrift = nokkelOverskrift !== null && (await skrivNokkelOverskrift(this.a.excel, m.ark, overskriftRad, m.kolonne, nokkelOverskrift));
     if (utfall.ugyldige.length) {
       await this.a.excel.merk(m.ark, utfall.ugyldige.map((i) => ({ rad: forsteCelle + i, kolonne: kol + bredde - 1 })));
     }
     // Hver overskrift sier hvor verdiene kommer fra (statuskolonnen kommer fra tillegget selv).
     const kilde = `Fra «${o.navn}»\nKjørings-ID: ${ider.join(", ")}`;
-    const merknader: Merknad[] = utfall.kolonner.slice(0, -1).map((_, j) => ({ rad: overskriftRad, kolonne: kol + j, tekst: kilde }));
+    const merknader: Merknad[] = (utfall.harStatus ? utfall.kolonner.slice(0, -1) : utfall.kolonner).map((_, j) => ({ rad: overskriftRad, kolonne: kol + j, tekst: kilde }));
     const lagt = await this.a.excel.leggMerknader(m.ark, merknader);
     const tekst = [
       `${String(utfall.antallTreff)} med treff`,
@@ -743,6 +808,7 @@ export class Oppgaverute {
       rad: [
         svar.some((s) => s.avkortet) ? "Svaret ble avkortet ved radgrensen; noen nøkler kan mangle treff." : "",
         settInnRad ? "Det er satt inn en overskriftsrad over markeringen." : "",
+        skrevetNokkelOverskrift ? `«${nokkelOverskrift ?? ""}» er skrevet som overskrift over nøklene.` : "",
         merknader.length > 0 && lagt === 0 ? "Excel kunne ikke legge merknader på overskriftene; kjørings-ID-en står her og i loggen." : "",
       ].filter(Boolean).join(" "),
       kjoringId: ider.join(", "),
@@ -766,7 +832,9 @@ export class Oppgaverute {
       this.oppdaterFormaalFelt();
       return null;
     }
-    info.textContent = `«${meta.sporringNavn}», hentet ${this.tidTekst(meta.tid)}${meta.formaal ? ` med formål «${meta.formaal}»` : ""}.`;
+    // Boksen «Hentet med Datasheet» sier allerede spørring, tid og formål; linjen her ville bare gjentatt det.
+    info.textContent = "";
+    await this.visHentetInfo();
     // Kjenner vi ikke spørringen (ikke i katalogen), viser vi feltet for å være på den sikre siden.
     this.oppdaterKreverFormaal = this.katalog.find((o) => o.id === meta.sporringId)?.krever_formaal ?? true;
     this.oppdaterFormaalFelt();

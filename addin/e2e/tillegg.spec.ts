@@ -24,6 +24,7 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   await expect(side.getByRole("tab", { name: ARK })).toHaveAttribute("aria-selected", "true");
   await expect(celle(side, "A1")).toHaveText("orgnr");
   await expect(celle(side, "C2")).toHaveText("AS");
+  const forsteKjoring = await melding.getByTestId("kjoring-id").textContent();
   // Typer: orgnr er tekst (venstrejustert), og stiftet er en ekte dato som vises som dd.mm.åååå.
   await expect(celle(side, "E2")).toHaveText(/^\d{2}\.\d{2}\.\d{4}$/);
   const typer = await side.evaluate(() => {
@@ -43,7 +44,6 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   await expect(info).toContainText(/\d+ rader/);
   // Merknad på tabellens første overskrift.
   await expect(celle(side, "A1")).toHaveAttribute("title", /Parametere: .*01\.01\.2000/);
-  const forsteKjoring = await melding.getByTestId("kjoring-id").textContent();
 
   // --- Berik en kolonne med fødselsnumre: en ugyldig nøkkel og en tom celle ---
   await side.getByRole("tab", { name: "Ark1" }).click();
@@ -52,7 +52,6 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   await fyll(side, "A1", [["Fødselsnummer"], [fnr1], [""], [`${fnr2.slice(0, 6)} ${fnr2.slice(6)}`], ["12345678901"]]);
   await marker(side, "A1:A5");
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
   await expect(rute.getByTestId("markering-info")).toContainText("Fant 2 fødselsnumre i A1:A5, første rad er overskrift, 1 tom celle hoppes over, 1 ser ugyldig ut");
   await expect(rute.getByLabel("Berikelse")).toHaveValue(/\d+/);
   await expect(rute.getByLabel("Berikelse").locator("option")).toHaveText(["Person fra fødselsnummer"]);
@@ -77,7 +76,6 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   expect(status).toEqual({ overskrift: "Datasheet-status", ugyldig: "Ugyldig: ugyldig dato", merket: true, tom: null });
 
   // Berik på nytt: kolonnene til høyre er ikke tomme, så brukeren må bekrefte, og ingenting overskrives.
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
   await expect(side.getByRole("alertdialog")).toContainText("Det står allerede data");
   await side.getByRole("button", { name: "Avbryt" }).click();
@@ -88,7 +86,9 @@ test("saksbehandler henter data, beriker fødselsnumre og oppdaterer tabellen", 
   await side.getByRole("tab", { name: ARK }).click();
   await side.locator('[data-celle="B3"]').click();
   await rute.getByRole("tab", { name: "Oppdater" }).click();
-  await expect(rute.getByTestId("tabell-info")).toContainText("«Virksomheter stiftet i en periode», hentet");
+  // Boksen «Hentet med Datasheet» sier spørring, tid og formål; linjen under gjentar ikke det.
+  await expect(rute.getByTestId("hentet-info")).toContainText("Hentet med Datasheet: «Virksomheter stiftet i en periode»");
+  await expect(rute.getByTestId("tabell-info")).toHaveText("");
   await rute.getByRole("button", { name: "Oppdater tabellen" }).click();
   await expect(side.getByRole("alertdialog")).toContainText("Bruke samme formål som sist: «Playwright sak 1»?");
   await side.getByRole("button", { name: "Bruk samme formål" }).click();
@@ -105,8 +105,9 @@ test("flere treff per nøkkel fyller ingen verdier (B19)", async ({ page: side }
   await fyll(side, "A1", [["Organisasjonsnummer"], [ett], [flere]]);
   await marker(side, "A1:A3");
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
-  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveText(["Kontoer for organisasjonsnummer"]);
+  // Orgnr har to berikelser i demoen: kontoer (flere rader per nøkkel) og virksomhet (én rad).
+  await expect(rute.getByLabel("Berikelse").locator("option")).toHaveCount(2);
+  await rute.getByLabel("Berikelse").selectOption({ label: "Kontoer for organisasjonsnummer" });
   await rute.getByLabel("Formål eller saksnummer").fill("Playwright sak 2");
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
   await expect(side.getByTestId("melding")).toContainText("1 med flere treff");
@@ -175,7 +176,6 @@ test("manglende formål blir stoppet", async ({ page: side }) => {
   await fyll(side, "A1", [[fnr ?? ""]]);
   await marker(side, "A1");
   await rute.getByRole("tab", { name: "Berik kolonne" }).click();
-  await rute.getByRole("button", { name: "Bruk markeringen" }).click();
   await rute.getByRole("button", { name: "Berik kolonne" }).click();
   await expect(side.getByTestId("melding")).toContainText("Formål mangler");
   await expect(rute.locator("#formaal-feil")).toHaveText("Formål eller saksnummer må fylles ut for denne spørringen.");

@@ -180,6 +180,11 @@ export class FalskExcel implements ExcelFlate {
     return this.lesOmrade(synlig).then((verdier) => ({ ...synlig, verdier }));
   }
 
+  markeringsadresse(): Promise<string> {
+    const m = this.markering;
+    return Promise.resolve(`${m.ark}!${FalskExcel.adresse(m.rad, m.kolonne)}:${FalskExcel.adresse(m.rad + m.rader - 1, m.kolonne + m.kolonner - 1)}`);
+  }
+
   lesOmrade(o: Omrade): Promise<Celleverdi[][]> {
     const a = this.finnArk(o.ark);
     return Promise.resolve(

@@ -154,3 +154,34 @@ Retningsregelen i CLAUDE.md gjelder API-et og alt i sikker sone. Tillegget på l
 addin-web lager `oppsett.json`, manifestet og CSP-en fra miljøvariabler ved oppstart. Samme bilde brukes hos alle kunder; verdiene sjekkes mot strenge mønstre, og feil oppsett stopper containeren.
 
 *Hvorfor:* kunden kan bytte adresse eller identitetsleverandør uten nytt bygg, og bildet som kjører, er det samme som er signert. Påvirker Helm-chartet og installasjonsveiledningen i fase 4.
+
+## B21 – Avvik beregnes ved hver kjøring (2026-12-11)
+
+Avviksreglene kjøres i API-et rett etter at en vanlig kjøring er logget, ikke som en planlagt jobb. Feil i reglene stopper aldri kjøringen.
+
+- Reglene må holdes raske (de bruker indeksen `kjoring_bruker_tid`), og en ny regel som ser bakover i tid, må tåle mange kjøringer.
+
+*Hvorfor:* avviket finnes med en gang, det trengs ingen planlegger i sikker sone, og reglene ser nøyaktig raden som ble skrevet.
+
+## B22 – Overvåkede nøkler som HMAC (2026-12-11)
+
+Lister med overvåkede nøkler lagres bare som HMAC av den normaliserte nøkkelen med loggnøkkelen, aldri i klartekst.
+
+- Bytte av loggnøkkel (B15) krever at listene leses inn på nytt, og rutinen for nøkkelbytte må si det.
+
+*Hvorfor:* den som leser metadatabasen, skal ikke se hvem som står på listen.
+
+## B23 – Styringsloggen er en egen hash-kjede (2026-12-11)
+
+Søk, eksport, verifisering, statistikk og behandling av avvik logges i `styringslogg` før svaret gis, med egen kjede og samme nøkkel.
+
+- Kontrollpunktene utenfor metadatabasen (B15) må dekke begge kjedene.
+
+*Hvorfor:* styring er ikke kjøring av spørringer, og kjedene skal kunne verifiseres hver for seg.
+
+## B24 – Tillegget kan sette inn en overskriftsrad og nye kolonner (2026-12-11)
+
+Tillegget kan sette inn én overskriftsrad og nye kolonner i brukerens ark, bare etter spørsmål og uten å overskrive noe. Rader for treff settes aldri inn (B19).
+
+*Hvorfor:* nye kolonner må ha overskrift for å kunne brukes, og brukeren har bygd arket sitt rundt radene; ingenting skal overskrives eller flyttes uten at hun har svart ja.
+

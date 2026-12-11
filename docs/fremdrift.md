@@ -360,7 +360,7 @@ Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
 
 **Funn, og hva som ble rettet** (valgene står som V94–V105 under fase 3; rettelsene ligger på `fase-3-admin-styring`, som inneholder fase 2):
 
-1. Høyreklikk «Berik kolonne (Datasheet)» gjorde ingenting, ingen melding og ingen kjøring i loggen. **Rettet, men årsaken er ikke bekreftet i Excel.** Den gamle handlingen leste bare markeringen og åpnet fanen; den kjørte aldri berikelsen. Ble ruten ikke startet (`null`), skjedde ingenting i det hele tatt, og meldinger kunne havne i en lukket rute. Nå åpner handlingen alltid oppgaveruten først, kjører berikelsen direkte når det er én berikelse og formål ikke mangler, og viser ellers fanen «Berik kolonne» med markeringen klar og en melding om hva som mangler. `event.completed()` kalles alltid. Manifestet (`ContextMenu`, `FunctionFile`, `SharedRuntime`) og `Office.actions.associate` ser riktige ut og er ikke endret. Se «Sjekk i Excel etter rettelsene».
+1. Høyreklikk «Berik kolonne (Datasheet)» gjorde ingenting, ingen melding og ingen kjøring i loggen. **Rettet, men årsaken er ikke bekreftet i Excel.** Den gamle handlingen leste bare markeringen og åpnet fanen; den kjørte aldri berikelsen. Ble ruten ikke startet (`null`), skjedde ingenting i det hele tatt, og meldinger kunne havne i en lukket rute. Nå åpner handlingen alltid oppgaveruten først, kjører berikelsen direkte når det er én berikelse og formål ikke mangler, og viser ellers fanen «Berik kolonne» med markeringen klar og en melding om hva som mangler. `event.completed()` kalles alltid. Manifestet (`ContextMenu`, `FunctionFile`, `SharedRuntime`) og `Office.actions.associate` ser riktige ut og er ikke endret. Se «Sjekk i Excel, runde 2».
 2. Formålsfeltet var ikke synlig før knappen «Berik kolonne». **Rettet:** feltet står rett over kjøreknappen i hver fane, og knappen og feltet følger med nederst i ruten (`position: sticky`).
 3. Beriket data fikk ingen overskrifter når markeringen startet i rad 1. **Rettet:** nye kolonner får alltid overskrift. Er raden over markeringen ikke ledig, spør tillegget «Sette inn en overskriftsrad?» (standardsvar ja). Hver overskrift får en merknad med spørringen og kjørings-ID-en.
 4. Innliming rett under en hentet tabell utvidet tabellen, og «Oppdater» ville slettet det. **Rettet:** «Oppdater» sammenligner størrelsen med det som ble skrevet sist og advarer før noe kjøres eller erstattes. «Berik kolonne» på en markering i en Datasheet-tabell advarer om at «Oppdater» vil overskrive.
@@ -370,21 +370,118 @@ Alex prøvde tillegget i Excel på Windows og admin-web i nettleseren.
 8. «1 tomme celler». **Rettet** i tillegget og admin-web: alle tekster med tall har entall og flertall.
 9–14 (admin-web): se «Rettelser etter Alex' test» under fase 3.
 
-### Sjekk i Excel etter rettelsene
+### Sjekk i Excel, runde 2 (2026-12-11)
 
-Bygg og sideload på nytt (`docker compose up -d --build`, så `node scripts/lag-manifest.mjs …` og last tillegget på nytt; lukk og åpne Excel, så ikke gammel kode ligger i hurtigbufferen). Alt under er bare prøvd i nettleservarianten med falsk arbeidsbok.
+**Før du begynner (én gang, her trengs terminalen):** demoen har fått to nye spørringer, og utkastet og versjonen til godkjenning har fått nye navn. Start miljøet fra tomme volumer: `docker compose -f deploy/docker-compose.yml down -v`, så `docker compose -f deploy/docker-compose.yml up -d --build`. Lag manifestet og last tillegget på nytt som sist. Etter dette trengs ingen terminal. Sjekklisten bruker bare data fra demoen og logger inn som `saksbehandler`. Den er ikke prøvd i ekte Excel; Playwright har prøvd samme flyt i nettleservarianten med falsk arbeidsbok.
 
-1. **Høyreklikk «Berik kolonne (Datasheet)»** (viktigst, årsaken er ikke bekreftet):
-   - a. Lukk oppgaveruten. Marker en kolonne med fødselsnumre (med overskrift), fyll inn formål i ruten først, og høyreklikk. Forventet: ruten åpnes, «Beriker …», så «Kolonnen er beriket» med kjørings-ID, og kjøringen står i loggen. Sjekk at Excel ikke viser en melding om at Datasheet jobber mens ruten venter på svar, og at et nytt høyreklikk virker rett etter.
-   - b. Gjenta uten formål. Forventet: ruten åpnes på fanen «Berik kolonne» med markeringen lest, feltet «Formål eller saksnummer» i fokus og meldingen «Formål mangler».
-   - c. Gjenta med en markering uten nøkler og uten å være logget inn. Forventet: ruten åpnes med en melding («Ingen nøkler» eller «Logg inn først»). Skjer det **ingenting** i noen av tilfellene, noter hvilket, og om «Datasheet»-knappen på fanen Data åpner ruten (da er det `Office.actions.associate` eller manifestet som ikke treffer, og vi må se i utviklerverktøyene til oppgaveruten).
-2. **Formål:** står feltet rett over «Hent data», «Berik kolonne» og «Oppdater tabellen» uten at du må rulle? Gjør ruten lav (dra i vinduet) og sjekk igjen.
-3. **Overskrifter:** berik en kolonne som starter i rad 1 uten overskrift. Forventet: «Sette inn en overskriftsrad?», ja gir en ny rad øverst, overskrift på de nye kolonnene og en merknad (hold musen over overskriften) med spørringsnavn og kjørings-ID. Sjekk også at merknadene faktisk dukker opp i din Excel-versjon (bruker «notes» fra ExcelApi 1.18, ellers kommentarer fra 1.10; hvis ingen støttes, står det i meldingen).
-4. **Innliming under tabellen:** hent en tabell, lim inn en rad rett under den, marker en celle i tabellen og trykk «Oppdater tabellen». Forventet: advarsel om at tabellen er endret, og at det du limte inn slettes. «Avbryt» skal ikke kjøre noe (ingen ny kjørings-ID). Marker en celle i tabellen, gå til «Berik kolonne» og «Bruk markeringen»: advarsel om tabellen.
-5. **Parametere:** hent 2000–2005, marker en celle i tabellen. Forventet: «Hentet med Datasheet» øverst i ruten med «Stiftet fra og med: 01.01.2000» og «Stiftet til og med: 31.12.2005». Flytter ruten seg når du klikker i andre celler? (Excel sender `DocumentSelectionChanged`; sjekk at den virker i oppgaveruten.)
-6. **Typer:** er `orgnr` venstrejustert (tekst, ledende nuller bevart)? Er `stiftet` høyrejustert, vist som `dd.mm.åååå`, og kan du sortere og filtrere på dato?
-7. **Arknavn:** hentes «Virksomheter stiftet i en periode» til arket «Virksomheter stiftet i en» (ikke kuttet midt i «periode»)? Henter du den en gang til, blir det «… (2)»?
-8. **Tekster:** «1 tom celle», «1 ser ugyldig ut», «1 kjøring».
+Hvert steg er én handling. **Forventet** sier hva som skal skje. Tallene (64, 36, 5) kommer fra demodataene.
+
+**Del 1: ny økt og formålsfeltet (punkt 4)**
+
+1. Lukk Excel helt (alle vinduer).
+2. Åpne Excel og en ny, tom arbeidsbok. **Forventet:** ett ark som heter «Ark1».
+3. Klikk «Datasheet» på fanen Data. **Forventet:** oppgaveruten åpnes.
+4. Trykk «Logg inn» og logg inn som `saksbehandler`. **Forventet:** «Innlogget som saksbehandler» og fanene «Hent data», «Berik kolonne» og «Oppdater».
+5. Klikk fanen «Berik kolonne» i ruten. **Forventet:** feltet «Formål eller saksnummer» står der med en gang, og teksten sier «Fant ingen fødselsnumre, organisasjonsnumre eller kontonumre i A1:A1». Det finnes ingen knapp «Bruk markeringen» og ingen knapp «Berik kolonne» ennå.
+
+**Del 2: hent personer (punkt 2 og 8)**
+
+6. Klikk fanen «Hent data».
+7. Velg «Personer på et poststed» i listen «Spørring».
+8. Skriv `Sørli` i feltet «Poststed, f.eks. Sørli».
+9. La feltet «Bare personer født etter denne datoen» stå tomt.
+10. Skriv `Sjekk 1` i feltet «Formål eller saksnummer».
+11. Trykk «Hent data». **Forventet:** et nytt ark «Personer på et poststed» med 64 rader og kolonnene fnr, fornavn, etternavn, fodselsdato, adresse, postnr og poststed. Meldingen sier «Hentet 64 rader til arket «Personer på et poststed»».
+12. Klikk celle B3 på det nye arket. **Forventet:** meldingen forsvinner. Boksen «Hentet med Datasheet: «Personer på et poststed»» står øverst med «Poststed, f.eks. Sørli: Sørli», «Formål: Sjekk 1» og «64 rader». Datoparameteren står ikke der, fordi du lot den stå tom.
+13. Skriv `01.01.1980` i «Bare personer født etter denne datoen» (fanen «Hent data»).
+14. Trykk «Hent data». **Forventet:** arket «Personer på et poststed (2)» med 36 rader og meldingen «Hentet 36 rader til arket «Personer på et poststed (2)»».
+15. Klikk fanen «Oppdater». **Forventet:** meldingen forsvinner. Boksen «Hentet med Datasheet» står øverst. Under forklaringsteksten står **ingen** linje som gjentar spørring, tid og formål. Knappen «Oppdater tabellen» er der.
+16. Klikk fanen «Hent data».
+17. Trykk «Hent data». **Forventet:** arket «Personer på et poststed (3)» og en melding om at svaret er hentet.
+18. Klikk en annen celle på arket. **Forventet:** meldingen forsvinner.
+
+**Del 3: «Berik kolonne» leser markeringen selv, og ingen statuskolonne når alle har treff (punkt 3, 6)**
+
+19. Gå til arket «Personer på et poststed».
+20. Marker A1:A6 (overskriften `fnr` og fem fødselsnumre).
+21. Trykk Ctrl+C.
+22. Gå til Ark1 og klikk A1.
+23. Trykk Ctrl+V.
+24. Marker A1:A6 på Ark1.
+25. Klikk fanen «Berik kolonne». Ikke trykk noe mer. **Forventet:** «Fant 5 fødselsnumre i A1:A6, første rad er overskrift». Listen «Berikelse» viser «Person fra fødselsnummer». Knappen «Berik kolonne» er synlig. Feltet «Formål eller saksnummer» har `Sjekk 1` fra før.
+26. Marker A1:A3 på Ark1. **Forventet:** uten at du trykker noe i ruten står det «Fant 2 fødselsnumre i A1:A3, første rad er overskrift».
+27. Marker A1:A6 på Ark1. **Forventet:** «Fant 5 fødselsnumre i A1:A6 …».
+28. Trykk «Berik kolonne» (knappen i ruten). **Forventet:** meldingen «Kolonnen er beriket» med «5 med treff» og en kjørings-ID. B1:G1 har fornavn, etternavn, fodselsdato, adresse, postnr og poststed, og B2:G6 er fylt ut. A1 står uendret som `fnr`. Det finnes **ingen** kolonne «Datasheet-status», fordi alle fem fikk ett treff.
+29. Klikk celle E10. **Forventet:** meldingen «Kolonnen er beriket» forsvinner.
+
+**Del 4: spørsmålet om overskriftsrad, med tekstfelt (punkt 5 og 2)**
+
+30. Lag et nytt, tomt ark (+ nederst).
+31. Gå til arket «Personer på et poststed».
+32. Marker A2:A6 (fem fødselsnumre, uten overskrift).
+33. Trykk Ctrl+C.
+34. Gå til det nye arket og klikk A1.
+35. Trykk Ctrl+V. Nøklene står nå i A1:A5, uten ledig rad over.
+36. Marker A1:A5. **Forventet:** ruten sier «Fant 5 fødselsnumre i A1:A5», uten «første rad er overskrift».
+37. Trykk «Berik kolonne» i ruten. **Forventet:** spørsmålet «Det er ingen ledig rad over markeringen til overskriftene på de nye kolonnene. Sette inn en overskriftsrad?» med feltet «Overskrift på kolonnen med nøklene» fylt ut med `Fødselsnummer`. Knappen «Sett inn rad» har fokus.
+38. La spørsmålet stå, og klikk celle H20 på arket. **Forventet:** spørsmålet og meldingen «Beriker …» står fortsatt (de skjules ikke mens et spørsmål venter).
+39. Skriv `Personnummer` i feltet «Overskrift på kolonnen med nøklene».
+40. Trykk «Sett inn rad». **Forventet:** en ny rad 1. A1 har `Personnummer`, B1:G1 har fornavn … poststed, og fødselsnumrene står i A2:A6 med verdier i B2:G6. Meldingen sier «5 med treff», «Det er satt inn en overskriftsrad over markeringen.» og ««Personnummer» er skrevet som overskrift over nøklene.» Ingen kolonne «Datasheet-status».
+
+**Del 5: raden over brukes, og ingenting overskrives (punkt 5)**
+
+41. Lag et nytt, tomt ark.
+42. Gå til arket «Personer på et poststed», marker A2:A6 og trykk Ctrl+C.
+43. Gå til det nye arket og klikk A3.
+44. Trykk Ctrl+V. Nøklene står i A3:A7, og rad 1 og 2 er tomme.
+45. Marker A3:A7. **Forventet:** «Fant 5 fødselsnumre i A3:A7».
+46. Trykk «Berik kolonne». **Forventet:** ingen spørsmål. A2 har `Fødselsnummer`, B2:G2 har fornavn … poststed, og B3:G7 er fylt ut.
+47. Lag et nytt, tomt ark.
+48. Skriv `Mitt notat` i A2.
+49. Klikk A3.
+50. Trykk Ctrl+V (nøklene fra steg 42 ligger fortsatt på utklippstavlen). Nøklene står i A3:A7.
+51. Marker A3:A7.
+52. Trykk «Berik kolonne». **Forventet:** ingen spørsmål. A2 står uendret som `Mitt notat`. B2:G2 har fornavn … poststed.
+
+**Del 6: orgnr med én rad per nøkkel (punkt 3 og 6)**
+
+53. Klikk fanen «Hent data» og velg «Virksomheter stiftet i en periode».
+54. Skriv `01.01.2020` i «Stiftet fra og med».
+55. Skriv `31.12.2020` i «Stiftet til og med». La orgform stå tomt.
+56. Trykk «Hent data». **Forventet:** arket «Virksomheter stiftet i en» med 5 rader. A1 er `orgnr`.
+57. Marker A1:A6 på det arket og trykk Ctrl+C.
+58. Lag et nytt, tomt ark og klikk A1.
+59. Trykk Ctrl+V.
+60. Marker A1:A6.
+61. Klikk fanen «Berik kolonne». **Forventet:** «Fant 5 organisasjonsnumre i A1:A6, første rad er overskrift». Listen «Berikelse» har to valg: «Kontoer for organisasjonsnummer» og «Virksomhet fra organisasjonsnummer».
+62. Velg «Virksomhet fra organisasjonsnummer» i listen «Berikelse».
+63. Trykk «Berik kolonne». Formål trengs ikke for denne berikelsen. **Forventet:** «5 med treff», og ingen «N treff», «uten treff» eller «flere treff». B1:E1 har navn, orgform, bransje og poststed. Ingen kolonne «Datasheet-status».
+
+**Del 7: høyreklikk på fnr**
+
+64. Lag et nytt, tomt ark.
+65. Gå til arket «Personer på et poststed», marker A1:A6 og trykk Ctrl+C.
+66. Gå til det nye arket og klikk A1.
+67. Trykk Ctrl+V.
+68. Marker A1:A6.
+69. Klikk fanen «Berik kolonne» i ruten og tøm feltet «Formål eller saksnummer».
+70. Lukk oppgaveruten.
+71. Høyreklikk i markeringen og velg «Berik kolonne (Datasheet)». **Forventet:** ruten åpnes på fanen «Berik kolonne», «Fant 5 fødselsnumre i A1:A6» står der, meldingen sier «Formål mangler», og markøren står i feltet «Formål eller saksnummer». Ingenting er skrevet i arket.
+72. Skriv `Sjekk 2` i feltet «Formål eller saksnummer».
+73. Høyreklikk i den samme markeringen (A1:A6) og velg «Berik kolonne (Datasheet)». **Forventet:** «Kolonnen er beriket», «5 med treff» og en kjørings-ID. B1:G6 er fylt ut. Excel viser ikke at Datasheet jobber mens ruten venter.
+
+**Del 8: høyreklikk på orgnr**
+
+74. Lag et nytt, tomt ark.
+75. Gå til arket «Virksomheter stiftet i en», marker A1:A6 og trykk Ctrl+C.
+76. Gå til det nye arket og klikk A1.
+77. Trykk Ctrl+V.
+78. Marker A1:A6.
+79. Høyreklikk i markeringen og velg «Berik kolonne (Datasheet)». **Forventet:** ruten står på fanen «Berik kolonne» med «Fant 5 organisasjonsnumre i A1:A6» og meldingen «Velg berikelse» (det finnes to). Ingenting er skrevet i arket.
+80. Velg «Virksomhet fra organisasjonsnummer» i listen «Berikelse».
+81. Trykk «Berik kolonne». **Forventet:** «5 med treff», og B1:E1 har navn, orgform, bransje og poststed.
+
+**Hvis noe ikke skjer:** noter stegnummeret og hva du så. Skjer det ingenting ved høyreklikk, åpner knappen «Datasheet» på fanen Data ruten? (Da er det manifestet eller `Office.actions.associate`.) Grønne trekanter («Tall lagret som tekst») i nøkkelkolonnene er kjent og kan ikke fjernes fra tillegget (V114).
 
 ### Oppsummering
 
@@ -460,7 +557,7 @@ Valgene under er tatt uten å spørre (på instruks) og kan endres. Ingen av dem
 
 Punktene fra oppgaven:
 
-- [x] 1 Høyreklikk «Berik kolonne» (V94). Kan ikke prøves i ekte Excel; se «Sjekk i Excel etter rettelsene» under fase 2.
+- [x] 1 Høyreklikk «Berik kolonne» (V94). Kan ikke prøves i ekte Excel; se «Sjekk i Excel, runde 2» under fase 2.
 - [x] 2 Formålsfeltet over kjøreknappen (V95)
 - [x] 3 Overskrifter og merknader (V96)
 - [x] 4 Innliming under tabellen og «Berik» i Datasheet-tabell (V97)
@@ -486,9 +583,54 @@ Testtall (2026-12-11, etter høyreklikk-rettelsen i V94):
 
 Ikke kjørt: **`bash deploy/roykttest.sh`**. Kommandoen ble avvist i økten (ingen kunne godkjenne den), også i en annen form. Kjør den før merging: `bash deploy/roykttest.sh` fra tomme volumer. Røyktestens egne sjekker (roller, CSP, avvisning uten nøkkel til hash-kjeden) er derfor ikke gjentatt etter rettelsene. Stegene den dekker (kjøring, berikelse, nekting, hel logg) er dekket av pytest og Playwright over.
 
+#### Rettelser etter Alex' andre test i Excel (2026-12-11, branch `fase-3-brukeropplevelse`)
+
+Alex testet tillegget i ekte Excel. Alt virket, men flere ting var uklare for brukeren, og demoen kunne ikke prøves uten terminalen. Port 2 (en ekte saksbehandler uten hjelp) krever at dette er rettet. Valgene under er tatt uten å spørre (på instruks) og kan endres. Ingen av dem rører de ufravikelige reglene. Branchen er laget fra `main` (som har fase 3), ikke merget, ikke pushet.
+
+Plan (punktene fra oppgaven): A beslutningene B21–B24 flyttes; B oppgaveruten (punkt 2–8); C demoen (punkt 9); D tester, dokumentasjon og ny sjekkliste (punkt 10–12).
+
+- [x] 1 B21–B24 flyttet til `docs/beslutninger.md`, datert 2026-12-11
+- [x] 2 Gamle meldinger skjules (V110)
+- [x] 3 «Berik kolonne» leser markeringen selv; katalog per nøkkeltype i minnet; knappen «Bruk markeringen» er fjernet (V109)
+- [x] 4 Formålsfeltet vises i «Berik kolonne» så snart brukeren er innlogget (V111)
+- [x] 5 Overskrift på nøkkelkolonnen (V112)
+- [x] 6 «Datasheet-status» bare når en nøkkel har en status (V113)
+- [x] 7 Grønne trekanter: **ikke mulig å slå av fra Office.js, så ingen omvei** (V114)
+- [x] 8 «Oppdater»: linjen under boksen «Hentet med Datasheet» er fjernet (V115)
+- [x] 9 Demoen kan prøves uten terminalen (V116)
+- [x] 10 Vitest og Playwright for punkt 2–6 og 8
+- [x] 11 Porten kjørt som CI (se testtall; røyktesten er ikke kjørt)
+- [x] 12 Ny sjekkliste for Alex: «Sjekk i Excel, runde 2» under fase 2
+
+Valg:
+
+- V109 – «Berik kolonne» leser markeringen når fanen åpnes og når markeringen flytter seg mens fanen er åpen (samme 150 ms forsinkelse som for «Hentet med Datasheet»). Knappen «Bruk markeringen» er fjernet. Berikelsene per nøkkeltype hentes én gang i økten (klassen `Minne` i `src/markering.ts`) og tømmes ved innlogging og utlogging; et kall som feiler, huskes ikke. Den automatiske lesingen er «stille»: at det ikke er nøkler eller berikelser, står i teksten under overskriften og gir ingen melding (høyreklikk-veien viser fortsatt meldingen). Ny metode `markeringsadresse()` i `ExcelFlate` (Office.js: `getSelectedRange().address`) leser bare adressen, så sammenligningen av markeringer er billig. Alternativer: la knappen stå; hente katalogen hver gang. Hvorfor: brukeren visste ikke at hun måtte trykke på den, og katalogen endres ikke i løpet av en økt. Ulempe: får brukeren tilgang til en ny berikelse mens ruten er åpen, ser hun den først etter å ha logget ut og inn. Bør bli beslutning: nei
+- V110 – En melding skjules når brukeren bytter fane og når markeringen har flyttet seg, men ikke mens en jobb pågår (et spørsmål som venter på svar, er alltid inne i en jobb). Tilleggets egne skrivinger (nytt ark, innsatt rad) flytter også markeringen i Excel; derfor settes utgangspunktet (`MarkeringsVakt.settBasis`) på nytt når hver jobb er ferdig, og endringer mens en jobb pågår, ignoreres. Konsekvens: markerer brukeren noe nytt akkurat mens en jobb pågår (typisk et API-kall), leses det ikke før hun markerer noe på nytt. Alternativer: tidsvindu etter hver skriving; skjule meldingen etter noen sekunder. Hvorfor: et tidsvindu er en gjetning, og utgangspunktet er enkelt å teste. Bør bli beslutning: nei
+- V111 – Formålsfeltet står i «Berik kolonne» så snart brukeren er innlogget. Før markeringen er lest står det «Må fylles ut hvis berikelsen krever det»; etterpå «Må fylles ut for denne spørringen» eller «Valgfritt for denne spørringen». Erstatter detaljen i V95 om at feltet i «Berik kolonne» skjules til en berikelse er valgt. Bør bli beslutning: nei
+- V112 – Overskrift på nøkkelkolonnen (B24). Spørsmålet «Sette inn en overskriftsrad?» har et tekstfelt «Overskrift på kolonnen med nøklene», fylt ut med «Fødselsnummer», «Organisasjonsnummer» eller «Kontonummer» etter typen (`NOKKELOVERSKRIFT` i `src/berik.ts`). Teksten skrives i nøkkelkolonnen i den nye raden. Brukes raden over markeringen i stedet (den er ledig i de nye kolonnene), skrives standardteksten i cellen over nøkkelkolonnen uten spørsmål, **bare hvis cellen er tom**. Står det noe i cellen, røres den ikke. En tom tekst i feltet skriver ingenting. Overskriften skrives som tekst og får ingen merknad (merknaden «Fra …» står på kolonnene tillegget lager). Svarer brukeren nei, er alt som før (avbrutt, ingenting skrevet). Alternativer: spørre også når raden over er ledig; la brukeren velge overskrift etter at kolonnene er skrevet. Hvorfor: spørsmål er bare nødvendig når en rad skal settes inn (B24); en ledig rad kan fylles uten å spørre, og å aldri overskrive er enkelt å forklare. Bør bli beslutning: nei (dekket av B24)
+- V113 – Kolonnen «Datasheet-status» skrives bare når minst én nøkkel har en status (ingen treff, flere treff eller ugyldig). `koble` gir `harStatus`; uten status er kolonnen, typen og verdiene i raden fjernet, og merknadene settes på alle de nye kolonnene (ikke «alle unntatt den siste»). Bør bli beslutning: nei
+- V114 – Grønne trekanter («Tall lagret som tekst»): jeg fant ingen måte å slå av feilvarselet for et område i Office.js. `@types/office-js` 1.0.618 (versjonen i `package.json`) har ingen treff på «ErrorChecking», «NumberAsText», «IgnoreError» eller «ErrorIndicator» (søkt med grep i `index.d.ts`). Forhåndsversjonen av typene og Microsofts dokumentasjon er ikke sjekket (nettsøk ble avvist i økten), så det kan finnes noe nyere. Ingen omvei er laget (på instruks). Konsekvens: nøkkelkolonner med tekstformat (fnr, orgnr, kontonr) kan vise grønn trekant i Excel. Det er en innstilling i Excel for hele programmet, ikke noe tillegget kan styre. Bør bli beslutning: nei
+- V115 – I «Oppdater» er linjen under boksen «Hentet med Datasheet» (spørring, tid, formål) fjernet. Når tabellen er hentet med Datasheet, er linjen tom, og boksen vises (den lastes på nytt når fanen åpnes). Linjen står bare igjen for «Ingen tabell er markert» og «Tabellen er ikke hentet med Datasheet». Bør bli beslutning: nei
+- V116 – Demoen: «Personer på et poststed» (parameterne `poststed`, påkrevd, og `fodt_etter`, valgfri dato; dataklasse personopplysninger; krever formål; 5000 rader) og «Virksomhet fra organisasjonsnummer» (berikelse for orgnr med navn, orgform, bransje og poststed, én rad per nøkkel fordi orgnr er unikt; dataklasse intern; krever ikke formål; 5000 rader). Katalogen for saksbehandler har nå 5 spørringer (var 3). Utkastet og versjonen til godkjenning har fått nye navn, så de ikke forveksles med de publiserte: «Stiftelse og nedleggelse for organisasjonsnummer» (utkast, `orgnr` → `stiftet`, `opphort`) og «Personer etter postnummer» (til godkjenning, parameteren `postnr`). Poststedet i sjekklisten er «Sørli» (64 personer, 36 født etter 01.01.1980), og 2020 gir 5 virksomheter. Demoskriptet legger bare til det som mangler: i et volum fra før blir de gamle navnene stående ved siden av de nye. Bruk tomme volumer. Bør bli beslutning: nei
+- V117 – Vitest har ikke et DOM-miljø (ingen jsdom), og en ny avhengighet må godkjennes av kundens sikkerhetsfolk (V56). Logikken som trengs for punkt 2, 3 og 5 ligger derfor utenfor DOM-en (`MarkeringsVakt`, `Minne`, `skrivNokkelOverskrift` og `koble`) og er testet i Vitest; selve rute-oppførselen er testet i Playwright. I tillegg: hjelperen `fyll` i Playwright lukket «Skriv i arket»-feltet ved andre kall (attributtet `open` er en tom streng når det er satt); rettet.
+
+Testtall (2026-12-11, etter punkt 2–9; kjørt som CI: `uv sync --frozen --all-extras`, og bare `DATASHEET_TEST_*` i miljøfilene til pytest):
+
+- ruff check og ruff format: grønt.
+- pytest: 470 bestått og 3 hoppet over (Databricks), mot Postgres 17.7 og 16.11 (egne containere, fjernet etterpå). Før: 467. Nye: tre statiske tester av demoskriptet (`test_demo.py`).
+- eslint, tsc og Vitest: tillegget 81 tester (var 68), admin-web 16.
+- Playwright mot compose fra tomme volumer (`down -v`, så `up -d --build --wait`): tillegget 13 av 13 (fem nye i `brukeropplevelse.spec.ts`, én med demoflyten), admin-web 3 av 3.
+
+Ikke kjørt eller verifisert:
+
+- **`bash deploy/roykttest.sh`** er ikke kjørt (kan ikke kjøres i økten; Alex kjører den via CI når branchen er pushet). Røyktesten er endret: katalogen for saksbehandler skal ha 5 spørringer, og filteret `nokkeltype=orgnr` skal gi «Kontoer for organisasjonsnummer» og «Virksomhet fra organisasjonsnummer». Disse sjekkene er derfor heller ikke kjørt.
+- **Ekte Excel:** ingenting av dette er prøvd i Excel. `markeringsadresse()` i `OfficeExcel` (`getSelectedRange().address`), `DocumentSelectionChanged` i oppgaveruten og at tilleggets egne skrivinger ikke teller som en ny markering (V110) er bare typesjekket, lintet og prøvd med den falske arbeidsboken. Se «Sjekk i Excel, runde 2».
+- **Uten nett** (`uten-nett.yml`) er ikke kjørt på nytt etter denne runden. Ingen kode som åpner forbindelser er endret.
+- **GitHub CI** er ikke kjørt (ikke pushet).
+
 ### Foreslåtte beslutninger
 
-Utkast. De er ikke lagt inn i `docs/beslutninger.md`.
+Godkjent av Alex 2026-12-11 og flyttet til `docs/beslutninger.md` som B21–B24 (med samme tekst).
 
 - **B21 – Avvik beregnes ved hver kjøring (utkast).** Avviksreglene kjøres i API-et rett etter at en vanlig kjøring er logget, ikke som en planlagt jobb. Feil i reglene stopper aldri kjøringen. Konsekvens for fase 4: reglene må holdes raske (de bruker indeksen `kjoring_bruker_tid`), og en ny regel som ser bakover i tid, må tåle mange kjøringer.
 - **B22 – Overvåkede nøkler som HMAC (utkast).** Lister med overvåkede nøkler lagres bare som HMAC med loggnøkkelen. Konsekvens for fase 4: bytte av loggnøkkel (B15) krever at listene leses inn på nytt, og rutinen for nøkkelbytte må si det.

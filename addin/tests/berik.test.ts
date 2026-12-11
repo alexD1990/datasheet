@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STATUSKOLONNE, analyser, del, koble, type Berikelsessvar } from "../src/berik";
+import { NOKKELOVERSKRIFT, STATUSKOLONNE, analyser, del, koble, type Berikelsessvar } from "../src/berik";
 import { lagFnr } from "./hjelp";
 
 const a = lagFnr(1, 1, 1990);
@@ -48,9 +48,37 @@ describe("kobling av berikelsesrader via nokkel", () => {
 
   it("kolonnetypene følger de nye kolonnene (uten nokkel), og statuskolonnen er tekst", () => {
     const med = { ...svar([[a, "Ola", "N"]]), kolonner: ["nokkel", "fornavn", "stiftet"], kolonnetyper: ["tekst", "tekst", "dato"] };
-    const u = koble([a], analyser([a]), [med]);
+    const u = koble([a, b], analyser([a, b]), [med]);
     expect(u.typer).toEqual(["tekst", "dato", "tekst"]);
-    expect(koble([a], analyser([a]), [svar([[a, "Ola", "N"]])]).typer).toBeUndefined();
+    expect(koble([a, b], analyser([a, b]), [svar([[a, "Ola", "N"]])]).typer).toBeUndefined();
+  });
+
+  describe("statuskolonnen", () => {
+    it("kommer ikke når alle nøklene har ett treff", () => {
+      const celler = ["Fødselsnummer", a, null, b];
+      const med = { ...svar([[a, "Ola", "N"], [b, "Kari", "N"]]), kolonnetyper: ["tekst", "tekst", "tekst"] };
+      const u = koble(celler, analyser(celler), [med]);
+      expect(u.harStatus).toBe(false);
+      expect(u.kolonner).toEqual(["fornavn", "etternavn"]);
+      expect(u.typer).toEqual(["tekst", "tekst"]);
+      expect(u.rader).toEqual([["fornavn", "etternavn"], ["Ola", "N"], [null, null], ["Kari", "N"]]);
+      expect([u.antallTreff, u.antallUtenTreff, u.antallFlereTreff]).toEqual([2, 0, 0]);
+    });
+
+    it.each([
+      ["ingen treff", [[a, "Ola", "N"]], [], "Ingen treff"],
+      ["flere treff", [[a, "Ola", "N"], [b, "Kari", "N"], [b, "Kari", "M"]], [], "2 treff – bruk Hent data"],
+      ["ugyldig nøkkel", [[a, "Ola", "N"], [b, "Kari", "N"]], [{ verdi: b, grunn: "sperret" }], "Ugyldig: sperret"],
+    ])("kommer når en nøkkel har %s", (_navn, rader, ugyldige, status) => {
+      const u = koble([a, b], analyser([a, b]), [svar(rader, ugyldige)]);
+      expect(u.harStatus).toBe(true);
+      expect(u.kolonner.at(-1)).toBe(STATUSKOLONNE);
+      expect(u.rader.map((r) => r.at(-1))).toContain(status);
+    });
+  });
+
+  it("standardoverskriften på nøkkelkolonnen følger typen", () => {
+    expect(NOKKELOVERSKRIFT).toEqual({ fnr: "Fødselsnummer", orgnr: "Organisasjonsnummer", kontonr: "Kontonummer" });
   });
 
   it("slår sammen svar fra flere kall", () => {
