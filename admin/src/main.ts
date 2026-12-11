@@ -21,7 +21,7 @@ interface Rute {
   sti: string;
   tittel: string;
   roller: Rolle[];
-  vis(k: Kontekst, el: HTMLElement, id?: number): Promise<void> | void;
+  vis(k: Kontekst, el: HTMLElement, id?: number, arg?: string): Promise<void> | void;
   meny?: boolean;
 }
 
@@ -38,10 +38,11 @@ const RUTER: Rute[] = [
   { sti: "sporring", tittel: "Spørring", roller: ["analytiker", "dataansvarlig"], vis: (k, el, id) => sporringside(k, el, id ?? 0) },
 ];
 
-function tolkSti(hash: string): { sti: string; id?: number } {
-  const [sti = "", id] = hash.replace(/^#\/?/, "").split("/");
-  const n = Number(id);
-  return Number.isInteger(n) && n > 0 ? { sti, id: n } : { sti };
+function tolkSti(hash: string): { sti: string; id?: number; arg?: string } {
+  const [sti = "", arg] = hash.replace(/^#\/?/, "").split("/");
+  const n = Number(arg);
+  const rest = arg ? { arg } : {};
+  return Number.isInteger(n) && n > 0 ? { sti, id: n, ...rest } : { sti, ...rest };
 }
 
 class AdminWeb {
@@ -138,13 +139,14 @@ class AdminWeb {
       );
       return;
     }
-    let { sti, id } = tolkSti(window.location.hash);
+    let { sti, id, arg } = tolkSti(window.location.hash);
     let rute = RUTER.find((r) => r.sti === sti);
     if (!rute) {
       rute = RUTER.find((r) => r.meny && r.roller.some((x) => meg.roller.includes(x)));
       if (!rute) return;
       sti = rute.sti;
       id = undefined;
+      arg = undefined;
       history.replaceState(null, "", `#/${sti}`);
     }
     for (const a of this.topp.querySelectorAll("nav a")) {
@@ -167,7 +169,7 @@ class AdminWeb {
       },
     };
     try {
-      await rute.vis(k, side, id);
+      await rute.vis(k, side, id, arg);
     } catch (e) {
       erstatt(side, h("p", { class: "melding feil" }, e instanceof Error ? e.message : String(e)));
     }

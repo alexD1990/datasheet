@@ -47,9 +47,33 @@ export function tid(iso: string | null | undefined): string {
   return d.toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" });
 }
 
-/** Viser et navn med ID-en ved siden av (B: ingen oppslag mot katalogtjenester). */
+/** Viser et navn med ID-en ved siden av (B: ingen oppslag mot katalogtjenester). Brukes for grupper,
+ * der ID-en (AD-gruppen) er det dataansvarlig må kjenne igjen. */
 export function navnOgId(navn: string, id: string): string {
   return navn && navn !== id ? `${navn} (${id})` : id;
+}
+
+/** Navnet på en bruker i en liste. ID-en står som verktøytips, så listene er lette å lese. Mangler
+ * navnet, vises ID-en. */
+export function brukernavn(navn: string | null | undefined, id: string | null | undefined): HTMLElement {
+  const tekst = navn || id || "";
+  const el = h("span", { class: "bruker" }, tekst);
+  if (id && id !== tekst) el.title = `Bruker-ID: ${id}`;
+  return el;
+}
+
+/** «1 kjøring», «2 kjøringer». Tallet står først. */
+export function antall(n: number, entall: string, flertall: string): string {
+  return `${String(n)} ${n === 1 ? entall : flertall}`;
+}
+
+/** En verdi fra loggen som tekst. Tom verdi (null) vises som «–», ikke som «null». */
+export function visVerdi(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "–";
+  if (Array.isArray(v)) return v.length === 0 ? "–" : v.map(visVerdi).join("|");
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return JSON.stringify(v);
 }
 
 export const STATUSNAVN: Record<string, string> = {

@@ -77,7 +77,7 @@ test("analytiker lager, dataansvarlig godkjenner, saksbehandler kjører, styring
   await da.getByLabel("Bruker", { exact: true }).fill("saksbehandler");
   await da.getByLabel("Spørrings-ID").fill(String(id));
   await da.getByRole("button", { name: "Søk" }).click();
-  await expect(da.getByTestId("treff")).toContainText("1 kjøringer");
+  await expect(da.getByTestId("treff")).toContainText("1 kjøring.");
   await expect(da.getByTestId("logg")).toContainText(formaal);
 
   const nedlasting = da.waitForEvent("download");
@@ -121,4 +121,68 @@ test("saksbehandler får ingen sider i admin-web", async ({ browser }) => {
   await expect(sb.getByTestId("ingen-rolle")).toContainText("Du har ingen rolle");
   await expect(sb.locator("nav a")).toHaveCount(0);
   await sb.context().close();
+});
+
+// Rettelser etter test i ekte admin-web (2026-12-11): lesbare tekster i listene.
+test("loggen og avvikene bruker lesbare tekster, og kjørings-ID-en er en lenke til loggen", async ({ browser }) => {
+  // En kjøring uten den valgfrie parameteren `orgform`: den logges som null og skal vises som «–».
+  const katalog = (await api("saksbehandler", "GET", "/katalog")).data as { id: number; navn: string }[];
+  const virksomheter = katalog.find((o) => o.navn === "Virksomheter stiftet i en periode");
+  if (!virksomheter) throw new Error("fant ikke demospørringen om virksomheter");
+  const formaal = `Porttest lesbar logg ${String(Date.now())}`;
+  const k = await api("saksbehandler", "POST", `/kjor/${String(virksomheter.id)}`, { parametre: { fra: "2000-01-01", til: "2005-12-31" }, formaal });
+  expect(k.status).toBe(200);
+
+  const da = await loggInn(browser, "dataansvarlig");
+  await da.getByRole("link", { name: "Logg", exact: true }).click();
+  await da.getByLabel("Spørrings-ID").fill(String(virksomheter.id));
+  await da.getByRole("button", { name: "Søk" }).click();
+  const rad = da.getByTestId("logg").locator("tr", { hasText: formaal });
+  await expect(rad).toHaveCount(1);
+  await expect(rad.locator(".parametre")).toContainText("orgform=–");
+  await expect(rad.locator(".parametre")).not.toContainText("null");
+  // Brukeren vises med navn; ID-en står som verktøytips.
+  const bruker = rad.locator(".bruker");
+  await expect(bruker).toHaveText("saksbehandler");
+  await expect(bruker).toHaveAttribute("title", /^Bruker-ID: [0-9a-f-]{36}$/);
+  await expect(rad.locator("td").nth(1)).not.toContainText("(");
+
+  // Avvik: riktig entall, god norsk, og kjørings-ID-en er en lenke til kjøringen i loggen.
+  await da.getByRole("link", { name: "Avvik" }).click();
+  const tabell = da.getByTestId("avvik");
+  await expect(tabell).toBeVisible();
+  await expect(tabell).not.toContainText("1 nøkler");
+  await expect(tabell).not.toContainText("eller flere på");
+  await expect(tabell).toContainText("Oppslag på 1 nøkkel fra listen");
+  await expect(tabell).toContainText("Minst 2 avviste forsøk i løpet av en time.");
+  await expect(tabell).not.toContainText(/\w+ \(8b580b3e/);
+  const lenke = tabell.getByTestId("kjoring-lenke").first();
+  const kjoringId = (await lenke.textContent()) ?? "";
+  await lenke.click();
+  await expect(da).toHaveURL(new RegExp(`#/logg/${kjoringId}$`));
+  await expect(da.getByTestId("treff")).toContainText("1 kjøring.");
+  await expect(da.getByTestId("logg")).toContainText(kjoringId);
+  await expect(da.getByTestId("kjoring-filter")).toContainText(kjoringId);
+  await da.getByRole("button", { name: "Vis alle" }).click();
+  await expect(da.getByTestId("kjoring-filter")).toBeHidden();
+  await expect(da.getByTestId("treff")).not.toContainText("1 kjøring.");
+
+  // Demokjøringer kan kjennes igjen: alle har formål som starter med «Demo:», også de avviste.
+  await da.getByLabel("Status").selectOption("avvist");
+  await da.getByLabel("Bruker", { exact: true }).fill("saksbehandler");
+  await da.getByRole("button", { name: "Søk" }).click();
+  await expect(da.getByTestId("logg").locator("tr", { hasText: "Demo: forsøk med for mange nøkler" }).first()).toBeVisible();
+
+  // Verifisering: sier at antall og siste hash bør noteres utenfor databasen, og hvorfor.
+  await da.getByRole("link", { name: "Verifisering" }).click();
+  await da.getByRole("button", { name: "Verifiser kjedene" }).click();
+  const kjede = da.getByTestId("kjede-kjoring");
+  await expect(kjede).toContainText("Noter antall rader og siste hash et sted utenfor databasen");
+  await expect(kjede).toContainText("Fjernes de siste radene, er kjeden fortsatt hel");
+  await expect(kjede).not.toContainText("kontrollpunktet utenfor metadatabasen.");
+
+  // Versjonsnummer: demospørringen med én versjon står som v1, ikke som radens ID.
+  await da.getByRole("link", { name: "Til godkjenning" }).click();
+  await expect(da.getByTestId("sporringer").locator("tr", { hasText: "Personer i en kommune" })).toContainText("v1 til godkjenning");
+  await da.context().close();
 });

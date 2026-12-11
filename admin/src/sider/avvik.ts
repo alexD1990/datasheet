@@ -1,7 +1,8 @@
 // Avvik fra reglene. Dataansvarlig markerer dem som behandlet.
 import { type Avvik, sporrestreng } from "../api";
-import { REGELNAVN, erstatt, h, navnOgId, tid } from "../dom";
+import { REGELNAVN, brukernavn, erstatt, h, tid } from "../dom";
 import { forsok, type Kontekst } from "../kontekst";
+import { kjoringLenke } from "./logg";
 
 const ALVORLIGHET: Record<string, string> = { hoy: "Høy", middels: "Middels", lav: "Lav" };
 
@@ -25,9 +26,11 @@ export function avvikside(k: Kontekst, el: HTMLElement): Promise<void> {
                   h("td", {}, tid(a.tid)),
                   h("td", {}, REGELNAVN[a.regel] ?? a.regel),
                   h("td", {}, h("span", { class: `merke alvor-${a.alvorlighet}` }, ALVORLIGHET[a.alvorlighet] ?? a.alvorlighet)),
-                  h("td", {}, navnOgId(a.bruker, a.bruker_id ?? "")),
+                  h("td", {}, brukernavn(a.bruker, a.bruker_id)),
                   h("td", {}, a.sporring),
-                  h("td", {}, a.beskrivelse, h("div", { class: "id" }, a.kjoring_id)),
+                  h("td", {}, a.beskrivelse,
+                    // Lenke til kjøringen i loggen (styring leser loggen; andre ser bare ID-en).
+                    h("div", { class: "id" }, k.har("styring") ? h("a", { href: kjoringLenke(a.kjoring_id), "data-testid": "kjoring-lenke" }, a.kjoring_id) : a.kjoring_id)),
                   h("td", {},
                     a.behandlet
                       ? [`Behandlet av ${a.behandlet_av ?? ""}, ${tid(a.behandlet)}`, a.behandlet_kommentar ? h("div", { class: "dempet" }, a.behandlet_kommentar) : null]

@@ -23,6 +23,7 @@ a { color: var(--aksent); }
 code, .id, .parametre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85em; }
 .id { color: var(--dempet); word-break: break-all; }
 .dempet { color: var(--dempet); }
+.bruker[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .tom { color: var(--dempet); font-style: italic; }
 
 .topp { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 1.25rem; background: var(--tekst); color: #fff; flex-wrap: wrap; }

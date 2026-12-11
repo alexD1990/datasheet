@@ -1,6 +1,6 @@
 // Én spørring: utkast med SQL-editor, testkjøring, sending, godkjenning og tilganger.
 import type { Gruppe, Kobling, Parameter, Sporring, Testresultat, Versjon, VersjonInn } from "../api";
-import { HENDELSESNAVN, STATUSNAVN, erstatt, h, navnOgId, tid } from "../dom";
+import { HENDELSESNAVN, STATUSNAVN, antall, brukernavn, erstatt, h, navnOgId, tid } from "../dom";
 import { forsok, type Kontekst } from "../kontekst";
 import { lagSqlEditor, parameternavn } from "../sql-editor";
 
@@ -162,7 +162,7 @@ function testpanel(k: Kontekst, versjon: Versjon): HTMLElement {
         erstatt(
           ut,
           h("p", { class: "dempet", "data-testid": "testinfo" },
-            `Testkjøring: ${String(r.antall_rader)} rader${r.avkortet ? " (avkortet)" : ""}. Logget som test, kjøring ${r.kjoring_id}.`),
+            `Testkjøring: ${antall(r.antall_rader, "rad", "rader")}${r.avkortet ? " (avkortet)" : ""}. Logget som test, kjøring ${r.kjoring_id}.`),
           r.advarsler.length
             ? h("ul", { class: "advarsler", "data-testid": "advarsler" }, r.advarsler.map((a) => h("li", {}, a)))
             : null,
@@ -255,7 +255,7 @@ export async function nySporring(k: Kontekst, el: HTMLElement): Promise<void> {
 
 function sisteSending(s: Sporring, versjonId: number): { grupper: Gruppe[]; kommentar: string | null; bruker: string } | null {
   const sendt = s.hendelser.filter((x) => x.versjon_id === versjonId && x.hendelse === "sendt").at(-1);
-  return sendt ? { grupper: sendt.foreslatte_grupper, kommentar: sendt.begrunnelse, bruker: navnOgId(sendt.bruker, sendt.bruker_id) } : null;
+  return sendt ? { grupper: sendt.foreslatte_grupper, kommentar: sendt.begrunnelse, bruker: sendt.bruker || sendt.bruker_id } : null;
 }
 
 export async function sporringside(k: Kontekst, el: HTMLElement, id: number): Promise<void> {
@@ -498,7 +498,7 @@ function historikk(s: Sporring): HTMLElement {
           h("td", {}, tid(x.tid)),
           h("td", {}, `v${String(versjon.get(x.versjon_id) ?? "?")}`),
           h("td", {}, HENDELSESNAVN[x.hendelse] ?? x.hendelse),
-          h("td", {}, navnOgId(x.bruker, x.bruker_id)),
+          h("td", {}, brukernavn(x.bruker, x.bruker_id)),
           h("td", {}, x.begrunnelse ?? ""),
         ),
       )),

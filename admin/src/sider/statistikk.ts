@@ -1,6 +1,6 @@
 // Antall kjøringer per spørring, bruker og uke. Testkjøringer telles ikke.
 import { type Statistikk, type Telling, sporrestreng } from "../api";
-import { erstatt, h, navnOgId } from "../dom";
+import { type Barn, brukernavn, erstatt, h } from "../dom";
 import { forsok, type Kontekst } from "../kontekst";
 
 // Bredden settes med CSSOM, ikke style-attributtet, så CSP-en kan forby inline stil.
@@ -10,7 +10,7 @@ function stolpe(andel: number): HTMLElement {
   return s;
 }
 
-function tabell(tittel: string, rader: Telling[], navn: (t: Telling) => string, testid: string): HTMLElement {
+function tabell(tittel: string, rader: Telling[], navn: (t: Telling) => Barn, testid: string): HTMLElement {
   const maks = Math.max(1, ...rader.map((r) => r.antall));
   return h("section", { class: "kort" },
     h("h2", {}, tittel),
@@ -44,7 +44,7 @@ export function statistikkside(k: Kontekst, el: HTMLElement): Promise<void> {
       erstatt(ut,
         h("div", { class: "to" },
           tabell("Per spørring", s.per_sporring, (r) => r.navn, "per-sporring"),
-          tabell("Per bruker", s.per_bruker, (r) => navnOgId(r.navn, r.noekkel), "per-bruker"),
+          tabell("Per bruker", s.per_bruker, (r) => brukernavn(r.navn, r.noekkel), "per-bruker"),
         ),
         tabell("Per uke", s.per_uke, (r) => r.navn.replace("-U", ", uke "), "per-uke"),
       );
