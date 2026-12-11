@@ -3,14 +3,15 @@
 import { ApiKlient, type KatalogOppforing, type Kjoring } from "./api";
 import { analyser, del, koble, type Analyse } from "./berik";
 import { celleadresse } from "./bolker";
-import type { Celleverdi, ExcelFlate, Markering, TabellInfo, TabellMetadata } from "./excel/flate";
-import { arknavn, skrivOmrade, skrivTabell, tabellnavn } from "./excel/skriv";
+import type { ExcelFlate, Markering, Merknad, TabellInfo, TabellMetadata } from "./excel/flate";
+import { arknavn, forbered, skrivOmrade, skrivTabell, tabellnavn } from "./excel/skriv";
 import { forklar, type Forklaring } from "./feil";
-import { NOKKELNAVN } from "./nokkeltyper";
+import { NOKKELNAVN, NOKKELNAVN_ENTALL } from "./nokkeltyper";
 import type { Oppsett } from "./oppsett";
 import { IkkeInnlogget, type Palogging } from "./palogging/flate";
 import { AvbruttInnlogging } from "./palogging/vindu";
 import { hint, validerSkjema, type ParameterDef } from "./skjema";
+import { antall, visVerdi } from "./tekst";
 
 export interface Avhengigheter {
   excel: ExcelFlate;
@@ -24,6 +25,7 @@ export interface Avhengigheter {
 
 type Fane = "hent" | "berik" | "oppdater";
 const FORMAAL_NOKKEL = "datasheet.formaal";
+const FANER = ["hent", "berik", "oppdater"] as const;
 
 const MAL = `
 <header class="topp">
@@ -40,12 +42,7 @@ const MAL = `
     <button type="button" role="tab" id="fane-berik" aria-controls="berik" aria-selected="false">Berik kolonne</button>
     <button type="button" role="tab" id="fane-oppdater" aria-controls="oppdater" aria-selected="false">Oppdater</button>
   </div>
-  <div class="felt">
-    <label for="formaal">Formål eller saksnummer</label>
-    <input id="formaal" autocomplete="off" maxlength="500" aria-describedby="formaal-hint formaal-feil">
-    <small id="formaal-hint">Huskes til du lukker tillegget. Logges sammen med kjøringen.</small>
-    <span class="feltfeil" id="formaal-feil" role="alert"></span>
-  </div>
+  <section id="hentet-info" class="hentet-info" data-testid="hentet-info" aria-label="Om tabellen du har markert" hidden></section>
   <section id="hent" role="tabpanel" aria-labelledby="fane-hent">
     <div class="felt">
       <label for="sporring">Spørring</label>
@@ -53,23 +50,36 @@ const MAL = `
     </div>
     <p id="beskrivelse" class="beskrivelse"></p>
     <form id="skjema" novalidate></form>
-    <button type="button" id="kjor" class="hoved">Hent data</button>
+    <div class="handling" id="handling-hent">
+      <div class="felt" id="formaal-felt">
+        <label for="formaal">Formål eller saksnummer</label>
+        <input id="formaal" autocomplete="off" maxlength="500" aria-describedby="formaal-hint formaal-feil">
+        <small id="formaal-hint">Huskes til du lukker tillegget. Logges sammen med kjøringen.</small>
+        <span class="feltfeil" id="formaal-feil" role="alert"></span>
+      </div>
+      <button type="button" id="kjor" class="hoved">Hent data</button>
+    </div>
   </section>
   <section id="berik" role="tabpanel" aria-labelledby="fane-berik" hidden>
     <p>Marker cellene med fødselsnumre, organisasjonsnumre eller kontonumre (gjerne med overskriften), og trykk «Bruk markeringen».</p>
     <button type="button" id="les-markering">Bruk markeringen</button>
     <p id="markering-info" data-testid="markering-info"></p>
+    <p id="markering-advarsel" class="advarsel-tekst" data-testid="markering-advarsel" hidden></p>
     <div class="felt" id="berikelse-felt" hidden>
       <label for="berikelse">Berikelse</label>
       <select id="berikelse"></select>
       <p id="berikelse-beskrivelse" class="beskrivelse"></p>
     </div>
-    <button type="button" id="berik-knapp" class="hoved" hidden>Berik kolonne</button>
+    <div class="handling" id="handling-berik">
+      <button type="button" id="berik-knapp" class="hoved" hidden>Berik kolonne</button>
+    </div>
   </section>
   <section id="oppdater" role="tabpanel" aria-labelledby="fane-oppdater" hidden>
     <p>Marker en celle i en tabell du har hentet med «Hent data», og trykk «Oppdater tabellen». Den kjøres på nytt med de samme parameterne.</p>
     <p id="tabell-info" data-testid="tabell-info"></p>
-    <button type="button" id="oppdater-knapp" class="hoved">Oppdater tabellen</button>
+    <div class="handling" id="handling-oppdater">
+      <button type="button" id="oppdater-knapp" class="hoved">Oppdater tabellen</button>
+    </div>
   </section>
 </main>
 <div id="bekreft" class="bekreft" role="alertdialog" aria-modal="true" aria-labelledby="bekreft-tekst" hidden>
@@ -82,13 +92,21 @@ const MAL = `
 <div id="melding" class="melding" data-testid="melding" role="status" aria-live="polite" hidden></div>
 `;
 
+/** «123 rader» med riktig entall og flertall. */
+const raderTekst = (n: number): string => antall(n, "rad", "rader");
+
 export class Oppgaverute {
   private readonly api: ApiKlient;
   private readonly na: () => Date;
   private katalog: KatalogOppforing[] = [];
   private berikelser: KatalogOppforing[] = [];
-  private markering: { markering: Markering; analyse: Analyse } | null = null;
+  private markering: { markering: Markering; analyse: Analyse; tabellnavn: string | null } | null = null;
   private opptatt = false;
+  private fane: Fane = "hent";
+  /** Krever spørringen til tabellen i «Oppdater» formål? Null når det ikke er kjent. */
+  private oppdaterKreverFormaal: boolean | null = null;
+  private infoTidtaker: ReturnType<typeof setTimeout> | undefined;
+  private infoLop = 0;
 
   constructor(
     private readonly rot: HTMLElement,
@@ -115,7 +133,7 @@ export class Oppgaverute {
     });
     this.el("logg-inn").addEventListener("click", () => void this.loggInn());
     this.el("logg-ut").addEventListener("click", () => void this.loggUt());
-    for (const f of ["hent", "berik", "oppdater"] as const) this.el(`fane-${f}`).addEventListener("click", () => void this.visFane(f));
+    for (const f of FANER) this.el(`fane-${f}`).addEventListener("click", () => void this.visFane(f));
     this.el<HTMLSelectElement>("sporring").addEventListener("change", () => {
       this.visSkjema();
     });
@@ -123,9 +141,18 @@ export class Oppgaverute {
       this.visBerikelse();
     });
     this.el("kjor").addEventListener("click", () => void this.jobb(() => this.hentData()));
-    this.el("les-markering").addEventListener("click", () => void this.jobb(() => this.lesMarkering()));
+    this.el("les-markering").addEventListener("click", () => void this.jobb(() => this.lesMarkering().then(() => undefined)));
     this.el("berik-knapp").addEventListener("click", () => void this.jobb(() => this.berik()));
     this.el("oppdater-knapp").addEventListener("click", () => void this.jobb(() => this.oppdater()));
+    this.oppdaterFormaalFelt();
+    // Når markeringen flytter seg: vis hva som står om tabellen (spørring, parametere, tid).
+    try {
+      await this.a.excel.vedMarkeringEndret(() => {
+        this.planleggInfo();
+      });
+    } catch {
+      // Uten lytter vises opplysningene ved «Hent data» og «Oppdater», men ikke når markeringen flytter seg.
+    }
     // Entra: single sign-on uten vindu hvis Office har en innlogget bruker.
     try {
       await this.a.palogging.hentToken(false);
@@ -135,14 +162,51 @@ export class Oppgaverute {
     }
   }
 
-  /** Fra høyreklikkmenyen: vis «Berik kolonne» og les markeringen med en gang. */
-  async berikFraMeny(): Promise<void> {
+  /**
+   * Fra høyreklikkmenyen. Oppgaveruten åpnes alltid først, så meldinger og spørsmål har et sted å stå.
+   * Er det én berikelse for nøkkeltypen og formål ikke trengs eller er fylt ut, kjøres den med en
+   * gang. Ellers står fanen «Berik kolonne» klar med markeringen valgt, og ruten sier hva som mangler.
+   */
+  async berikFraMeny(apneRute: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+    try {
+      await apneRute();
+    } catch {
+      // Ruten kan allerede være åpen; meldingene under står i ruten uansett.
+    }
+    if (this.opptatt) {
+      this.vis("advarsel", { tittel: "Tillegget er opptatt", tekst: "Det pågår noe annet i Datasheet akkurat nå.", rad: "Vent til det er ferdig, og velg «Berik kolonne» på nytt.", kjoringId: null });
+      return;
+    }
     if (!this.a.palogging.bruker()) {
+      this.visInnlogging();
       this.vis("advarsel", { tittel: "Logg inn først", tekst: "Du må være logget inn for å berike en kolonne.", rad: "Trykk «Logg inn».", kjoringId: null });
       return;
     }
     await this.visFane("berik");
-    await this.jobb(() => this.lesMarkering());
+    await this.jobb(async () => {
+      this.vis("ok", { tittel: "Leser markeringen …", tekst: "", rad: "", kjoringId: null });
+      if (!(await this.lesMarkering())) return;
+      if (this.berikelser.length > 1) {
+        this.vis("advarsel", {
+          tittel: "Velg berikelse",
+          tekst: `Det finnes ${String(this.berikelser.length)} berikelser for denne nøkkeltypen.`,
+          rad: "Velg en av dem i listen og trykk «Berik kolonne».",
+          kjoringId: null,
+        });
+        return;
+      }
+      const o = this.valgtBerikelse();
+      if (o?.krever_formaal && !this.formaal()) {
+        this.kreverFormaal();
+        return;
+      }
+      await this.berik();
+    });
+  }
+
+  /** Viser en feil fra menyhandlingen i ruten (aldri i stillhet). */
+  visMenyFeil(feil: unknown): void {
+    this.visFeil(feil);
   }
 
   // --- innlogging ---
@@ -178,23 +242,40 @@ export class Oppgaverute {
     this.el("innhold").hidden = false;
     this.skjulMelding();
     await this.jobb(() => this.lastKatalog());
+    this.planleggInfo();
   }
 
   // --- felles ---
 
   private async visFane(fane: Fane): Promise<void> {
-    for (const f of ["hent", "berik", "oppdater"] as const) {
+    this.fane = fane;
+    for (const f of FANER) {
       this.el(f).hidden = f !== fane;
       this.el(`fane-${f}`).setAttribute("aria-selected", String(f === fane));
     }
+    // Formålsfeltet står rett over knappen i fanen, så det er synlig uten å rulle.
+    this.el(`handling-${fane}`).prepend(this.el("formaal-felt"));
     if (fane === "oppdater") await this.jobb(() => this.visTabell());
+    this.oppdaterFormaalFelt();
   }
 
+  /** Formålsfeltet vises bare når spørringen i den aktive fanen krever formål. */
+  private oppdaterFormaalFelt(): void {
+    let krever: boolean;
+    if (this.fane === "hent") krever = this.valgtSporring()?.krever_formaal ?? false;
+    else if (this.fane === "berik") krever = !this.el("berik-knapp").hidden && (this.valgtBerikelse()?.krever_formaal ?? false);
+    else krever = this.oppdaterKreverFormaal ?? false;
+    this.el("formaal-felt").hidden = !krever;
+  }
+
+  /** Formålet, eller null når feltet ikke vises (da hører en gammel verdi ikke til denne kjøringen). */
   private formaal(): string | null {
+    if (this.el("formaal-felt").hidden) return null;
     return this.el<HTMLInputElement>("formaal").value.trim() || null;
   }
 
   private kreverFormaal(): boolean {
+    this.el("formaal-felt").hidden = false;
     const f = this.el("formaal-feil");
     f.textContent = "Formål eller saksnummer må fylles ut for denne spørringen.";
     this.el<HTMLInputElement>("formaal").focus();
@@ -203,7 +284,10 @@ export class Oppgaverute {
   }
 
   private async jobb(arbeid: () => Promise<void>): Promise<void> {
-    if (this.opptatt) return;
+    if (this.opptatt) {
+      this.vis("advarsel", { tittel: "Vent litt", tekst: "Datasheet er opptatt med noe annet.", rad: "Prøv igjen når det er ferdig.", kjoringId: null });
+      return;
+    }
     this.opptatt = true;
     this.rot.setAttribute("aria-busy", "true");
     for (const k of this.rot.querySelectorAll<HTMLButtonElement>("main button")) k.disabled = true;
@@ -232,9 +316,12 @@ export class Oppgaverute {
     m.replaceChildren();
     const t = document.createElement("strong");
     t.textContent = f.tittel;
-    const p = document.createElement("p");
-    p.textContent = f.tekst;
-    m.append(t, p);
+    m.append(t);
+    if (f.tekst) {
+      const p = document.createElement("p");
+      p.textContent = f.tekst;
+      m.append(p);
+    }
     if (f.rad) {
       const r = document.createElement("p");
       r.textContent = f.rad;
@@ -253,7 +340,7 @@ export class Oppgaverute {
     this.el("melding").hidden = true;
   }
 
-  /** Spør brukeren i ruten (confirm() virker ikke i Office). */
+  /** Spør brukeren i ruten (confirm() virker ikke i Office). Første knapp har fokus og er standardsvaret. */
   private bekreft(tekst: string, ja: string, nei = "Avbryt"): Promise<boolean> {
     const boks = this.el("bekreft");
     this.el("bekreft-tekst").textContent = tekst;
@@ -279,6 +366,85 @@ export class Oppgaverute {
         svar(false);
       };
     });
+  }
+
+  // --- Hva som står om tabellen ---
+
+  private planleggInfo(): void {
+    clearTimeout(this.infoTidtaker);
+    this.infoTidtaker = setTimeout(() => {
+      void this.visHentetInfo();
+    }, 150);
+  }
+
+  /** Parameterne slik brukeren skjønner dem: «Stiftet fra og med: 01.01.2000». */
+  private parameterLinjer(meta: TabellMetadata): string[] {
+    const def = this.katalog.find((o) => o.id === meta.sporringId)?.parametere ?? [];
+    const linjer = Object.entries(meta.parametre).map(([navn, verdi]) => {
+      const etikett = def.find((p) => p.navn === navn)?.beskrivelse || navn;
+      return `${etikett}: ${visVerdi(verdi)}`;
+    });
+    return linjer.length > 0 ? linjer : ["Ingen parametere"];
+  }
+
+  private tidTekst(tid: string): string {
+    const d = new Date(tid);
+    return Number.isNaN(d.getTime()) ? tid : d.toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" });
+  }
+
+  /** Teksten som legges som merknad på den første overskriften i en hentet tabell. */
+  private tabellMerknad(meta: TabellMetadata): string {
+    return [
+      `Spørring: ${meta.sporringNavn}`,
+      `Parametere: ${this.parameterLinjer(meta).join("; ")}`,
+      `Formål: ${visVerdi(meta.formaal)}`,
+      `Hentet: ${this.tidTekst(meta.tid)}`,
+      `Rader: ${meta.antallRader === undefined ? "–" : String(meta.antallRader)}${meta.avkortet ? " (avkortet)" : ""}`,
+      `Kjørings-ID: ${meta.kjoringId}`,
+    ].join("\n");
+  }
+
+  private async visHentetInfo(): Promise<void> {
+    const lop = ++this.infoLop;
+    const boks = this.el("hentet-info");
+    let funnet: { tabell: TabellInfo; meta: TabellMetadata } | null = null;
+    try {
+      const tabell = await this.a.excel.aktivTabell();
+      const meta = tabell ? await this.a.excel.lesMetadata(tabell.id) : null;
+      if (tabell && meta) funnet = { tabell, meta };
+    } catch {
+      funnet = null;
+    }
+    if (lop !== this.infoLop) return;
+    if (!funnet) {
+      boks.hidden = true;
+      boks.replaceChildren();
+      return;
+    }
+    const { meta } = funnet;
+    const tittel = document.createElement("strong");
+    tittel.textContent = `Hentet med Datasheet: «${meta.sporringNavn}»`;
+    const liste = document.createElement("dl");
+    const rad = (navn: string, verdi: string[]): void => {
+      const dt = document.createElement("dt");
+      dt.textContent = navn;
+      liste.append(dt);
+      for (const v of verdi) {
+        const dd = document.createElement("dd");
+        dd.textContent = v;
+        liste.append(dd);
+      }
+    };
+    rad("Parametere", this.parameterLinjer(meta));
+    rad("Formål", [visVerdi(meta.formaal)]);
+    rad("Hentet", [this.tidTekst(meta.tid)]);
+    rad("Rader", [
+      meta.antallRader === undefined ? "Ikke kjent" : raderTekst(meta.antallRader),
+      meta.avkortet === undefined ? "" : meta.avkortet ? "Svaret var avkortet: det finnes flere rader enn du fikk." : "Svaret var ikke avkortet.",
+    ].filter(Boolean));
+    rad("Kjørings-ID", [meta.kjoringId]);
+    boks.replaceChildren(tittel, liste);
+    boks.hidden = false;
   }
 
   // --- Hent data ---
@@ -311,9 +477,10 @@ export class Oppgaverute {
     const skjema = this.el<HTMLFormElement>("skjema");
     skjema.replaceChildren();
     this.el("beskrivelse").textContent = o
-      ? [o.beskrivelse, o.krever_formaal ? "Krever formål." : "", `Høyst ${o.maks_rader} rader.`].filter(Boolean).join(" ")
+      ? [o.beskrivelse, o.krever_formaal ? "Krever formål." : "", `Høyst ${raderTekst(o.maks_rader)}.`].filter(Boolean).join(" ")
       : "";
     for (const p of o?.parametere ?? []) skjema.append(this.lagFelt(p));
+    this.oppdaterFormaalFelt();
   }
 
   private lagFelt(p: ParameterDef): HTMLElement {
@@ -343,6 +510,30 @@ export class Oppgaverute {
     return boks;
   }
 
+  /** Metadataene som lagres ved tabellen, med størrelsen den ble skrevet med. */
+  private metadata(o: KatalogOppforing, parametre: Record<string, unknown>, formaal: string | null, svar: Kjoring, tabell: TabellInfo): TabellMetadata {
+    return {
+      versjon: 1,
+      sporringId: o.id,
+      sporringNavn: o.navn,
+      parametre,
+      formaal,
+      kjoringId: svar.kjoring_id,
+      tid: this.na().toISOString(),
+      antallRader: svar.antall_rader,
+      avkortet: svar.avkortet,
+      skrevet: { rader: tabell.omrade.rader, kolonner: tabell.omrade.kolonner },
+    };
+  }
+
+  /** Lagrer metadataene, legger en merknad på tabellens første overskrift og viser opplysningene. */
+  private async registrerTabell(tabell: TabellInfo, meta: TabellMetadata): Promise<void> {
+    await this.a.excel.lagreMetadata(tabell.id, meta);
+    const merknad: Merknad = { rad: tabell.omrade.rad, kolonne: tabell.omrade.kolonne, tekst: this.tabellMerknad(meta) };
+    await this.a.excel.leggMerknader(tabell.omrade.ark, [merknad]);
+    await this.visHentetInfo();
+  }
+
   private async hentData(): Promise<void> {
     const o = this.valgtSporring();
     if (!o) return;
@@ -369,21 +560,18 @@ export class Oppgaverute {
     this.vis("ok", { tittel: "Henter data …", tekst: o.navn, rad: "", kjoringId: null });
     const svar = await this.api.kjor(o.id, v.parametre, formaal);
     const ark = await this.a.excel.nyttArk(arknavn(o.navn));
-    const tabell = await skrivTabell(this.a.excel, ark, 0, 0, svar.kolonner, svar.rader, await tabellnavn(this.a.excel, o.navn));
-    await this.a.excel.lagreMetadata(tabell.id, this.metadata(o, v.parametre, formaal, svar));
+    const tabell = await skrivTabell(this.a.excel, ark, 0, 0, svar.kolonner, svar.rader, await tabellnavn(this.a.excel, o.navn), undefined, svar.kolonnetyper);
+    await this.registrerTabell(tabell, this.metadata(o, v.parametre, formaal, svar, tabell));
     await this.a.excel.aktiverArk(ark);
-    this.visResultat(svar, `Hentet ${svar.antall_rader} rader til arket «${ark}».`);
-  }
-
-  private metadata(o: KatalogOppforing, parametre: Record<string, unknown>, formaal: string | null, svar: Kjoring): TabellMetadata {
-    return { versjon: 1, sporringId: o.id, sporringNavn: o.navn, parametre, formaal, kjoringId: svar.kjoring_id, tid: this.na().toISOString() };
+    this.visResultat(svar, `Hentet ${raderTekst(svar.antall_rader)} til arket «${ark}».`);
   }
 
   private visResultat(svar: Kjoring, tekst: string): void {
     if (svar.avkortet) {
+      const forste = svar.antall_rader === 1 ? "den første raden" : `de første ${String(svar.antall_rader)} radene`;
       this.vis("advarsel", {
         tittel: "Svaret er avkortet",
-        tekst: `${tekst} Det finnes flere rader, men du fikk bare de første ${svar.antall_rader}, som er grensen for tilgangen din.`,
+        tekst: `${tekst} Det finnes flere rader, men du fikk bare ${forste}, som er grensen for tilgangen din.`,
         rad: "Snevr inn søket (for eksempel en kortere periode) for å få med alt.",
         kjoringId: svar.kjoring_id,
       });
@@ -394,10 +582,13 @@ export class Oppgaverute {
 
   // --- Berik kolonne ---
 
-  private async lesMarkering(): Promise<void> {
+  /** Leser markeringen og lister berikelsene. Gir true når en berikelse kan kjøres (eller velges). */
+  private async lesMarkering(): Promise<boolean> {
     this.markering = null;
     this.el("berikelse-felt").hidden = true;
     this.el("berik-knapp").hidden = true;
+    this.el("markering-advarsel").hidden = true;
+    this.oppdaterFormaalFelt();
     const m = await this.a.excel.lesMarkering();
     const kolonne = m.verdier.map((r) => r[0] ?? null);
     const analyse = analyser(kolonne);
@@ -406,13 +597,14 @@ export class Oppgaverute {
     if (analyse.type === null) {
       info.textContent = `Fant ingen fødselsnumre, organisasjonsnumre eller kontonumre i ${adresse}.`;
       this.vis("advarsel", { tittel: "Ingen nøkler", tekst: info.textContent, rad: "Marker cellene med nøklene og prøv igjen.", kjoringId: null });
-      return;
+      return false;
     }
+    const gyldige = analyse.verdier.length - analyse.antallUgyldige;
     const deler = [
-      `Fant ${analyse.verdier.length - analyse.antallUgyldige} ${NOKKELNAVN[analyse.type]} i ${adresse}`,
+      `Fant ${antall(gyldige, NOKKELNAVN_ENTALL[analyse.type], NOKKELNAVN[analyse.type])} i ${adresse}`,
       analyse.overskrift ? "første rad er overskrift" : "",
-      analyse.antallTomme ? `${analyse.antallTomme} tomme celler hoppes over` : "",
-      analyse.antallUgyldige ? `${analyse.antallUgyldige} ser ugyldige ut` : "",
+      analyse.antallTomme ? `${antall(analyse.antallTomme, "tom celle", "tomme celler")} hoppes over` : "",
+      analyse.antallUgyldige ? `${String(analyse.antallUgyldige)} ser ${analyse.antallUgyldige === 1 ? "ugyldig" : "ugyldige"} ut` : "",
       m.kolonner > 1 ? "bare første kolonne brukes" : "",
     ].filter(Boolean);
     info.textContent = `${deler.join(", ")}.`;
@@ -422,18 +614,29 @@ export class Oppgaverute {
     for (const o of this.berikelser) velg.append(new Option(o.navn, String(o.id)));
     if (this.berikelser.length === 0) {
       this.vis("advarsel", { tittel: "Ingen berikelser", tekst: `Du har ingen berikelser for ${NOKKELNAVN[analyse.type]}.`, rad: "Be dataansvarlig om tilgang hvis du trenger det.", kjoringId: null });
-      return;
+      return false;
     }
-    this.markering = { markering: { ...m, kolonner: 1, verdier: kolonne.map((v) => [v]) }, analyse };
+    // Står markeringen i en tabell fra Datasheet, vil «Oppdater» erstatte den (og det som legges ved siden av).
+    let tabellnavnIDatasheet: string | null = null;
+    const tabell = await this.a.excel.aktivTabell();
+    if (tabell && (await this.a.excel.lesMetadata(tabell.id))) {
+      tabellnavnIDatasheet = tabell.navn;
+      const adv = this.el("markering-advarsel");
+      adv.textContent = `Markeringen ligger i tabellen «${tabell.navn}», som er hentet med Datasheet. «Oppdater» erstatter hele tabellen og vil overskrive kolonnene du legger til her.`;
+      adv.hidden = false;
+    }
+    this.markering = { markering: { ...m, kolonner: 1, verdier: kolonne.map((v) => [v]) }, analyse, tabellnavn: tabellnavnIDatasheet };
     this.el("berikelse-felt").hidden = false;
     this.el("berik-knapp").hidden = false;
     this.visBerikelse();
     this.skjulMelding();
+    return true;
   }
 
   private visBerikelse(): void {
     const o = this.valgtBerikelse();
     this.el("berikelse-beskrivelse").textContent = o ? [o.beskrivelse, o.krever_formaal ? "Krever formål." : ""].filter(Boolean).join(" ") : "";
+    this.oppdaterFormaalFelt();
   }
 
   private valgtBerikelse(): KatalogOppforing | undefined {
@@ -451,52 +654,88 @@ export class Oppgaverute {
       return;
     }
     const { markering: m, analyse } = valgt;
+    if (valgt.tabellnavn !== null) {
+      const ja = await this.bekreft(
+        `Markeringen ligger i tabellen «${valgt.tabellnavn}», som er hentet med Datasheet. Trykker du «Oppdater» på tabellen senere, blir den erstattet, og kolonnene du legger til her kan bli overskrevet. Vil du berike likevel?`,
+        "Berik likevel",
+      );
+      if (!ja) {
+        this.vis("advarsel", { tittel: "Avbrutt", tekst: "Ingenting er endret i arket.", rad: "", kjoringId: null });
+        return;
+      }
+    }
     const celler = m.verdier.map((r) => r[0] ?? null);
-    this.vis("ok", { tittel: "Beriker …", tekst: `${analyse.verdier.length} nøkler`, rad: "", kjoringId: null });
+    this.vis("ok", { tittel: "Beriker …", tekst: antall(analyse.verdier.length, "nøkkel", "nøkler"), rad: "", kjoringId: null });
     const svar: Kjoring[] = [];
     for (const bolk of del(analyse.verdier, this.a.oppsett.maksNoklerPerKall)) svar.push(await this.api.berik(o.id, bolk, formaal));
     const utfall = koble(celler, analyse, svar);
     const ider = svar.map((s) => s.kjoring_id);
 
-    // Hvor de nye kolonnene skal stå: rett til høyre for markeringen. Uten overskrift i markeringen
-    // skrives overskriftene i raden over, hvis den finnes og er tom.
+    // De nye kolonnene står rett til høyre for markeringen og skal alltid ha overskrift. Har markeringen
+    // ingen overskriftsrad, brukes raden over hvis den er ledig; ellers spørres brukeren om å sette inn en rad.
     const kol = m.kolonne + m.kolonner;
     const bredde = utfall.kolonner.length;
-    let start = m.rad;
-    let rader: Celleverdi[][] = utfall.rader;
-    if (!analyse.overskrift && m.rad > 0) {
-      const over = await this.a.excel.lesOmrade({ ark: m.ark, rad: m.rad - 1, kolonne: kol, rader: 1, kolonner: bredde });
-      if (over.flat().every((v) => v === null)) {
-        start = m.rad - 1;
-        rader = [utfall.kolonner, ...utfall.rader];
+    const data = analyse.overskrift ? utfall.rader.slice(1) : utfall.rader;
+    let overskriftRad = m.rad;
+    let forsteCelle = m.rad;
+    let settInnRad = false;
+    if (!analyse.overskrift) {
+      const ledig = m.rad > 0 && (await this.a.excel.lesOmrade({ ark: m.ark, rad: m.rad - 1, kolonne: kol, rader: 1, kolonner: bredde })).flat().every((v) => v === null);
+      if (ledig) {
+        overskriftRad = m.rad - 1;
+      } else {
+        const ja = await this.bekreft(
+          "Det er ingen ledig rad over markeringen til overskriftene på de nye kolonnene. Sette inn en overskriftsrad?",
+          "Sett inn rad",
+        );
+        if (!ja) {
+          this.vis("advarsel", { tittel: "Avbrutt", tekst: "Ingenting er endret i arket. De nye kolonnene trenger en overskrift.", rad: "Gjør plass til en overskriftsrad over markeringen, eller svar ja på spørsmålet.", kjoringId: ider[0] ?? null });
+          return;
+        }
+        settInnRad = true;
+        forsteCelle = m.rad + 1;
       }
     }
-    const eksisterende = await this.a.excel.lesOmrade({ ark: m.ark, rad: start, kolonne: kol, rader: rader.length, kolonner: bredde });
-    if (eksisterende.flat().some((v) => v !== null)) {
+    // Det som står i kolonnene fra før (før eventuell innsetting av overskriftsrad).
+    const sjekkRad = settInnRad ? m.rad : overskriftRad;
+    const sjekkRader = settInnRad ? data.length : data.length + 1;
+    const eksisterende = await this.a.excel.lesOmrade({ ark: m.ark, rad: sjekkRad, kolonne: kol, rader: sjekkRader, kolonner: bredde });
+    const settInnKolonner = eksisterende.flat().some((v) => v !== null);
+    if (settInnKolonner) {
       const ja = await this.bekreft(
-        `Det står allerede data i kolonnene til høyre for markeringen. Vil du sette inn ${bredde} nye kolonner? Ingenting blir overskrevet; det som står der nå, flyttes til høyre.`,
-        `Sett inn ${bredde} kolonner`,
+        `Det står allerede data i kolonnene til høyre for markeringen. Vil du sette inn ${antall(bredde, "ny kolonne", "nye kolonner")}? Ingenting blir overskrevet; det som står der nå, flyttes til høyre.`,
+        `Sett inn ${antall(bredde, "kolonne", "kolonner")}`,
       );
       if (!ja) {
         this.vis("advarsel", { tittel: "Avbrutt", tekst: "Ingenting er endret i arket.", rad: "", kjoringId: ider[0] ?? null });
         return;
       }
-      await this.a.excel.settInnKolonner(m.ark, kol, bredde);
     }
-    await skrivOmrade(this.a.excel, m.ark, start, kol, rader);
+    if (settInnRad) await this.a.excel.settInnRad(m.ark, m.rad);
+    if (settInnKolonner) await this.a.excel.settInnKolonner(m.ark, kol, bredde);
+    const f = forbered(utfall.kolonner, utfall.typer, data);
+    await skrivOmrade(this.a.excel, m.ark, overskriftRad, kol, [utfall.kolonner, ...f.rader], undefined, f.formater);
     if (utfall.ugyldige.length) {
-      await this.a.excel.merk(m.ark, utfall.ugyldige.map((i) => ({ rad: m.rad + i, kolonne: kol + bredde - 1 })));
+      await this.a.excel.merk(m.ark, utfall.ugyldige.map((i) => ({ rad: forsteCelle + i, kolonne: kol + bredde - 1 })));
     }
+    // Hver overskrift sier hvor verdiene kommer fra (statuskolonnen kommer fra tillegget selv).
+    const kilde = `Fra «${o.navn}»\nKjørings-ID: ${ider.join(", ")}`;
+    const merknader: Merknad[] = utfall.kolonner.slice(0, -1).map((_, j) => ({ rad: overskriftRad, kolonne: kol + j, tekst: kilde }));
+    const lagt = await this.a.excel.leggMerknader(m.ark, merknader);
     const tekst = [
       `${String(utfall.antallTreff)} med treff`,
-      utfall.antallUtenTreff ? `${utfall.antallUtenTreff} uten treff` : "",
+      utfall.antallUtenTreff ? `${String(utfall.antallUtenTreff)} uten treff` : "",
       utfall.antallFlereTreff ? `${String(utfall.antallFlereTreff)} med flere treff (ikke fylt ut – bruk Hent data)` : "",
-      utfall.ugyldige.length ? `${utfall.ugyldige.length} ugyldige (merket i kolonnen ${utfall.kolonner.at(-1) ?? ""})` : "",
+      utfall.ugyldige.length ? `${String(utfall.ugyldige.length)} ${utfall.ugyldige.length === 1 ? "ugyldig" : "ugyldige"} (merket i kolonnen ${utfall.kolonner.at(-1) ?? ""})` : "",
     ].filter(Boolean);
     this.vis(utfall.ugyldige.length ? "advarsel" : "ok", {
       tittel: "Kolonnen er beriket",
       tekst: `${tekst.join(", ")}.`,
-      rad: svar.some((s) => s.avkortet) ? "Svaret ble avkortet ved radgrensen; noen nøkler kan mangle treff." : "",
+      rad: [
+        svar.some((s) => s.avkortet) ? "Svaret ble avkortet ved radgrensen; noen nøkler kan mangle treff." : "",
+        settInnRad ? "Det er satt inn en overskriftsrad over markeringen." : "",
+        merknader.length > 0 && lagt === 0 ? "Excel kunne ikke legge merknader på overskriftene; kjørings-ID-en står her og i loggen." : "",
+      ].filter(Boolean).join(" "),
       kjoringId: ider.join(", "),
     });
   }
@@ -506,17 +745,22 @@ export class Oppgaverute {
   private async finnHentetTabell(): Promise<{ tabell: TabellInfo; meta: TabellMetadata } | null> {
     const tabell = await this.a.excel.aktivTabell();
     const info = this.el("tabell-info");
+    this.oppdaterKreverFormaal = null;
     if (!tabell) {
       info.textContent = "Ingen tabell er markert. Marker en celle i en tabell du har hentet med Datasheet.";
+      this.oppdaterFormaalFelt();
       return null;
     }
     const meta = await this.a.excel.lesMetadata(tabell.id);
     if (!meta) {
       info.textContent = "Tabellen er ikke hentet med Datasheet, og kan ikke oppdateres her.";
+      this.oppdaterFormaalFelt();
       return null;
     }
-    const tid = new Date(meta.tid).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" });
-    info.textContent = `«${meta.sporringNavn}», hentet ${tid}${meta.formaal ? ` med formål «${meta.formaal}»` : ""}.`;
+    info.textContent = `«${meta.sporringNavn}», hentet ${this.tidTekst(meta.tid)}${meta.formaal ? ` med formål «${meta.formaal}»` : ""}.`;
+    // Kjenner vi ikke spørringen (ikke i katalogen), viser vi feltet for å være på den sikre siden.
+    this.oppdaterKreverFormaal = this.katalog.find((o) => o.id === meta.sporringId)?.krever_formaal ?? true;
+    this.oppdaterFormaalFelt();
     return { tabell, meta };
   }
 
@@ -531,11 +775,25 @@ export class Oppgaverute {
       return;
     }
     const { tabell, meta } = funnet;
+    // Er tabellen endret siden den ble skrevet (f.eks. noe limt inn rett under, så Excel utvidet den),
+    // vil «Oppdater» slette det. Spør før noe kjøres eller erstattes.
+    const s = meta.skrevet;
+    if (s && (tabell.omrade.rader !== s.rader || tabell.omrade.kolonner !== s.kolonner)) {
+      const ja = await this.bekreft(
+        `Tabellen er endret siden den ble hentet: den hadde ${raderTekst(s.rader - 1)} og ${antall(s.kolonner, "kolonne", "kolonner")}, og har nå ${raderTekst(tabell.omrade.rader - 1)} og ${antall(tabell.omrade.kolonner, "kolonne", "kolonner")}. «Oppdater» erstatter hele tabellen, og det du har limt inn eller lagt til i den, blir slettet. Vil du erstatte tabellen?`,
+        "Erstatt tabellen",
+      );
+      if (!ja) {
+        this.vis("advarsel", { tittel: "Ikke oppdatert", tekst: "Tabellen er uendret, og ingen kjøring er gjort.", rad: "Flytt det du har limt inn ut av tabellen, og prøv igjen.", kjoringId: null });
+        return;
+      }
+    }
     const o = await this.api.katalogOppforing(meta.sporringId);
     let formaal = this.formaal();
     if (meta.formaal && (formaal === null || formaal === meta.formaal)) {
       const ja = await this.bekreft(`Bruke samme formål som sist: «${meta.formaal}»?`, "Bruk samme formål");
       if (!ja) {
+        this.el("formaal-felt").hidden = false;
         this.el<HTMLInputElement>("formaal").focus();
         this.vis("advarsel", { tittel: "Skriv et nytt formål", tekst: "Fyll inn feltet «Formål eller saksnummer» og trykk «Oppdater tabellen» igjen.", rad: "", kjoringId: null });
         if (formaal === meta.formaal) this.el<HTMLInputElement>("formaal").value = "";
@@ -578,19 +836,19 @@ export class Oppgaverute {
         return;
       }
       const ark = await this.a.excel.nyttArk(arknavn(o.navn));
-      const ny = await skrivTabell(this.a.excel, ark, 0, 0, svar.kolonner, svar.rader, await tabellnavn(this.a.excel, o.navn));
+      const ny = await skrivTabell(this.a.excel, ark, 0, 0, svar.kolonner, svar.rader, await tabellnavn(this.a.excel, o.navn), undefined, svar.kolonnetyper);
       await this.a.excel.slettMetadata(tabell.id);
-      await this.a.excel.lagreMetadata(ny.id, this.metadata(o, meta.parametre, formaal, svar));
+      await this.registrerTabell(ny, this.metadata(o, meta.parametre, formaal, svar, ny));
       await this.a.excel.aktiverArk(ark);
       await this.finnHentetTabell();
-      this.visResultat(svar, `Det nye svaret med ${String(svar.antall_rader)} rader ligger på arket «${ark}». Den gamle tabellen er ikke endret.`);
+      this.visResultat(svar, `Det nye svaret med ${raderTekst(svar.antall_rader)} ligger på arket «${ark}». Den gamle tabellen er ikke endret.`);
       return;
     }
     await this.a.excel.fjernTabell(tabell.id);
     await this.a.excel.slettMetadata(tabell.id);
-    const ny = await skrivTabell(this.a.excel, gammel.ark, gammel.rad, gammel.kolonne, svar.kolonner, svar.rader, tabell.navn);
-    await this.a.excel.lagreMetadata(ny.id, this.metadata(o, meta.parametre, formaal, svar));
+    const ny = await skrivTabell(this.a.excel, gammel.ark, gammel.rad, gammel.kolonne, svar.kolonner, svar.rader, tabell.navn, undefined, svar.kolonnetyper);
+    await this.registrerTabell(ny, this.metadata(o, meta.parametre, formaal, svar, ny));
     await this.finnHentetTabell();
-    this.visResultat(svar, `Tabellen er oppdatert med ${svar.antall_rader} rader.`);
+    this.visResultat(svar, `Tabellen er oppdatert med ${raderTekst(svar.antall_rader)}.`);
   }
 }
