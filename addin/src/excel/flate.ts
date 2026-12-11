@@ -55,6 +55,8 @@ export interface Merknad {
 
 export interface ExcelFlate {
   lesMarkering(): Promise<Markering>;
+  /** Adressen til markeringen, f.eks. «Ark1!A1:A5». Rimelig å kalle ofte; leser ingen verdier. */
+  markeringsadresse(): Promise<string>;
   lesOmrade(omrade: Omrade): Promise<Celleverdi[][]>;
   /** Skriver verdiene i ett kall. `formater[k]` sier hvordan kolonne k formateres: tekst, så Excel
    * ikke gjør «01019912345» om til et tall, eller dato (`dd.mm.åååå`; verdien er et Excel-dagnummer). */

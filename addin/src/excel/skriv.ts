@@ -87,6 +87,16 @@ export async function skrivOmrade(
   }
 }
 
+/** Skriver overskriften på nøkkelkolonnen (B24), men bare i en celle som er tom. Gir true når den ble skrevet. */
+export async function skrivNokkelOverskrift(excel: ExcelFlate, ark: string, rad: number, kolonne: number, tekst: string): Promise<boolean> {
+  const t = tekst.trim();
+  if (t === "") return false;
+  const celle = (await excel.lesOmrade({ ark, rad, kolonne, rader: 1, kolonner: 1 }))[0]?.[0] ?? null;
+  if (celle !== null) return false;
+  await excel.skrivBolk(ark, rad, kolonne, [[t]], ["tekst"]);
+  return true;
+}
+
 export async function skrivTabell(
   excel: ExcelFlate,
   ark: string,

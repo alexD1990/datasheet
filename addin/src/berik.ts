@@ -18,6 +18,13 @@ export const flereTreff = (n: number): string => `${String(n)} treff – bruk He
 
 export const STATUSKOLONNE = "Datasheet-status";
 
+/** Standardoverskriften på nøkkelkolonnen når tillegget skriver den (B24). */
+export const NOKKELOVERSKRIFT: Record<Nokkeltype, string> = {
+  fnr: "Fødselsnummer",
+  orgnr: "Organisasjonsnummer",
+  kontonr: "Kontonummer",
+};
+
 export interface Analyse {
   /** Typen flest verdier er gyldige for, eller null hvis ingen er gyldige. */
   type: Nokkeltype | null;
@@ -69,8 +76,10 @@ export interface Berikelsessvar {
 }
 
 export interface Utfall {
-  /** Overskriftene på de nye kolonnene: svarets kolonner uten `nokkel`, og statuskolonnen. */
+  /** Overskriftene på de nye kolonnene: svarets kolonner uten `nokkel`, og statuskolonnen når minst én nøkkel har en status. */
   kolonner: string[];
+  /** Er statuskolonnen med som siste kolonne? Bare når minst én nøkkel er uten treff, har flere treff eller er ugyldig. */
+  harStatus: boolean;
   /** Typen til hver av de nye kolonnene (statuskolonnen er tekst), eller undefined uten typer fra API-et. */
   typer: string[] | undefined;
   /** Én rad per celle i markeringen (også overskrift og tomme), i samme rekkefølge. */
@@ -144,7 +153,12 @@ export function koble(
       rader.push([...tom(), flereTreff(funnet.length)]);
     }
   });
-  return { kolonner: [...nye, STATUSKOLONNE], typer, rader, ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
+  // Når alle har ett treff, trengs ingen statuskolonne (den ville bare vært tom).
+  const harStatus = antallUtenTreff + antallFlereTreff + ugyldige.length > 0;
+  if (!harStatus) {
+    return { kolonner: nye, harStatus, typer: typer?.slice(0, -1), rader: rader.map((r) => r.slice(0, -1)), ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
+  }
+  return { kolonner: [...nye, STATUSKOLONNE], harStatus, typer, rader, ugyldige, antallTreff, antallUtenTreff, antallFlereTreff };
 }
 
 /** Deler en liste i biter på høyst `storrelse`. */
