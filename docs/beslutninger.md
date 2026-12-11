@@ -132,3 +132,25 @@ Er brukeren med i flere grupper som har tilgang til samme spørring, gjelder den
 Koblingen til Databricks bruker OAuth M2M med en service principal før noen kobler til et ekte arbeidsområde. Et personlig token (PAT) i adressen i `DATASHEET_KOBLING_<NAVN>` er bare for utvikling mot test-arbeidsområdet.
 
 *Hvorfor:* et PAT er knyttet til en person, varer lenge og roteres manuelt. En service principal med OAuth M2M gir kortlevde tokens, kan styres av kundens IT og er det prosjektbeskrivelsen forutsetter.
+
+## B18 – office.js fra Microsofts CDN (2026-12-10)
+
+Tillegget laster `office.js` fra `https://appsforoffice.microsoft.com/lib/1/hosted/office.js`. Alt annet pakkes med og serveres av addin-web. Lastingen skjer i Excel på saksbehandlerens laptop, ikke i sikker sone; API-et åpner fortsatt ingen forbindelser ut. CSP-en til addin-web åpner bare for den adressen, API-et og identitetsleverandøren.
+
+Retningsregelen i CLAUDE.md gjelder API-et og alt i sikker sone. Tillegget på laptopen kan laste `office.js` fra Microsoft og logge inn mot identitetsleverandøren, ikke noe annet.
+
+*Hvorfor:* Microsoft krever at tillegg i AppSource og sentralisert utrulling bruker CDN-versjonen, og Excel har den uansett. Kunder som stenger laptopen for Microsofts CDN, kan ikke bruke tillegget; det må stå i installasjonsveiledningen (fase 4).
+
+## B19 – Flere treff per nøkkel ved berikelse (2026-12-10)
+
+- Gir en nøkkel flere rader, fylles ingen verdier for den nøkkelen, og statuskolonnen sier «N treff – bruk Hent data». Ingen treff gir «Ingen treff».
+- Rader settes aldri inn i brukerens ark.
+- Admin-web advarer ved testkjøring når en berikelse gir flere rader per nøkkel.
+
+*Hvorfor:* uten `ORDER BY` er «første rad» tilfeldig og kan endre seg mellom kjøringer. I en sak er en verdi som ser riktig ut, men er feil, verre enn en tom celle.
+
+## B20 – Oppsett for tillegget ved kjøring (2026-12-10)
+
+addin-web lager `oppsett.json`, manifestet og CSP-en fra miljøvariabler ved oppstart. Samme bilde brukes hos alle kunder; verdiene sjekkes mot strenge mønstre, og feil oppsett stopper containeren.
+
+*Hvorfor:* kunden kan bytte adresse eller identitetsleverandør uten nytt bygg, og bildet som kjører, er det samme som er signert. Påvirker Helm-chartet og installasjonsveiledningen i fase 4.

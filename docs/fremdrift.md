@@ -4,7 +4,7 @@ Oppdateres underveis i hver fase: plan før koding, hak av etter hvert steg, avv
 
 ## Fase 0 – Fundament
 
-Status: ferdig, venter på gjennomgang av Alex (branch `fase-0-fundament`, ikke pushet eller merget)
+Status: ferdig og slått sammen med `main` (ikke pushet)
 
 Første steg i fasen:
 - [x] `git init`, `.gitignore` (inkludert `.env`), og flytt `Datasheet – prosjektbeskrivelse og byggeplan.md` til `docs/prosjektbeskrivelse.md` med `git mv` etter første commit
@@ -238,7 +238,125 @@ Avvik:
 
 ## Fase 2 – Excel-tillegg
 
-Status: ikke startet
+Status: den delen som kan bygges og testes uten Alex er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). **Port 2 er ikke oppfylt** og kan ikke oppfylles i denne økten: den krever en ekte saksbehandler i ekte Excel, med pålogging gjennom Entra ID. Ingenting er prøvd i Excel eller mot Entra. Se «Det Alex må gjøre».
+
+### Plan
+
+All Excel-kode ligger bak grensesnittet `ExcelFlate` (Office.js og en falsk i minnet), og all pålogging bak `Palogging` (Keycloak med PKCE og Entra med Nested App Authentication). Resten av tillegget kjenner bare grensesnittene.
+
+- [x] API: CORS med tillatte opphav fra oppsettet, uten jokertegn
+- [x] API: `GET /api/v1/katalog/{id}` (parameterskjemaet for én spørring, brukes av «Oppdater»)
+- [x] Keycloak: `datasheet-addin` får adressene til Vite og addin-web
+- [x] `addin/`: Vite, TypeScript (strict), ESLint, Vitest, Playwright
+- [x] `ExcelFlate` med falsk implementasjon og Office.js-implementasjon; skriving i bolker
+- [x] `Palogging`: Keycloak (OIDC, PKCE) og Entra (NAA, MSAL) med enhetstester
+- [x] Nøkkeltyper og gjenkjenning av typen i en markering
+- [x] API-klient og norske feilmeldinger (401, 403, 429, 502, 504, nett)
+- [x] «Hent data»: katalog, parameterskjema med validering, formål i økten, tabell på nytt ark, avkortet, metadata ved tabellen
+- [x] «Berik kolonne» fra oppgaveruten og høyreklikk
+- [x] «Oppdater»
+- [x] Manifest med oppgaverute og høyreklikkmeny; adressen settes ved bygging eller utrulling; validering
+- [x] Nettleservariant med falsk arbeidsbok
+- [x] `addin-web`: byggesteg, oppsett og manifest fra miljøet, CSP bare for det som trengs
+- [x] HTTPS i utvikling: Vite leser sertifikatstien fra miljøet
+- [x] Playwright mot compose; røyktesten sjekker oppgaverute og manifest
+- [x] Porten for økten: ruff, pytest (16 og 17), eslint, tsc, vitest, playwright, røyktest fra tomme volumer, uten nett
+- [x] Dokumentasjon og «Det Alex må gjøre»
+- [ ] **Port 2** (ekte bruker i ekte Excel med Entra): ikke mulig i denne økten
+
+### Rettelser etter gjennomgang
+
+- [x] A1 B18–B20 i `docs/beslutninger.md`; retningsregelen i CLAUDE.md presisert
+- [x] A2 B19 i tillegget: flere treff fyller ingen verdier, statuskolonnen sier «N treff – bruk Hent data» (Vitest og Playwright)
+- [x] A3 «Oppdater» uten plass tilbyr nytt ark (V73)
+- [x] A4 Node 22 i bygg, CI og `engines`/`.nvmrc`; nyere verktøy (V74)
+- [x] Alt grønt: ruff, pytest (408 bestått, 3 hoppet over, på 16 og 17), eslint, tsc, vitest (46), playwright (5), røyktest fra tomme volumer
+
+Valg:
+
+- V73 – «Oppdater» uten plass: kjøringen er gjort, og tillegget spør «Legg på nytt ark» eller «Forkast svaret». Nytt ark: svaret skrives som ny tabell på et nytt ark, metadataene flyttes til den nye tabellen (den gamle mister dem og kan ikke oppdateres videre), og det gamle arket røres ikke. Forkast: tabellen er uendret, og meldingen sier at kjøringen likevel er logget. Alternativer: alltid nytt ark uten spørsmål; flytte dataene under tabellen. Hvorfor: brukeren skal ikke miste data hun har fått logget, men heller ikke få et ark hun ikke vil ha. Bør bli beslutning: nei
+- V74 – Node 22.23.5 (`.nvmrc`, `engines: >=22.12.0 <23`). Byggesteget i addin-web bruker `node:22.23.5-alpine3.23`; CI leser `.nvmrc`. Vitest er oppgradert til 5.1.2 og TypeScript til 6.0.3 (typescript-eslint 8.75 krever `<6.1`, så ikke 7). `@types/node` følger Node 22 (22.20.8). Vite 8.4, ESLint 10.16 og msal-browser 5.31 var allerede nyeste. Playwright er beholdt på 1.65.2, fordi en ny versjon krever en ny nettleser som ikke kan lastes ned her. Maskinen har bare Node 20, så Vitest, `tsc`, ESLint, bygg og `npm install` kjøres med `bash addin/scripts/node22.sh <kommando>` i `node:22.23.5-bookworm-slim` (glibc, så `node_modules` fra verten virker i begge). Playwright kjøres fortsatt fra verten med Node 20 (den trenger bare å starte Vite og Chromium). Bør bli beslutning: nei
+
+### Valg tatt underveis
+
+- V56 – Tillegget er skrevet i vanlig TypeScript med DOM, uten rammeverk (React, Fluent UI). Den eneste kjøretidsavhengigheten er `@azure/msal-browser`, og den lastes bare når Entra er valgt. Alternativer: React med Fluent UI. Hvorfor: oppgaven ba om få avhengigheter; oppgaveruten er liten, og hver avhengighet må godkjennes av kundens sikkerhetsfolk. Bør bli beslutning: nei
+- V57 – *(Erstattet av V74: Node 22.)* Verktøyversjonene fulgte Node 20 (20.20.1 lokalt og i bygget): Vitest 4.1, TypeScript 5.9 (typescript-eslint støtter ikke 6.x ennå), Vite 8, ESLint 10. Alle versjoner er låst eksakt i `package.json` og `package-lock.json`. Alternativer: Node 22 med Vitest 5. Hvorfor: Node 20 er det som finnes på maskinen. Bør bli beslutning: nei; bytt til Node 22 når det passer, før Node 20 går ut av støtte (april 2026 er passert, så det bør gjøres i fase 4)
+- V58 – Metadata til en hentet tabell (spørrings-ID, navn, parametere, formål, `kjoring_id`, tid) lagres i arbeidsbokens innstillinger (`Office.context.document.settings`, nøkkel `datasheet.tabell.<tabell-ID>`) som JSON, ikke i cellene. Alternativer: skjult ark, egendefinerte XML-deler, navngitte områder. Hvorfor: innstillingene følger filen, synes ikke i dataene og er enklest. Ulempe: tabell-ID-en endres hvis brukeren kopierer arket; da finner «Oppdater» ingen metadata og sier det. Formål lagres i filen; det er samme opplysning som i loggen. Bør bli beslutning: nei
+- V59 – Kolonner som bare har tekst som ser ut som tall (fnr, orgnr, kontonr, postnummer), får tekstformat (`@`) før skriving, så Excel ikke fjerner ledende nuller. Alternativer: alle kolonner som tekst. Hvorfor: tall skal fortsatt kunne summeres. Bør bli beslutning: nei
+- V60 – Svaret skrives i bolker på høyst 20 000 celler per `sync()`. Alternativer: alt i ett kall. Hvorfor: Office.js har en grense på størrelsen per kall (5 MB i Excel på nettet). Bør bli beslutning: nei
+- V61 – Nøkkeltype i en markering: tomme celler hoppes over, første celle er overskrift hvis den har bokstaver og ikke er en gyldig nøkkel, og typen er den flest celler er gyldige for (uavgjort: fnr før orgnr før kontonr). Bare berikelser med den typen vises. Serveren har siste ord: ugyldige nøkler fra svaret merkes, selv om tillegget mente de var gyldige. Bør bli beslutning: nei
+- V62 – Berikelse med flere rader per nøkkel viser **første rad** og skriver «N treff, viser første» i statuskolonnen; radene i arket flyttes eller kopieres aldri. Ingen treff gir «Ingen treff». Ugyldige nøkler får «Ugyldig: grunn» og rød bakgrunn. Tomme celler får ingenting. Statuskolonnen heter «Datasheet-status» og står ytterst til høyre. Alternativer: én rad per treff (setter inn rader), slå sammen verdiene. Hvorfor: brukeren har bygd arket sitt rundt radene; å sette inn rader ødelegger formler og sorteringer. Vil hun se alle treff, bruker hun «Hent data». Bør bli beslutning: ja. *Erstattet av B19: ved flere treff fylles ingen verdier.*
+- V63 – Nye kolonner skrives rett til høyre for markeringen. Står det data der, spør tillegget og **setter inn** nye kolonner (det som står der flyttes til høyre); det overskriver aldri. Uten overskrift i markeringen skrives overskriftene i raden over hvis den finnes og er tom. Alternativer: overskrive etter bekreftelse. Hvorfor: «aldri overskrive uten bekreftelse» er oppfylt strengere ved at ingenting overskrives i det hele tatt. Bør bli beslutning: nei
+- V64 – «Oppdater» kjører på nytt med samme parametere og erstatter tabellen på samme sted og med samme navn. *(Endret ved A3, se V73: er det ikke plass, tilbys et nytt ark.)* Formål: tomt felt eller samme formål som sist gir spørsmålet «Bruke samme formål som sist?»; et nytt formål brukes uten spørsmål. Alternativer: sjekke plassen før kjøringen. Hvorfor: størrelsen er ukjent før svaret kommer. Bør bli beslutning: nei
+- V65 – Formål huskes i `sessionStorage` (til tillegget lukkes), ikke i filen eller lokalt lager. Hvorfor: oppgaven sa «for økten»; et formål hører til én sak. Bør bli beslutning: nei
+- V66 – Oppsettet (API-adresse, påloggingstype, klient-ID-er) leses ved oppstart fra `oppsett.json` hos addin-web, laget fra miljøvariabler. Samme bygg brukes hos alle kunder. Alternativer: bygge per kunde med Vite-miljøvariabler. Hvorfor: kunden kan bytte adresse eller fra Keycloak til Entra uten nytt bygg, og bildet er det samme som er signert. Bør bli beslutning: nei
+- V67 – Keycloak-innlogging: autorisasjonskode med PKCE (S256) i et sprettoppvindu (nettleser) eller en Office-dialog (Excel), tilbake til `palogging.html` på samme opphav. Tokens holdes bare i minnet; fornyes med refresh-token. Innloggingssiden lager selv adressen til Keycloak fra `oppsett.json`, så den kan ikke brukes til å sende noen videre (ingen åpen omdirigering). Oppdagelsen godtas bare hvis endepunktene har samme opphav som utstederen. Bør bli beslutning: nei
+- V68 – Entra: `createNestablePublicClientApplication` med `acquireTokenSilent`, og sprettopp bare når brukeren trykker «Logg inn». MSAL-cachen ligger i `sessionStorage`. Bør bli beslutning: nei
+- V69 – Manifestet er XML (ikke det nye JSON-manifestet), krever ExcelApi 1.9 og SharedRuntime 1.1, og høyreklikkmenyen kjører `berikKolonne` i den delte kjøretiden. Knappen ligger på fanen Data. Alternativer: JSON-manifest (Teams-format). Hvorfor: XML-manifestet støttes for høyreklikkmeny i Excel og sentralisert utrulling i dag; JSON-manifestet er fortsatt forhåndsversjon for Excel. Bør bli beslutning: nei
+- V70 – Nettleservarianten (`nettleser.html`) kjører oppgaveruten med den falske arbeidsboken og Keycloak-sprettopp. Playwright tester den mot Vite på port 3000 og ekte compose. Den er ikke med i addin-web-bildet. Alternativer: teste Office.js-koden i Excel på nettet med Playwright. Hvorfor: krever Microsoft-konto og nett; ikke mulig i CI eller uten Alex. Bør bli beslutning: nei
+- V71 – addin-web-bildet: Vite-bygg i et eget steg (`node:20.20.1-alpine3.23`), nginx (`nginx-unprivileged`) ved kjøring. Ved oppstart lager `docker/15-datasheet-oppsett.envsh` `oppsett.json`, `manifest.xml` og CSP-adressene fra miljøvariabler, og sjekker hver verdi mot et strengt mønster (https, bare trygge tegn) før den skrives. Feil oppsett stopper containeren med en norsk melding. CSP: `script-src 'self' https://appsforoffice.microsoft.com`, `connect-src 'self'` + API + innlogging, `frame-ancestors` for Office. Bør bli beslutning: nei
+- V72 – Statiske filer bygges med relative stier (`base: "./"`), så addin-web kan stå under en understi hos kunden. Bør bli beslutning: nei
+
+### Foreslåtte beslutninger
+
+Utkastene ble godkjent av Alex og står nå som B18–B20 i `docs/beslutninger.md`. B19 ble endret: ved flere treff fylles ingen verdier for nøkkelen (ikke første rad). V62 er erstattet av B19.
+
+### Avvik
+
+- **Tillegget er ikke prøvd i Excel.** All Office.js-kode (`src/excel/office.ts`, `src/taskpane.ts`, Office-dialogen og `Office.actions.associate`) er bare typesjekket og lintet. Logikken over grensesnittet er testet med den falske arbeidsboken.
+- **Entra er bare testet med falske MSAL-svar.** Ingen ekte token fra Entra er brukt.
+- **Manifestvalideringen krever nett:** `npx office-addin-manifest validate` sender manifestet til Microsofts tjeneste. Den ble kjørt og sa «The manifest is valid». Versjonen måtte være minst 1.0.0.0, så den er satt til det.
+- **Ikonene er enkle, genererte PNG-er** (grønn rute), ikke en designet logo.
+- **Den falske arbeidsboken mister ledende null som Excel** når en verdi skrives inn som tall. Playwright-testen sjekker derfor at berikelsen virker for et fnr uten ledende null.
+- **«Oppdater» kjører før plassen sjekkes** (V64). Rettet ved A3 (V73): brukeren får tilbud om nytt ark.
+- **Keycloak-realmen importeres bare ved første oppstart.** Etter endringen i `datasheet-addin` må Keycloak-containeren lages på nytt (`up -d --force-recreate keycloak`) eller volumene slettes. Sjekken av riktig opphav fant dette.
+- **Sjekken uten nett feilet første gang** fordi miljøet byttet nett mens containerne kjørte (navneoppslaget for `metadata` feilet i `migrering`). Etter `down` og ny start uten nett var alt grønt. Ikke en feil i koden.
+
+### Ikke verifisert
+
+- **Excel på Windows og Excel på nettet:** oppgaveruten, høyreklikkmenyen, den delte kjøretiden, `workbook.settings`, tekstformat, innsetting av kolonner og skriving i bolker med Office.js.
+- **Office-dialogen for Keycloak-innlogging** (`displayDialogAsync` og `messageParent`).
+- **Entra NAA** med ekte appregistrering, også sprettopp-reserven og at API-et godtar tokenet (v2, `oid`, grupper).
+- **CSP-en i Excel:** om office.js trenger flere adresser enn `appsforoffice.microsoft.com` (f.eks. for språkfiler) i alle versjoner av Excel.
+- **Ytelse:** skriving av 10 000+ rader i ekte Excel er ikke målt; den falske arbeidsboken viser bare at bolkene blir riktige.
+- **CI på GitHub:** ikke pushet. Jobbene `tillegg` og Playwright i `roykttest` er nye og ikke kjørt på GitHub.
+- **Tilgjengelighet:** ingen sjekk med skjermleser.
+
+### Det Alex må gjøre
+
+1. **Utviklersertifikat og tillegget fra WSL.**
+   - I PowerShell på Windows: `npx office-addin-dev-certs install`. Det lager og installerer et sertifikat for `localhost` som Windows stoler på (i `%USERPROFILE%\.office-addin-dev-certs\`).
+   - Kopier `localhost.crt` og `localhost.key` til WSL, f.eks. `~/.datasheet-tls/`.
+   - I WSL: start compose (`docker compose -f deploy/docker-compose.yml up -d --build`), så
+     `cd addin && DATASHEET_TLS_SERTIFIKAT=~/.datasheet-tls/localhost.crt DATASHEET_TLS_NOKKEL=~/.datasheet-tls/localhost.key npm run dev`.
+   - Sjekk at `https://localhost:3000/taskpane.html` åpner i Edge på Windows uten advarsel.
+2. **Sideload i Excel på Windows.**
+   - `cd addin && node scripts/lag-manifest.mjs https://localhost:3000 dist/manifest.xml`.
+   - Legg `manifest.xml` i en delt mappe og legg mappen inn som «Klarert tilleggskatalog» (Fil → Alternativer → Klareringssenter → Klarerte tilleggskataloger), eller bruk `npx office-addin-debugging start dist/manifest.xml desktop` fra Windows.
+   - Åpne Excel → Hjem → Tillegg → Delt mappe → Datasheet.
+   - Sjekk: knappen «Datasheet» på fanen Data åpner oppgaveruten; høyreklikk på en celle viser «Berik kolonne (Datasheet)»; innlogging med Keycloak (`saksbehandler`) i Office-dialogen; «Hent data» lager tabell på nytt ark; berik en fnr-kolonne; «Oppdater».
+   - Noter alt som skiller seg fra nettleservarianten.
+3. **Entra-appregistrering i en utviklertenant** (to registreringer):
+   - **API** (`Datasheet API`): Expose an API → Application ID URI `api://<api-app-id>`, scope `Datasheet.Kjor` (admins and users). I manifestet: `requestedAccessTokenVersion: 2` (gamle manifestet: `accessTokenAcceptedVersion: 2`). Token configuration → Add groups claim → «Groups assigned to the application» (`groupMembershipClaims: ApplicationGroup`). Under Enterprise applications → Users and groups: tildel testgruppene. Lag to grupper (saksbehandlere og analytikere) med testbrukere.
+   - **Tillegget** (`Datasheet tillegg`): Authentication → Add platform → Single-page application med redirect-URI-ene `brk-multihub://localhost:3000` (NAA) og `https://localhost:3000/taskpane.html` (sprettopp-reserve). API permissions → My APIs → Datasheet API → delegert `Datasheet.Kjor` → Grant admin consent.
+   - **Verdiene:**
+     - API-et: `DATASHEET_OIDC_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0`, `DATASHEET_OIDC_AUDIENCE=<api-app-id>` (v2-tokens har klient-ID-en, ikke `api://`, som `aud`), `DATASHEET_OIDC_JWKS_URL=https://login.microsoftonline.com/<tenant-id>/discovery/v2.0/keys`, `DATASHEET_OIDC_BRUKER_ID_CLAIM=oid`.
+     - Tillegget: `DATASHEET_PALOGGING=entra`, `DATASHEET_ENTRA_KLIENT_ID=<tillegg-app-id>`, `DATASHEET_ENTRA_AUTORITET=https://login.microsoftonline.com/<tenant-id>`, `DATASHEET_ENTRA_API_SCOPE=api://<api-app-id>/Datasheet.Kjor`.
+     - Tilgang: legg gruppenes objekt-ID-er inn i `tilgang.ad_gruppe` for demospørringene (til admin-web finnes i fase 3: SQL mot metadatabasen eller `demosporringer` med nye gruppe-ID-er).
+4. **Bytt fra Keycloak til Entra.**
+   - I utvikling: endre `addin/public/oppsett.json` til `{"api": "http://localhost:8000", "palogging": "entra", "entra": {"klientId": "...", "autoritet": "...", "apiScope": "..."}}`, og sett API-variablene over i `deploy/.env` eller compose (eller start API-et lokalt med dem).
+   - Med addin-web: sett `DATASHEET_PALOGGING=entra` og `DATASHEET_ENTRA_*` på `addin-web`. CSP-en åpner da for `login.microsoftonline.com` av seg selv.
+   - Logg inn i Excel: første gang skal Excel bruke kontoen du er logget inn med (single sign-on, uten vindu) eller vise ett samtykkevindu. Sjekk `GET /api/v1/meg` (navn og grupper) og at revisjonsloggen har `oid` som `bruker_id`.
+5. **Plan for Port 2.**
+   - **Testbrukeren** får: Excel på Windows med tillegget sentralt utrullet eller sideloadet, en Entra-bruker i saksbehandlergruppen, og en arbeidsbok med 20 syntetiske fødselsnumre fra demo-varehuset (2 ugyldige og 2 tomme celler). Ingen opplæring utover én setning: «Finn virksomhetene stiftet i 2020 som er AS, og legg til navnet på personene i kolonne A.»
+   - **Alex måler:** tid fra Excel er åpnet til første tabell er hentet; tid for berikelsen; antall feil eller spørsmål underveis; om brukeren forstår meldingene om ugyldige nøkler og «Ingen treff»; om «Oppdater» gir samme rader med ny `kjoring_id`; at alle kjøringene står i revisjonsloggen med formål og verifiseres som hel.
+   - **Bestått når:** brukeren klarer begge oppgavene uten hjelp på under 5 minutter totalt, ingen data blir overskrevet, ugyldige nøkler er merket med grunn, hver kjøring er logget med riktig `bruker_id` (`oid`) og formål, og ingenting i tillegget krever at brukeren ser SQL eller databaseadresser.
+
+### Oppsummering
+
+Fase 2, delen uten Alex, er ferdig på `fase-2-excel-tillegg` (ikke merget, ikke pushet). Tillegget har «Hent data» med parameterskjema, «Berik kolonne» fra oppgaveruten og høyreklikk, og «Oppdater». All Excel-kode ligger bak `ExcelFlate`, all pålogging bak `Palogging` (Keycloak testet ende til ende, Entra med falske svar). addin-web bygger tillegget selv og lager oppsett, manifest og CSP fra miljøet. API-et har fått CORS og `GET /api/v1/katalog/{id}`.
+
+Porten for økten: ruff er grønn. pytest gir 408 bestått og 3 hoppet over (Databricks) mot både Postgres 17 og 16. ESLint, `tsc` og Vitest (46 tester) er grønne. Playwright (3 tester) går gjennom mot compose: saksbehandler henter data med parameterskjema, beriker en fnr-kolonne med en ugyldig nøkkel og en tom celle, får spørsmål før noe flyttes, og oppdaterer tabellen; manglende formål stoppes; analytiker ser ingen av saksbehandlernes spørringer. Røyktesten går gjennom fra tomme volumer, nå med sjekk av oppgaverute, manifest, oppsett og CSP. Uten nett starter API-et og addin-web og serverer tillegget og manifestet. `office-addin-manifest validate` sier at manifestet er gyldig. **Port 2 er ikke oppfylt.**
 
 ## Fase 3 – Admin og styring
 
@@ -250,4 +368,4 @@ Status: ikke startet
 
 Merk: Helm-chart, signerte bilder, SBOM, frakoblet installasjonspakke og oppgraderingstest (B5, B6).
 
-Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Begge står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.
+Merk: revisjonsloggen i perioder med avsluttende kontrollpunkt, lagringstid satt av kunden og sletting av hele perioder (B14) **må være på plass før piloten**. Kontrollpunktene til kundens logginnsamling (B15) hører sammen med periodene, hvis de ikke kommer i fase 3. Bytte av HMAC-nøkkelen (B15) hører også sammen med periodene. Alle tre står i fase 4-sjekklisten i `docs/prosjektbeskrivelse.md`.

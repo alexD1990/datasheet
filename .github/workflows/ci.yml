@@ -1,6 +1,7 @@
 # CI for Datasheet.
 #
-# - Hver push og PR: ruff, pytest (med Postgres og demo-varehus), bygging av alle bilder og røyktest.
+# - Hver push og PR: ruff, pytest (med Postgres og demo-varehus), eslint, tsc og vitest for
+#   tillegget, bygging av alle bilder, røyktest og Playwright mot compose.
 # - Tag v*: bildene publiseres i tillegg til GHCR med versjonsnummeret (B6).
 #
 # Plassholdere for fase 4 (B6) er merket «PLASSHOLDER (fase 4)»: signering, SBOM,
@@ -85,13 +86,48 @@ jobs:
           DATASHEET_TEST_VAREHUS_URL: postgresql+psycopg://datasheet_leser:falskt-passord-leser@localhost:5435/varehus
         run: uv run pytest -rs
 
+  tillegg:
+    name: tillegget (eslint, tsc, vitest, bygg)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: addin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: addin/.nvmrc
+          cache: npm
+          cache-dependency-path: addin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx eslint .
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
+      - name: Manifest
+        run: node scripts/lag-manifest.mjs https://localhost:3000
+
   roykttest:
-    name: røyktest med docker compose
+    name: røyktest og Playwright med docker compose
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: addin/.nvmrc
+          cache: npm
+          cache-dependency-path: addin/package-lock.json
       - name: Røyktest
-        run: bash deploy/roykttest.sh --ned
+        run: bash deploy/roykttest.sh
+      - name: Playwright mot compose (nettleservarianten)
+        working-directory: addin
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Stopp miljøet
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example down
       - name: Logger ved feil
         if: failure()
         run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example logs
@@ -107,7 +143,7 @@ jobs:
 
   bilder:
     name: bygg ${{ matrix.navn }}
-    needs: [test, roykttest, oppgraderingstest]
+    needs: [test, tillegg, roykttest, oppgraderingstest]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

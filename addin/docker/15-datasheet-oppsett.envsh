@@ -1,0 +1,104 @@
+#!/bin/sh
+# Kjøres (sources) av nginx-bildet før malene fylles. Lager /tmp/datasheet/oppsett.json og
+# /tmp/datasheet/manifest.xml, og eksporterer CSP-adressene til default.conf.template.
+#
+# Miljøvariabler:
+#   DATASHEET_ADDIN_URL            opphavet addin-web nås på, f.eks. https://datasheet.kunde.no (påkrevd)
+#   DATASHEET_API_URL              opphavet til API-et (påkrevd)
+#   DATASHEET_PALOGGING            keycloak eller entra (påkrevd)
+#   DATASHEET_OIDC_UTSTEDER        keycloak: utsteder (issuer), f.eks. https://sso.kunde.no/realms/datasheet
+#   DATASHEET_OIDC_KLIENT_ID       keycloak: klient-ID
+#   DATASHEET_OIDC_SCOPE           keycloak: scope (standard: openid)
+#   DATASHEET_ENTRA_KLIENT_ID      entra: app-ID til tillegget
+#   DATASHEET_ENTRA_AUTORITET      entra: f.eks. https://login.microsoftonline.com/<tenant-id>
+#   DATASHEET_ENTRA_API_SCOPE      entra: scope for API-et, f.eks. api://<api-app-id>/Datasheet.Kjor
+#   DATASHEET_MAKS_NOKLER_PER_KALL høyst så mange nøkler per berikelseskall (standard: 5000)
+#
+# Verdiene sjekkes mot strenge mønstre før de skrives, så de aldri kan bryte ut av JSON, XML
+# eller nginx-oppsettet. Feil stopper containeren med en norsk melding.
+# Kjøres i skallet til docker-entrypoint.sh (som har set -e), derfor ikke set -u her.
+
+ut=/tmp/datasheet
+mkdir -p "$ut"
+
+stopp() {
+  echo "addin-web: $*" >&2
+  exit 1
+}
+
+# Opphav: http(s)://vert[:port], uten sti. http bare for localhost.
+opphav() {
+  navn=$1
+  verdi=$2
+  echo "$verdi" | grep -Eq '^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$|^http://localhost(:[0-9]{1,5})?$' \
+    || stopp "$navn må være et opphav som https://vert[:port] (http bare for localhost), ikke «$verdi»"
+}
+
+# Adresse med sti (utsteder, autoritet): samme regler, og bare trygge tegn i stien.
+adresse() {
+  navn=$1
+  verdi=$2
+  echo "$verdi" | grep -Eq '^(https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?|http://localhost)(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*$' \
+    || stopp "$navn må være en adresse som https://vert/sti (http bare for localhost), ikke «$verdi»"
+}
+
+trygg() {
+  navn=$1
+  verdi=$2
+  echo "$verdi" | grep -Eq '^[A-Za-z0-9._:/ -]{1,200}$' || stopp "$navn har ugyldige tegn: «$verdi»"
+}
+
+opphav_av() {
+  echo "$1" | sed -E 's#^(https?://[^/]+).*#\1#'
+}
+
+: "${DATASHEET_ADDIN_URL:?addin-web: sett DATASHEET_ADDIN_URL}"
+: "${DATASHEET_API_URL:?addin-web: sett DATASHEET_API_URL}"
+: "${DATASHEET_PALOGGING:?addin-web: sett DATASHEET_PALOGGING til keycloak eller entra}"
+DATASHEET_ADDIN_URL=${DATASHEET_ADDIN_URL%/}
+DATASHEET_API_URL=${DATASHEET_API_URL%/}
+opphav DATASHEET_ADDIN_URL "$DATASHEET_ADDIN_URL"
+opphav DATASHEET_API_URL "$DATASHEET_API_URL"
+maks=${DATASHEET_MAKS_NOKLER_PER_KALL:-5000}
+echo "$maks" | grep -Eq '^[1-9][0-9]{0,5}$' || stopp "DATASHEET_MAKS_NOKLER_PER_KALL må være et heltall"
+
+case "$DATASHEET_PALOGGING" in
+  keycloak)
+    : "${DATASHEET_OIDC_UTSTEDER:?addin-web: sett DATASHEET_OIDC_UTSTEDER}"
+    : "${DATASHEET_OIDC_KLIENT_ID:?addin-web: sett DATASHEET_OIDC_KLIENT_ID}"
+    scope=${DATASHEET_OIDC_SCOPE:-openid}
+    adresse DATASHEET_OIDC_UTSTEDER "$DATASHEET_OIDC_UTSTEDER"
+    trygg DATASHEET_OIDC_KLIENT_ID "$DATASHEET_OIDC_KLIENT_ID"
+    trygg DATASHEET_OIDC_SCOPE "$scope"
+    palogging=$(printf '"keycloak": {"utsteder": "%s", "klientId": "%s", "scope": "%s"}' \
+      "$DATASHEET_OIDC_UTSTEDER" "$DATASHEET_OIDC_KLIENT_ID" "$scope")
+    idp=$(opphav_av "$DATASHEET_OIDC_UTSTEDER")
+    ;;
+  entra)
+    : "${DATASHEET_ENTRA_KLIENT_ID:?addin-web: sett DATASHEET_ENTRA_KLIENT_ID}"
+    : "${DATASHEET_ENTRA_AUTORITET:?addin-web: sett DATASHEET_ENTRA_AUTORITET}"
+    : "${DATASHEET_ENTRA_API_SCOPE:?addin-web: sett DATASHEET_ENTRA_API_SCOPE}"
+    adresse DATASHEET_ENTRA_AUTORITET "$DATASHEET_ENTRA_AUTORITET"
+    trygg DATASHEET_ENTRA_KLIENT_ID "$DATASHEET_ENTRA_KLIENT_ID"
+    trygg DATASHEET_ENTRA_API_SCOPE "$DATASHEET_ENTRA_API_SCOPE"
+    palogging=$(printf '"entra": {"klientId": "%s", "autoritet": "%s", "apiScope": "%s"}' \
+      "$DATASHEET_ENTRA_KLIENT_ID" "$DATASHEET_ENTRA_AUTORITET" "$DATASHEET_ENTRA_API_SCOPE")
+    idp=$(opphav_av "$DATASHEET_ENTRA_AUTORITET")
+    [ "$idp" = https://login.microsoftonline.com ] || idp="$idp https://login.microsoftonline.com"
+    ;;
+  *)
+    stopp "DATASHEET_PALOGGING må være keycloak eller entra, ikke «$DATASHEET_PALOGGING»"
+    ;;
+esac
+
+printf '{"api": "%s", "palogging": "%s", %s, "maksNoklerPerKall": %s}\n' \
+  "$DATASHEET_API_URL" "$DATASHEET_PALOGGING" "$palogging" "$maks" > "$ut/oppsett.json"
+
+sed "s#\${DATASHEET_ADDIN_URL}#$DATASHEET_ADDIN_URL#g" /usr/share/datasheet/manifest.mal.xml > "$ut/manifest.xml"
+
+DATASHEET_CSP_CONNECT="$DATASHEET_API_URL $idp"
+DATASHEET_CSP_FRAME="$idp"
+export DATASHEET_CSP_CONNECT DATASHEET_CSP_FRAME
+# Bare disse variablene fylles i malen; nginx-variabler som $uri står urørt.
+export NGINX_ENVSUBST_FILTER='^DATASHEET_CSP_'
+echo "addin-web: oppsett for $DATASHEET_PALOGGING, API $DATASHEET_API_URL, tillegg $DATASHEET_ADDIN_URL"

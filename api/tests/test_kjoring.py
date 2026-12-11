@@ -217,6 +217,28 @@ def test_katalog_filtrert_paa_nokkeltype(api: TestClient, sb: dict[str, str]) ->
 
 def test_katalog_krever_token(api: TestClient) -> None:
     assert api.get("/api/v1/katalog").status_code == 401
+    assert api.get("/api/v1/katalog/1").status_code == 401
+
+
+def test_en_katalogoppforing_med_parameterskjema(
+    api: TestClient, sb: dict[str, str], utsteder: Utsteder, sporringer: dict[str, int]
+) -> None:
+    r = api.get(f"/api/v1/katalog/{sporringer['virksomheter']}", headers=sb)
+    assert r.status_code == 200
+    alle = {o["id"]: o for o in api.get("/api/v1/katalog", headers=sb).json()}
+    assert r.json() == alle[sporringer["virksomheter"]]
+    assert [p["navn"] for p in r.json()["parametere"]] == ["fra", "til", "orgform"]
+
+
+@pytest.mark.parametrize("navn", ["andres", "upublisert", "sensitiv"])
+def test_katalogoppforing_som_ikke_kan_ses_gir_404(
+    api: TestClient, sb: dict[str, str], sporringer: dict[str, int], navn: str
+) -> None:
+    """Uten tilgang, ikke publisert eller dataklasse som ikke er godkjent: samme svar som en ID som
+    ikke finnes, så ID-er ikke avslører noe."""
+    r = api.get(f"/api/v1/katalog/{sporringer[navn]}", headers=sb)
+    ukjent = api.get("/api/v1/katalog/999999", headers=sb)
+    assert (r.status_code, r.json()) == (404, ukjent.json())
 
 
 # --- kjøring ---

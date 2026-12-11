@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
@@ -122,13 +123,26 @@ def hent_katalog(
     i: Innstillinger = request.app.state.innstillinger
     with request.app.state.metadata.connect() as conn:
         oppforinger = katalog.hent_katalog(conn, bruker.grupper, i.dataklasser, nokkeltype)
-    return [
-        KatalogUt(
-            **{k: v for k, v in o.__dict__.items() if k != "parametere"},
-            parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
-        )
-        for o in oppforinger
-    ]
+    return [_katalog_ut(o) for o in oppforinger]
+
+
+@v1.get("/katalog/{sporring_id}")
+def hent_katalogoppforing(request: Request, sporring_id: int, bruker: InnloggetBruker) -> KatalogUt:
+    """Én publisert spørring med parameterskjemaet, hvis brukeren har tilgang til den. Ellers 404,
+    så ID-er ikke avslører hva som finnes."""
+    i: Innstillinger = request.app.state.innstillinger
+    with request.app.state.metadata.connect() as conn:
+        oppforinger = katalog.hent_katalog(conn, bruker.grupper, i.dataklasser, sporring_id=sporring_id)
+    if not oppforinger:
+        raise HTTPException(404, "Fant ingen spørring med denne ID-en som du har tilgang til")
+    return _katalog_ut(oppforinger[0])
+
+
+def _katalog_ut(o: katalog.KatalogOppforing) -> KatalogUt:
+    return KatalogUt(
+        **{k: v for k, v in o.__dict__.items() if k != "parametere"},
+        parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
+    )
 
 
 @v1.post("/kjor/{sporring_id}")
@@ -209,5 +223,15 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.state.koblinger = Koblingslager()
     app.state.kjoremotor = Kjoremotor(i, app.state.metadata, app.state.koblinger)
     app.add_exception_handler(Avvist, _avvist)
+    if i.cors_opphav_liste:
+        # Tillegget kjører i addin-web og kaller API-et med Bearer-token, ikke informasjonskapsler.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=i.cors_opphav_liste,
+            allow_credentials=False,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type"],
+            max_age=600,
+        )
     app.include_router(v1)
     return app
