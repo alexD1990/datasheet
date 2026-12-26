@@ -14,6 +14,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@tillegg": resolve(rot, "../addin/src"),
+      "@azure/msal-browser/redirect-bridge": resolve(rot, "node_modules/@azure/msal-browser/dist/redirect_bridge/index.mjs"),
       "@azure/msal-browser": resolve(rot, "node_modules/@azure/msal-browser"),
     },
   },

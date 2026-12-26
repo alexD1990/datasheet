@@ -3,6 +3,7 @@
 // identitetsleverandøren.
 import { hentOppsett } from "@tillegg/oppsett";
 import { IkkeInnlogget, type Palogging } from "@tillegg/palogging/flate";
+import { erInnloggingsretur, fullforInnloggingsretur } from "@tillegg/palogging/retur";
 import { lagPalogging } from "@tillegg/palogging/velg";
 import { sprettopp } from "@tillegg/palogging/vindu";
 import { Api, type Meg, type Rolle } from "./api";
@@ -188,4 +189,14 @@ async function start(): Promise<void> {
   }
 }
 
-void start();
+if (erInnloggingsretur(window.location)) {
+  void fullforInnloggingsretur(
+    () => import("@azure/msal-browser/redirect-bridge"),
+    (tekst) => {
+      const rot = document.getElementById("app");
+      if (rot) rot.textContent = tekst;
+    },
+  );
+} else {
+  void start();
+}
