@@ -70,20 +70,93 @@ body.nettleser aside { width: 320px; flex: none; border-right: 1px solid var(--k
 .rutenett td.merket { background: #fde2e1; }
 .rutenett td input.celle-editor { position: absolute; inset: 0; width: 100%; height: 100%; border: 2px solid #107c41; padding: 2px 6px; font: inherit; outline: none; box-sizing: border-box; background: #fff; }
 
-/* Forenklet demo-venstremeny */
-.demo-panel { display: flex; flex-direction: column; gap: 6px; }
-.demo-panel-topp { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--kant); }
-.demo-panel-topp h1 { font-size: 18px; margin: 0; color: #0f4c81; }
-.demo-tilbake { font-size: 13px; color: var(--hoved); text-decoration: none; font-weight: 600; }
-.demo-tilbake:hover { text-decoration: underline; }
+/* Forenklet demo-venstremeny i samme mørk/lys nordiske stil som landingssiden */
+body.demo-saksbehandler aside {
+  width: 340px;
+  background-color: #0c1926;
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(16, 124, 65, 0.2), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M48 0H0v48' fill='none' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1'/%3E%3C/svg%3E");
+  color: #f8fafc;
+  border-right: 1px solid #233b52;
+}
+body.demo-saksbehandler .rute { padding: 18px 16px; max-width: none; }
+body.demo-saksbehandler .arbeidsbok {
+  background-color: #f3f1ec;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='2' cy='2' r='1' fill='%230f2439' fill-opacity='0.08'/%3E%3C/svg%3E");
+  padding: 14px 18px;
+}
+body.demo-saksbehandler .rutenett {
+  border: 1px solid #b9b5aa;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+body.demo-saksbehandler .rutenett thead th {
+  background: #0f2439;
+  color: #cbd5e1;
+  border-color: #233b52;
+  font-size: 12px;
+}
+body.demo-saksbehandler .rutenett tbody th {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #d6d3cb;
+}
+body.demo-saksbehandler .arkfane {
+  background: #ffffff;
+  border: 1px solid #c9c6bc;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #334155;
+}
+body.demo-saksbehandler .arkfane[aria-selected="true"] {
+  background: #0f2439;
+  color: #ffffff;
+  border-color: #0f2439;
+  border-bottom: 2px solid #34d399;
+}
+
+.demo-panel { display: flex; flex-direction: column; gap: 10px; }
+.demo-panel-topp { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; padding-bottom: 12px; border-bottom: 1px solid #233b52; }
+.demo-brand { display: flex; align-items: center; gap: 8px; }
+.demo-mark { width: 22px; height: 22px; border-radius: 4px; background: #1b3652; border: 1px solid #305375; display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; }
+.demo-mark span { background: #e2e8f0; border-radius: 1px; }
+.demo-mark span:last-child { background: #34d399; }
+.demo-panel-topp h1 { font-size: 18px; margin: 0; color: #f8fafc; letter-spacing: -0.02em; }
+.demo-tilbake { font-size: 13px; color: #34d399; text-decoration: none; font-weight: 600; }
+.demo-tilbake:hover { text-decoration: underline; color: #6ee7b7; }
+body.demo-saksbehandler .felt label { color: #e2e8f0; font-size: 13px; margin-bottom: 3px; }
+body.demo-saksbehandler .felt select,
+body.demo-saksbehandler .felt input[type="text"] {
+  background: #132638;
+  color: #f8fafc;
+  border: 1px solid #294560;
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+body.demo-saksbehandler .felt select:focus,
+body.demo-saksbehandler .felt input[type="text"]:focus {
+  outline: 2px solid #34d399;
+  outline-offset: 1px;
+  border-color: #34d399;
+}
+body.demo-saksbehandler .felt input::placeholder { color: #7f97af; }
 .demo-kol-topp { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-.demo-kol-valg { font-size: 12px; color: var(--dempet); }
-.demo-kolonner { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; border: 1px solid var(--kant); border-radius: 4px; padding: 8px; background: #fff; }
-.demo-kol-rad { display: flex; align-items: center; gap: 8px; font-weight: 400 !important; cursor: pointer; padding: 2px 0; }
-.demo-kol-rad input[type="checkbox"] { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: #0f6cbd; }
-.dempet-inline { font-weight: 400; color: var(--dempet); font-size: 12px; }
-.demo-berik-btn { width: 100%; padding: 9px 12px; font-weight: 600; border-radius: 4px; margin-top: 4px; }
-.eksempel-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-.eksempel-bar span { font-size: 12px; font-weight: 600; color: var(--dempet); }
-.eksempel-bar button { font-size: 12px; padding: 4px 9px; border-radius: 4px; }
-.eksempel-bar button.aktiv-eks { background: #e8f1fb; border-color: var(--hoved); color: #0f4c81; font-weight: 600; }
+.demo-kol-valg { font-size: 12px; color: #94a3b8; }
+body.demo-saksbehandler .demo-kol-valg button.lenke { color: #34d399; font-size: 12px; }
+.demo-kolonner { display: flex; flex-direction: column; gap: 4px; max-height: 250px; overflow-y: auto; border: 1px solid #294560; border-radius: 6px; padding: 8px 10px; background: #132638; }
+.demo-kol-rad { display: flex; align-items: center; gap: 8px; font-weight: 400 !important; color: #e2e8f0 !important; cursor: pointer; padding: 3px 0; font-size: 13px; }
+.demo-kol-rad input[type="checkbox"] { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: #107c41; }
+.dempet-inline { font-weight: 400; color: #8fa6bc; font-size: 12px; }
+.demo-berik-btn { width: 100%; padding: 10px 12px; font-weight: 600; border-radius: 6px; margin-top: 4px; background: #107c41 !important; border-color: #169c53 !important; color: #ffffff !important; }
+.demo-berik-btn:hover { background: #14914d !important; }
+body.demo-saksbehandler .melding.ok { background: #0f3a25; color: #d1fae5; border: 1px solid #169c53; border-radius: 6px; }
+body.demo-saksbehandler .melding.advarsel { background: #3b2d0c; color: #fef3c7; border: 1px solid #b45309; border-radius: 6px; }
+body.demo-saksbehandler .melding.feil { background: #45151a; color: #fee2e2; border: 1px solid #dc2626; border-radius: 6px; }
+.eksempel-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.eksempel-bar span { font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 2px; }
+.eksempel-bar button { font-size: 12px; padding: 5px 10px; border-radius: 6px; background: #ffffff; border: 1px solid #c9c6bc; color: #0f172a; font-weight: 500; }
+.eksempel-bar button:hover { border-color: #0f2439; background: #f8fafc; }
+.eksempel-bar button.aktiv-eks { background: #0f2439; border-color: #0f2439; color: #ffffff; font-weight: 600; }

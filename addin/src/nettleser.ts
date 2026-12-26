@@ -485,6 +485,7 @@ async function start(): Promise<void> {
     const palogging = lagPalogging(oppsett, sprettopp, tilbake);
 
     if (demoModus) {
+      document.body.classList.add("demo-saksbehandler");
       const panel = new DemoBerikPanel(rute, { excel, palogging, oppsett });
       oppsettBok(
         () => {

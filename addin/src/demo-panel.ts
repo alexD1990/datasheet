@@ -123,7 +123,10 @@ export class DemoBerikPanel {
     this.rot.innerHTML = `
       <div class="demo-panel">
         <div class="demo-panel-topp">
-          <h1>Datasheet</h1>
+          <div class="demo-brand">
+            <span class="demo-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+            <h1>Datasheet</h1>
+          </div>
           <a href="/demo/" class="demo-tilbake">← Forside</a>
         </div>
 
@@ -336,19 +339,39 @@ export class DemoBerikPanel {
       }
 
       const filtrerteRader = koblet.rader.map((rad) => valgteIndekser.map((i) => rad[i] ?? null));
-      const startRad = analyse.overskrift ? m.rad : m.rad;
-      const skrivRader = analyse.overskrift
-        ? filtrerteRader
-        : filtrerteRader.slice(1);
       const antallKol = valgteIndekser.length;
 
+      // Skriv direkte på m.rad (koble() returnerer alltid 1 rad per markert celle, med eller uten overskrift).
       await this.d.excel.skrivBolk(
         m.ark,
-        startRad,
+        m.rad,
         m.kolonne + 1,
-        skrivRader,
+        filtrerteRader,
         Array.from({ length: antallKol }, () => "standard"),
       );
+
+      // Hvis brukeren markerte fra rad 2 eller lenger ned uten overskrift, og overskriftsraden over er tom,
+      // fyll inn kolonneoverskriftene i rad 0 så svaret blir lett å lese.
+      if (!analyse.overskrift && m.rad > 0) {
+        const over = await this.d.excel.lesOmrade({
+          ark: m.ark,
+          rad: 0,
+          kolonne: m.kolonne + 1,
+          rader: 1,
+          kolonner: antallKol,
+        });
+        const alleTomme = (over[0] ?? []).every((v) => v === null || v === "");
+        if (alleTomme) {
+          const overskrifter = valgteIndekser.map((i) => koblet.kolonner[i] ?? "");
+          await this.d.excel.skrivBolk(
+            m.ark,
+            0,
+            m.kolonne + 1,
+            [overskrifter],
+            Array.from({ length: antallKol }, () => "tekst"),
+          );
+        }
+      }
 
       this.visStatus(
         "ok",
