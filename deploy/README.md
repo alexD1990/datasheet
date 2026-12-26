@@ -122,3 +122,35 @@ skjemaet `datasheet`:
 
 SQL-kontrollen sperrer de samme funksjonene (`api/app/sqlkontroll.py`), men den er bare en ekstra
 sikring. Rettighetene til tjenestekontoen er sperren.
+
+## Loggperioder, nøkkelbytte og sletting (B14, B15, B22, B26, B27)
+
+Revisjonsloggen (`kjoring`) og styringsloggen (`styringslogg`) deles i kalendermåneder i tabellen
+`logg_periode`. Kontrollpunkter (`type: "kontrollpunkt"`) skrives som enkeltlinjes JSON uten
+personopplysninger til standardutgang (stdout) for kundens logginnsamling i sikker sone.
+
+### Vedlikeholdsjobber
+
+```bash
+python -m app.loggvedlikehold avslutt             # Avslutt åpne perioder fra tidligere måneder
+python -m app.loggvedlikehold avslutt --tidlig    # Avslutt inneværende periode tidlig (nødrotasjon)
+python -m app.loggvedlikehold kontrollpunkt       # Skriv kontrollpunkter for begge kjeder til stdout
+python -m app.loggvedlikehold slett               # Slett avsluttede perioder eldre enn lagringstiden
+```
+
+`slett` krever `DATASHEET_VEDLIKEHOLD_METADATA_URL` (koblet med rollen `datasheet_vedlikehold`) og
+`DATASHEET_LOGG_LAGRINGSTID_MANEDER`. Uten lagringstid slettes ingenting. Perioder med ubehandlede
+avvik stoppes med en tydelig melding til avvikene er behandlet.
+
+### Rutine for nøkkelbytte (B22, B27)
+
+1. Generer ny nøkkel (minst 32 tegn, f.eks. `openssl rand -hex 32`) og ny nøkkel-ID (f.eks. `k2027-01`).
+2. Flytt forrige `DATASHEET_LOGG_HMAC_NOKKEL` med tilhørende ID inn i `DATASHEET_LOGG_GAMLE_NOKLER`
+   (JSON-objekt eller `id=nokkel`-par), så eldre perioder fortsatt kan verifiseres.
+3. Oppdater `DATASHEET_LOGG_NOKKEL_ID` og `DATASHEET_LOGG_HMAC_NOKKEL`, og start API-et på nytt.
+   Ved nødrotasjon midt i en måned kan `avslutt --tidlig` kjøres først (API-et avslutter også
+   automatisk åpen periode når `nokkel_id` endres).
+4. **Overvåkede nøkler (B22):** fordi overvåkede nøkler lagres som HMAC med den aktive nøkkelen, må
+   listene i admin-web under **Overvåkede nøkler** slettes og leses inn på nytt etter nøkkelbytte.
+5. Verifiser kjedene i admin-web under **Verifisering** og bekreft at begge kjedene er hele.
+

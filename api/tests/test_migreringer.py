@@ -29,6 +29,7 @@ TABELLER = {
     "godkjenning",
     "styringslogg",
     "overvaket_nokkel",
+    "logg_periode",
 }
 NULLHASH = "0" * 64
 SQLHASH = hashlib.sha256(b"SELECT 1").hexdigest()

@@ -4,13 +4,34 @@ import { HANDLINGSNAVN, antall, brukernavn, erstatt, h, tid } from "../dom";
 import { forsok, type Kontekst } from "../kontekst";
 import { parametertekst } from "./logg";
 
+const PERIODESTATUS: Record<string, string> = {
+  apen: "Åpen",
+  avsluttet: "Avsluttet",
+  slettet: "Slettet (kontrollpunkt beholdt)",
+};
+
 function kjede(tittel: string, k: Kjede, testid: string): HTMLElement {
+  const perioder = k.perioder ?? [];
   return h("section", { class: `kort ${k.ok ? "ok" : "brudd"}`, "data-testid": testid },
     h("h2", {}, tittel),
     h("p", { class: "stor" }, k.ok ? "Kjeden er hel" : `Kjeden er brutt: ${String(k.feil_totalt)} feil`),
     h("p", {}, `${antall(k.antall, "rad", "rader")}. Siste hash: `, h("code", {}, k.siste_hash)),
-    h("p", { class: "dempet" }, "Noter antall rader og siste hash et sted utenfor databasen, for eksempel i saksjournalen, og sammenlign neste gang. Fjernes de siste radene, er kjeden fortsatt hel; bare noterte verdier utenfor databasen avslører det. Et automatisk kontrollpunkt utenfor metadatabasen kommer i en senere versjon (B15)."),
-    k.feil.length ? h("ul", {}, k.feil.map((f) => h("li", {}, `Rad ${String(f.id)}: ${f.feil}`))) : null,
+    h("p", { class: "dempet" }, "Kontrollpunkter (antall rader og siste hash per periode) skrives som JSON til API-ets standardutgang for kundens logginnsamling i sikker sone (B15, B23). Sammenlign verdiene mot siste lagrede kontrollpunkt utenfor databasen."),
+    perioder.length
+      ? h("table", { class: "tabell kompakt", "data-testid": `${testid}-perioder` },
+          h("thead", {}, h("tr", {}, ["Periode", "Nøkkel-ID", "Status", "Rader", "Siste hash"].map((t) => h("th", {}, t)))),
+          h("tbody", {}, perioder.map((p) =>
+            h("tr", { class: p.ok ? "" : "brudd" },
+              h("td", {}, p.periode),
+              h("td", {}, h("code", {}, p.nokkel_id)),
+              h("td", {}, PERIODESTATUS[p.status] ?? p.status),
+              h("td", { class: "tall" }, String(p.antall_rader)),
+              h("td", {}, h("code", {}, p.siste_hash.slice(0, 12))),
+            ),
+          )),
+        )
+      : null,
+    k.feil.length ? h("ul", {}, k.feil.map((f) => h("li", {}, f.id !== null ? `Rad ${String(f.id)}: ${f.feil}` : f.feil))) : null,
   );
 }
 

@@ -130,12 +130,22 @@ export interface Loggside {
   per_side: number;
 }
 
+export interface Loggperiode {
+  periode: string;
+  nokkel_id: string;
+  status: string;
+  antall_rader: number;
+  siste_hash: string;
+  ok: boolean;
+}
+
 export interface Kjede {
   ok: boolean;
   antall: number;
   siste_hash: string;
   feil_totalt: number;
-  feil: { id: number; feil: string }[];
+  feil: { id: number | null; feil: string }[];
+  perioder?: Loggperiode[];
 }
 
 export interface Verifisering extends Kjede {

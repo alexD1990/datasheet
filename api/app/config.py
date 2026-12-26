@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-MIN_NOKKELLENGDE = 32
+from .nokkelring import MIN_NOKKELLENGDE, Nokkelring, tolk_gamle_nokler, valider_nokkel_id
+
 _OPPHAV = re.compile(r"^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$")
 
 
@@ -27,6 +28,12 @@ class Innstillinger(BaseSettings):
     # Nøkkelen til HMAC i hash-kjeden (B15). Fra kundens hemmelighetslager, aldri fra metadatabasen.
     # Påkrevd: uten den starter ikke API-et.
     logg_hmac_nokkel: SecretStr
+    # ID for den aktive nøkkelen (B27). Lagres på loggperioden, aldri selve nøkkelen.
+    logg_nokkel_id: str = "default"
+    # Tidligere nøkler for verifisering av eldre perioder (B27): JSON-objekt eller `id=nokkel,...`.
+    logg_gamle_nokler: SecretStr = SecretStr("")
+    # Lagringstid i hele kalendermåneder (B26). Tom = ingenting slettes.
+    logg_lagringstid_maneder: int | None = None
 
     # Tokenkontroll (B3). Utsteder og publikum må stemme med tokenet.
     oidc_issuer: str
@@ -89,9 +96,34 @@ class Innstillinger(BaseSettings):
             raise ValueError(f"må ha minst {MIN_NOKKELLENGDE} tegn (for eksempel: openssl rand -hex 32)")
         return v
 
+    @field_validator("logg_nokkel_id")
+    @classmethod
+    def _gyldig_nokkel_id(cls, v: str) -> str:
+        return valider_nokkel_id(v)
+
+    @field_validator("logg_gamle_nokler")
+    @classmethod
+    def _gyldige_gamle_nokler(cls, v: SecretStr) -> SecretStr:
+        tolk_gamle_nokler(v.get_secret_value())
+        return v
+
+    @field_validator("logg_lagringstid_maneder")
+    @classmethod
+    def _positiv_lagringstid(cls, v: int | None) -> int | None:
+        if v is not None and v < 1:
+            raise ValueError("lagringstid må være minst 1 måned")
+        return v
+
     @property
     def logg_nokkel(self) -> bytes:
         return self.logg_hmac_nokkel.get_secret_value().strip().encode("utf-8")
+
+    @property
+    def logg_nokkelring(self) -> Nokkelring:
+        alle = tolk_gamle_nokler(self.logg_gamle_nokler.get_secret_value())
+        aktiv = self.logg_nokkel
+        alle[self.logg_nokkel_id] = aktiv
+        return Nokkelring(aktiv_id=self.logg_nokkel_id, aktiv_nokkel=aktiv, alle=alle)
 
     @property
     def avviste_per_time(self) -> int:

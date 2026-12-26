@@ -38,7 +38,7 @@ def _skriv(
     request: Request, bruker: Bruker, handling: str, detaljer: dict[str, Any], antall: int | None
 ) -> None:
     i: Innstillinger = request.app.state.innstillinger
-    styringslogg.skriv(request.app.state.metadata, bruker, handling, detaljer, antall, i.logg_nokkel)
+    styringslogg.skriv(request.app.state.metadata, bruker, handling, detaljer, antall, i.logg_nokkelring)
 
 
 # --- søk i revisjonsloggen ---
@@ -273,12 +273,22 @@ def eksporter_logg(
 # --- verifisering ---
 
 
+class PeriodeUt(BaseModel):
+    periode: str
+    nokkel_id: str
+    status: str
+    antall_rader: int
+    siste_hash: str
+    ok: bool
+
+
 class KjedeUt(BaseModel):
     ok: bool
     antall: int
     siste_hash: str
     feil_totalt: int
     feil: list[dict[str, Any]]
+    perioder: list[PeriodeUt] = []
 
 
 class VerifiseringUt(KjedeUt):
@@ -289,12 +299,14 @@ class VerifiseringUt(KjedeUt):
 
 @styring.get("/logg/verifiser")
 def verifiser_logg(request: Request, bruker: Styring) -> VerifiseringUt:
-    """Sjekker at hash-kjedene i revisjonsloggen og styringsloggen er hele. Antall og siste hash kan
-    sammenlignes med kontrollpunkter utenfor metadatabasen (B15). Verifiseringen logges."""
+    """Sjekker at hash-kjedene i revisjonsloggen og styringsloggen er hele på tvers av perioder.
+    Antall og siste hash kan sammenlignes med kontrollpunkter utenfor metadatabasen (B15, B26, B27).
+    Verifiseringen logges."""
     i: Innstillinger = request.app.state.innstillinger
     engine = request.app.state.metadata
-    k = logg.verifiser(engine, i.logg_nokkel)
-    s = styringslogg.verifiser(engine, i.logg_nokkel)
+    ring = i.logg_nokkelring
+    k = logg.verifiser(engine, ring)
+    s = styringslogg.verifiser(engine, ring)
     log.info(
         "Logg verifisert av %s: ok=%s antall=%s styringslogg ok=%s", bruker.bruker_id, k.ok, k.antall, s.ok
     )
@@ -311,8 +323,14 @@ def verifiser_logg(request: Request, bruker: Styring) -> VerifiseringUt:
         siste_hash=k.siste_hash,
         feil_totalt=k.feil_totalt,
         feil=k.feil,
+        perioder=[PeriodeUt(**p.__dict__) for p in k.perioder],
         styringslogg=KjedeUt(
-            ok=s.ok, antall=s.antall, siste_hash=s.siste_hash, feil_totalt=s.feil_totalt, feil=s.feil
+            ok=s.ok,
+            antall=s.antall,
+            siste_hash=s.siste_hash,
+            feil_totalt=s.feil_totalt,
+            feil=s.feil,
+            perioder=[PeriodeUt(**p.__dict__) for p in s.perioder],
         ),
     )
 

@@ -59,6 +59,9 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from .loggperiode import sikre_apen_periode
+from .nokkelring import Nokkelring, som_nokkelring
+
 HASH_VERSJON = 3
 KJENTE_VERSJONER = frozenset({2, 3})
 NULLHASH = "0" * 64
@@ -155,15 +158,32 @@ class LagretKjoring:
     hash: str
 
 
-def skriv(engine: Engine, ny: NyKjoring, nokkel: bytes) -> LagretKjoring:
-    """Legger en kjøring til i kjeden, etter tur."""
+def skriv(
+    engine: Engine,
+    ny: NyKjoring,
+    nokkel: bytes | Nokkelring,
+    *,
+    tid: datetime | None = None,
+) -> LagretKjoring:
+    """Legger en kjøring til i kjeden, etter tur, innenfor riktig loggperiode (B26, B27)."""
+    ring = som_nokkelring(nokkel)
     parametre = {rens(k): til_loggverdi(v) for k, v in ny.parametre.items()}
+    tidspunkt = tid or datetime.now(UTC)
     with engine.begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LAAS_NOKKEL})
         forrige = conn.execute(text("SELECT hash FROM kjoring ORDER BY id DESC LIMIT 1")).scalar_one_or_none()
+        if forrige is None:
+            forrige = conn.execute(
+                text(
+                    "SELECT siste_hash FROM logg_periode "
+                    "WHERE kjede = 'kjoring' AND siste_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
+                )
+            ).scalar_one_or_none()
+        forrige_hash = forrige or NULLHASH
+        periode_id = sikre_apen_periode(conn, "kjoring", ring, forrige_hash, tidspunkt)
         rad: dict[str, Any] = {
             "kjoring_id": ny.kjoring_id,
-            "tid": datetime.now(UTC),
+            "tid": tidspunkt,
             "bruker_id": rens(ny.bruker_id),
             "bruker": rens(ny.bruker),
             "versjon_id": ny.versjon_id,
@@ -173,23 +193,35 @@ def skriv(engine: Engine, ny: NyKjoring, nokkel: bytes) -> LagretKjoring:
             "varighet_ms": ny.varighet_ms,
             "status": ny.status,
             "sql_hash": ny.sql_hash,
-            "forrige_hash": forrige or NULLHASH,
+            "forrige_hash": forrige_hash,
             "grunn": None if ny.grunn is None else rens(ny.grunn)[:1000],
             "test": ny.test,
             "hash_versjon": HASH_VERSJON,
+            "periode_id": periode_id,
         }
-        rad["hash"] = beregn_hash(rad, nokkel)
+        rad["hash"] = beregn_hash(rad, ring.aktiv_nokkel)
         id_ = conn.execute(
             text(
                 "INSERT INTO kjoring (kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, hash) VALUES "
+                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, "
+                "periode_id, hash) VALUES "
                 "(:kjoring_id, :tid, :bruker_id, :bruker, :versjon_id, CAST(:parametre AS jsonb), :formaal, "
-                ":antall_rader, :varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :test, :hash_versjon, :hash) "
-                "RETURNING id"
+                ":antall_rader, :varighet_ms, :status, :sql_hash, :forrige_hash, :grunn, :test, :hash_versjon, "
+                ":periode_id, :hash) RETURNING id"
             ),
             {**rad, "parametre": json.dumps(parametre, ensure_ascii=False)},
         ).scalar_one()
     return LagretKjoring(id=id_, kjoring_id=ny.kjoring_id, tid=rad["tid"], hash=rad["hash"])
+
+
+@dataclass
+class PeriodeStatus:
+    periode: str
+    nokkel_id: str
+    status: str
+    antall_rader: int
+    siste_hash: str
+    ok: bool
 
 
 @dataclass
@@ -199,44 +231,167 @@ class Verifisering:
     siste_hash: str
     feil: list[dict[str, Any]] = field(default_factory=list)
     feil_totalt: int = 0
+    perioder: list[PeriodeStatus] = field(default_factory=list)
 
 
-def verifiser(engine: Engine, nokkel: bytes) -> Verifisering:
-    """Går gjennom hele kjeden og rapporterer de første `MAKS_FEIL` feilene. Trenger samme nøkkel
-    som da radene ble skrevet."""
+def verifiser(engine: Engine, nokkel: bytes | Nokkelring) -> Verifisering:
+    """Går gjennom hele kjeden i id-rekkefølge på tvers av perioder og rapporterer de første
+    `MAKS_FEIL` feilene.
+
+    Hver periode verifiseres med nøkkelen for sin `nokkel_id` (B27). Mangler nøkkelen, meldes feil.
+    Slettede perioder hoppes over ved hjelp av det lagrede kontrollpunktet (`start_hash` -> `siste_hash`).
+    """
+    ring = som_nokkelring(nokkel)
     forrige = NULLHASH
     antall = 0
     feil: list[dict[str, Any]] = []
     feil_totalt = 0
 
-    def meld(rad: Mapping[str, Any], grunn: str) -> None:
+    def meld(rad_id: int | None, kjoring_id: str | None, grunn: str) -> None:
         nonlocal feil_totalt
         feil_totalt += 1
         if len(feil) < MAKS_FEIL:
-            feil.append({"id": rad["id"], "kjoring_id": str(rad["kjoring_id"]), "feil": grunn})
+            entry: dict[str, Any] = {"id": rad_id, "feil": grunn}
+            if kjoring_id is not None:
+                entry["kjoring_id"] = kjoring_id
+            feil.append(entry)
+
+    _SELECT_ALLE = (
+        "SELECT id, kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
+        "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, "
+        "periode_id, hash FROM kjoring ORDER BY id"
+    )
 
     with engine.connect() as conn:
-        resultat = conn.execution_options(yield_per=1000).execute(
-            text(
-                "SELECT id, kjoring_id, tid, bruker_id, bruker, versjon_id, parametre, formaal, "
-                "antall_rader, varighet_ms, status, sql_hash, forrige_hash, grunn, test, hash_versjon, hash "
-                "FROM kjoring ORDER BY id"
+        perioder = (
+            conn.execute(
+                text(
+                    "SELECT id, periode, nokkel_id, status, antall_rader, start_hash, siste_hash "
+                    "FROM logg_periode WHERE kjede = 'kjoring' ORDER BY id"
+                )
             )
+            .mappings()
+            .all()
         )
-        for rad in resultat.mappings():
-            antall += 1
-            if rad["forrige_hash"] != forrige:
+        periode_kart = {int(p["id"]): p for p in perioder}
+        p_antall: dict[int, int] = {int(p["id"]): 0 for p in perioder}
+        p_siste: dict[int, str] = {int(p["id"]): p["start_hash"] for p in perioder}
+        p_ok: dict[int, bool] = {int(p["id"]): True for p in perioder}
+        manglende_meldt: set[int] = set()
+
+        # Hopp over innledende slettede perioder via lagret kontrollpunkt.
+        for p in perioder:
+            if p["status"] != "slettet":
+                break
+            pid = int(p["id"])
+            if p["start_hash"] != forrige:
+                p_ok[pid] = False
                 meld(
-                    rad,
+                    None, None, f"brudd i kjeden ved start av periode {p['periode']}: start_hash stemmer ikke"
+                )
+            forrige = p["siste_hash"]
+
+        rader = conn.execution_options(yield_per=1000).execute(text(_SELECT_ALLE))
+        for rad in rader.mappings():
+            antall += 1
+            pid_ra = rad["periode_id"]
+            pid = int(pid_ra) if pid_ra is not None else None
+            p_rad = periode_kart.get(pid) if pid is not None else None
+
+            if p_rad is not None and p_rad["status"] == "slettet":
+                p_ok[pid] = False  # type: ignore[index]
+                meld(rad["id"], str(rad["kjoring_id"]), f"rad tilhører slettet periode {p_rad['periode']}")
+
+            nokkel_bytes: bytes | None
+            if p_rad is not None:
+                nokkel_bytes = ring.hent(p_rad["nokkel_id"])
+            else:
+                nokkel_bytes = ring.aktiv_nokkel
+
+            if rad["forrige_hash"] != forrige:
+                if pid is not None:
+                    p_ok[pid] = False
+                meld(
+                    rad["id"],
+                    str(rad["kjoring_id"]),
                     "brudd i kjeden: forrige_hash stemmer ikke med raden før (rad slettet eller satt inn)",
                 )
-            if rad["hash_versjon"] not in KJENTE_VERSJONER:
-                meld(rad, f"ukjent hash-versjon {rad['hash_versjon']}: raden kan ikke verifiseres")
+            if nokkel_bytes is None:
+                if pid is not None:
+                    p_ok[pid] = False
+                    if pid not in manglende_meldt:
+                        manglende_meldt.add(pid)
+                        meld(
+                            None,
+                            None,
+                            f"mangler nøkkel for nøkkel-ID {p_rad['nokkel_id']!r} i periode {p_rad['periode']}",  # type: ignore[index]
+                        )
+            elif rad["hash_versjon"] not in KJENTE_VERSJONER:
+                if pid is not None:
+                    p_ok[pid] = False
+                meld(
+                    rad["id"],
+                    str(rad["kjoring_id"]),
+                    f"ukjent hash-versjon {rad['hash_versjon']}: raden kan ikke verifiseres",
+                )
             elif rad["hash_versjon"] < 3 and rad["test"]:
-                meld(rad, "innholdet er endret: testmerket kan ikke stå på en rad med hash-versjon 2")
-            elif not hmac.compare_digest(beregn_hash(rad, nokkel), rad["hash"]):
-                meld(rad, "innholdet er endret: hashen stemmer ikke med feltene")
+                if pid is not None:
+                    p_ok[pid] = False
+                meld(
+                    rad["id"],
+                    str(rad["kjoring_id"]),
+                    "innholdet er endret: testmerket kan ikke stå på en rad med hash-versjon 2",
+                )
+            elif not hmac.compare_digest(beregn_hash(rad, nokkel_bytes), rad["hash"]):
+                if pid is not None:
+                    p_ok[pid] = False
+                meld(
+                    rad["id"], str(rad["kjoring_id"]), "innholdet er endret: hashen stemmer ikke med feltene"
+                )
+
             forrige = rad["hash"]
+            if pid is not None and pid in p_antall:
+                p_antall[pid] += 1
+                p_siste[pid] = forrige
+
+        perioder_ut: list[PeriodeStatus] = []
+        for p in perioder:
+            pid = int(p["id"])
+            if p["status"] == "slettet":
+                perioder_ut.append(
+                    PeriodeStatus(
+                        periode=p["periode"],
+                        nokkel_id=p["nokkel_id"],
+                        status="slettet",
+                        antall_rader=int(p["antall_rader"]),
+                        siste_hash=p["siste_hash"],
+                        ok=p_ok[pid],
+                    )
+                )
+                continue
+            if p["status"] == "avsluttet":
+                if p_antall[pid] != int(p["antall_rader"]) or p_siste[pid] != p["siste_hash"]:
+                    p_ok[pid] = False
+                    meld(
+                        None,
+                        None,
+                        f"kontrollpunktet for avsluttet periode {p['periode']} stemmer ikke med radene",
+                    )
+            perioder_ut.append(
+                PeriodeStatus(
+                    periode=p["periode"],
+                    nokkel_id=p["nokkel_id"],
+                    status=p["status"],
+                    antall_rader=p_antall[pid],
+                    siste_hash=p_siste[pid],
+                    ok=p_ok[pid],
+                )
+            )
     return Verifisering(
-        ok=feil_totalt == 0, antall=antall, siste_hash=forrige, feil=feil, feil_totalt=feil_totalt
+        ok=feil_totalt == 0,
+        antall=antall,
+        siste_hash=forrige,
+        feil=feil,
+        feil_totalt=feil_totalt,
+        perioder=perioder_ut,
     )

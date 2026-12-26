@@ -453,7 +453,7 @@ class Kjoremotor:
                 grunn=grunn,
                 test=test,
             ),
-            self._i.logg_nokkel,
+            self._i.logg_nokkelring,
         )
 
 
