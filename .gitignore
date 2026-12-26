@@ -23,6 +23,8 @@ node_modules/
 .claude/settings.local.json
 .claude/settings.json
 .mcp/
+# Lokalt oppsett for tillegget i utvikling (f.eks. Entra-verdier); se addin/README.md
+addin/oppsett.local.json
 
 # Editor og OS
 .idea/

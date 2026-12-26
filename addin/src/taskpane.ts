@@ -4,6 +4,7 @@ import "./stil.css";
 import { OfficeExcel } from "./excel/office";
 import { registrerHandlinger } from "./meny";
 import { hentOppsett } from "./oppsett";
+import { erInnloggingsretur, fullforInnloggingsretur } from "./palogging/retur";
 import { lagPalogging } from "./palogging/velg";
 import { officeDialog } from "./palogging/vindu";
 import { Oppgaverute } from "./rute";
@@ -29,7 +30,17 @@ async function start(): Promise<Oppgaverute | null> {
   }
 }
 
-void Office.onReady(() => {
-  const rute = start();
-  registrerHandlinger(Office.actions, () => rute, () => Office.addin.showAsTaskpane());
-});
+if (erInnloggingsretur(window.location)) {
+  void fullforInnloggingsretur(
+    () => import("@azure/msal-browser/redirect-bridge"),
+    (tekst) => {
+      const app = document.getElementById("app");
+      if (app) app.textContent = tekst;
+    },
+  );
+} else {
+  void Office.onReady(() => {
+    const rute = start();
+    registrerHandlinger(Office.actions, () => rute, () => Office.addin.showAsTaskpane());
+  });
+}

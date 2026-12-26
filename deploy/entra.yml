@@ -1,0 +1,50 @@
+# Testmiljø med innlogging fra en ekte Entra-tenant i stedet for Keycloak.
+#
+#   docker compose -p datasheet-entra -f deploy/docker-compose.yml -f deploy/entra.yml up -d --build --wait
+#
+# Overstyrer bare innloggingen i docker-compose.yml. Uten denne filen er Keycloak standard, og
+# røyktesten og CI bruker ikke den. Alle verdiene kommer fra variabler i deploy/.env
+# (se deploy/.env.example, «Entra»); mangler en, stopper compose med en melding om hvilken.
+# Ingen tenant-ID, klient-ID eller gruppe-ID står i denne filen.
+#
+# Keycloak starter fortsatt (docker-compose.yml har den), men ingenting bruker den.
+# Hvordan det henger sammen og hva som skiller det fra en kunde: deploy/README.md,
+# «Testmiljø med Entra».
+
+x-entra-utsteder: &entra-utsteder https://login.microsoftonline.com/${ENTRA_TENANT_ID:?Sett ENTRA_TENANT_ID i deploy/.env}/v2.0
+x-entra-autoritet: &entra-autoritet https://login.microsoftonline.com/${ENTRA_TENANT_ID:?Sett ENTRA_TENANT_ID i deploy/.env}
+x-entra-api-scope: &entra-api-scope api://${ENTRA_API_KLIENT_ID:?Sett ENTRA_API_KLIENT_ID i deploy/.env}/Datasheet.Kjor
+x-gruppe-saksbehandlere: &gruppe-saksbehandlere ${ENTRA_GRUPPE_SAKSBEHANDLERE:?Sett ENTRA_GRUPPE_SAKSBEHANDLERE i deploy/.env}
+
+services:
+  # Demospørringene gir saksbehandlergruppen i Entra tilgang (objekt-ID), ikke gruppenavnet.
+  demosporringer:
+    environment:
+      DATASHEET_OIDC_ISSUER: *entra-utsteder
+      DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE: *gruppe-saksbehandlere
+      DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN: Saksbehandlere (Entra)
+
+  api:
+    environment:
+      # v2-tokens (requestedAccessTokenVersion 2): utsteder med /v2.0 og publikum = klient-ID-en til API-et.
+      DATASHEET_OIDC_ISSUER: *entra-utsteder
+      DATASHEET_OIDC_AUDIENCE: ${ENTRA_API_KLIENT_ID:?Sett ENTRA_API_KLIENT_ID i deploy/.env}
+      DATASHEET_OIDC_JWKS_URL: https://login.microsoftonline.com/${ENTRA_TENANT_ID:?Sett ENTRA_TENANT_ID i deploy/.env}/discovery/v2.0/keys
+      # Stabil bruker-ID er oid (B10). Uten dette velger API-et oid av seg selv, men det skal stå.
+      DATASHEET_OIDC_BRUKER_ID_CLAIM: oid
+      # Rollene er objekt-ID-er til gruppene.
+      DATASHEET_ANALYTIKER_GRUPPER: ${ENTRA_GRUPPE_ANALYTIKERE:?Sett ENTRA_GRUPPE_ANALYTIKERE i deploy/.env}
+      DATASHEET_DATAANSVARLIG_GRUPPER: ${ENTRA_GRUPPE_DATAANSVARLIGE:?Sett ENTRA_GRUPPE_DATAANSVARLIGE i deploy/.env}
+      DATASHEET_STYRING_GRUPPER: ${ENTRA_GRUPPE_DATAANSVARLIGE:?Sett ENTRA_GRUPPE_DATAANSVARLIGE i deploy/.env}
+      # Admin-web (serveres av API-et under /admin/) bruker samme appregistrering som tillegget.
+      DATASHEET_ADMIN_PALOGGING: entra
+      DATASHEET_ADMIN_ENTRA_KLIENT_ID: ${ENTRA_TILLEGG_KLIENT_ID:?Sett ENTRA_TILLEGG_KLIENT_ID i deploy/.env}
+      DATASHEET_ADMIN_ENTRA_AUTORITET: *entra-autoritet
+      DATASHEET_ADMIN_ENTRA_API_SCOPE: *entra-api-scope
+
+  addin-web:
+    environment:
+      DATASHEET_PALOGGING: entra
+      DATASHEET_ENTRA_KLIENT_ID: ${ENTRA_TILLEGG_KLIENT_ID:?Sett ENTRA_TILLEGG_KLIENT_ID i deploy/.env}
+      DATASHEET_ENTRA_AUTORITET: *entra-autoritet
+      DATASHEET_ENTRA_API_SCOPE: *entra-api-scope

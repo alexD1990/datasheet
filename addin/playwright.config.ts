@@ -18,7 +18,10 @@ export default defineConfig({
   webServer: {
     command: "npx vite --port 3000",
     url: "http://localhost:3000/nettleser.html",
+    // Stopp en Vite-server du har startet selv (f.eks. med addin/oppsett.local.json for Entra) først.
     reuseExistingServer: true,
+    // Testene går alltid mot Keycloak, også om addin/oppsett.local.json finnes.
+    env: { DATASHEET_LOKALT_OPPSETT: "0" },
     timeout: 60_000,
   },
 });

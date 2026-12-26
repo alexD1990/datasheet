@@ -756,6 +756,98 @@ Avvik og observasjoner:
 - **Ikke verifisert:** at hver rute i tabellene oppfører seg som beskrevet (rollene og stiene er lest fra koden, ikke kjørt), og at alt som er skrevet om Excel stemmer ut over det fremdrift.md selv sier. Ingen kode er endret, så ruff og pytest er ikke kjørt.
 - Tre kommandoer i økten ble avvist (sammensatte skallkommandoer); jeg brukte Read og Edit i stedet. Ingen steg ble hoppet over.
 
+## Testmiljø med Entra
+
+Branch `entra-testmiljo` (laget fra `main`, 2026-12-11; ikke merget, ikke pushet). Mål: kjøre hele miljøet lokalt med innlogging fra en ekte Entra-tenant i stedet for Keycloak, og logge inn i Excel som en testbruker. Keycloak er fortsatt standard. Valgene er tatt uten å spørre (på instruks). Tenant-ID, klient-ID-er og gruppe-ID-er står bare i `deploy/.env` og `addin/oppsett.local.json`, begge utenfor git.
+
+- [x] 1 `deploy/entra.yml`, variabler i `.env.example` og `.env` (V126, V127)
+- [x] 2 Gruppen for demoens tilgang styres fra miljøet (V128)
+- [x] 3 Lokalt oppsett for tillegget i Vite (V129)
+- [x] 4 Admin-web med Entra: klient og redirect-adresse (V130)
+- [x] 5 CORS og CSP sjekket (V132)
+- [x] 6 Dokumentasjon i `deploy/README.md` og sjekklisten under
+- [x] 7 Kontrollert som CI, så langt det lot seg gjøre (se «Ikke verifisert»)
+
+Valg:
+
+- V126 – Entra-miljøet er en compose-overstyringsfil, `deploy/entra.yml`, brukt med `-f docker-compose.yml -f entra.yml` og et eget prosjektnavn (`-p datasheet-entra`). Alternativer: bytte verdier i `docker-compose.yml`; én fil med profiler. Hvorfor: standardoppsettet er uberørt, så røyktesten og CI virker som før. Eget prosjekt gir egne volumer, og det trengs fordi demoskriptet ikke rører spørringer som finnes (V40), så tilgangen til Entra-gruppen ville aldri blitt lagt inn i volumer fra en Keycloak-kjøring. Keycloak starter fortsatt, men brukes ikke. Bør bli beslutning: nei
+- V127 – Alle Entra-verdier leses fra `ENTRA_TENANT_ID`, `ENTRA_API_KLIENT_ID`, `ENTRA_TILLEGG_KLIENT_ID`, `ENTRA_GRUPPE_SAKSBEHANDLERE`, `ENTRA_GRUPPE_ANALYTIKERE` og `ENTRA_GRUPPE_DATAANSVARLIGE` i `deploy/.env`, med `${VAR:?melding}` så compose sier hvilken som mangler. Utsteder, autoritet, JWKS-adresse og scope (`api://<api-klient-id>/Datasheet.Kjor`) settes sammen av dem. `.env.example` har dem som kommentarer uten verdier. Rollene: analytikere → analytiker, dataansvarlige → dataansvarlig og styring. Hvorfor: verdiene er Alex' tenant og skal ikke i git, og færre variabler gir færre feil. Bør bli beslutning: nei
+- V128 – Demospørringene får gruppen fra `DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE` (standard `saksbehandlere`) og visningsnavnet fra `DATASHEET_DEMO_SAKSBEHANDLER_GRUPPE_NAVN`. Det gjelder tilgangene, den foreslåtte gruppen på versjonen til godkjenning og gruppen til demobrukeren i avviksdemoen. Uten oppsett er resultatet identisk med før (visningsnavnet på tilgangen er tomt, forslaget heter «Saksbehandlere»). `entra.yml` setter objekt-ID-en og «Saksbehandlere (Entra)». Tre tester i `api/tests/test_demo.py`. Bør bli beslutning: nei
+- V129 – Vite serverer `addin/oppsett.local.json` som `/oppsett.json` når filen finnes, via en liten plugin i `vite.config.ts` (bare i `serve`, filen leses ved hvert kall, én loggmelding ved oppstart). Filen står i `.gitignore` og `addin/.dockerignore`, så den verken havner i git eller i bildet. `DATASHEET_LOKALT_OPPSETT=0` slår den av; Playwright setter det, så testene alltid går mot Keycloak. Playwright gjenbruker likevel en Vite-server som allerede går på 3000 (som før); den må stoppes først hvis den bruker den lokale filen. Bør bli beslutning: nei
+- V130 – Admin-web bruker appregistreringen «Datasheet tillegg» (samme klient-ID), satt av `entra.yml` som `DATASHEET_ADMIN_ENTRA_*`. Innloggingen er MSAL med sprettoppvindu (`EntraPalogging`), og MSAL bruker som standard adressen til siden uten søk og hash som redirect-adresse (lest i `msal-browser` 5.31.1, `Configuration.mjs`). Admin-web på `http://localhost:8000/admin/` gir dermed redirect-adressen `http://localhost:8000/admin/`. Alex må legge den til i Azure (se «Det Alex må legge til i Azure»). Alternativer: egen appregistrering for admin. Hvorfor: én registrering mindre å sette opp, og samtykket til `Datasheet.Kjor` er allerede gitt. Bør bli beslutning: nei
+- V131 – Gratisnivået (Entra ID Free) kan ikke tildele grupper til en app, så `ApplicationGroup` virker ikke. Tokenet har alle sikkerhetsgruppene brukeren er med i. Ingen kodeendring: API-et leser `groups` uansett, og de tre rollegruppene finnes i tokenet. Forskjellen fra en kunde: der kommer bare tildelte grupper med (B10), her også ikke-relaterte, og en bruker i svært mange grupper får `hasgroups` i stedet for listen og avvises med 403 (som skal skje). Står i `deploy/README.md`. Bør bli beslutning: nei
+- V132 – CORS og CSP: ingen kodeendring trengtes. API-et godtar `https://localhost:3000` (står i `DATASHEET_CORS_OPPHAV` i compose; metodene GET og POST og headerne Authorization og Content-Type, som er det tillegget bruker). addin-web åpner `connect-src`, `frame-src` og `form-action` for `https://login.microsoftonline.com` når `DATASHEET_PALOGGING=entra` (lest i `addin/docker/15-datasheet-oppsett.envsh`; mønstrene godtar GUID-en i autoriteten og `api://…`-scopet). Admin-web gjør det samme i `csp()` i `api/app/adminweb.py`, og `test_csp_for_entra` dekker det. Vite i utvikling har ingen CSP. Ikke kjørt mot Entra. Bør bli beslutning: nei
+- V133 – Excel er logget inn med en privat Microsoft-konto, ikke en konto fra tenanten. Da får tillegget ikke token fra Office (Nested App Authentication gir ingenting for en annen konto), og `EntraPalogging` faller tilbake til MSAL-vinduet. Det er ikke ekte single sign-on (B3); det vises først hos en kunde der Excel er logget inn med Entra-kontoen. Redirect-adressen for vinduet er `https://localhost:3000/taskpane.html`, som allerede er registrert. Bør bli beslutning: nei
+- V134 – Innlogging med Entra hang fordi MSAL v5 krever at siden vinduet returnerer til, selv sender svaret videre (`broadcastResponseToMainFrame` fra `@azure/msal-browser/redirect-bridge`). Admin-web og `taskpane.html` startet i stedet hele appen i vinduet (`block_nested_popups`, funnet av Alex 2026-12-26). Begge sidene kjenner nå igjen svaret (`addin/src/palogging/retur.ts`) og sender det videre før noe annet starter. Alternativer: en egen retur-side. Hvorfor ikke: den krever en ny redirect-adresse i Azure hos hver kunde. Bør bli beslutning: nei
+- V135 – Retter V133: MSAL faller ikke selv tilbake til et vindu når Office støtter NAA, men ikke kan gi token. Også `acquireTokenPopup` går da gjennom Office. `EntraPalogging` bytter derfor én gang til en vanlig MSAL-klient, og byttet varer til ruten lastes på nytt. Avbrudd og nettverksfeil gir ikke bytte. Byttet og uventede feil logges i konsollen med feilkode og eventuelt AADSTS-nummer, aldri med melding, brukernavn eller token. Vinduet kan stå åpent i ti minutter (MSAL har ett minutt som standard, for kort for første MFA-oppsett). Bør bli beslutning: nei
+
+### Det Alex må legge til i Azure
+
+Én ting, i appregistreringen **Datasheet tillegg** under *Authentication*, plattformen **Single-page application** (ikke Web):
+
+- `http://localhost:8000/admin/` (admin-web i compose; med skråstrek til slutt, nøyaktig slik)
+
+Valgfritt, bare hvis admin-web kjøres fra Vite (`npm run dev` i `admin/`, port 3100): `http://localhost:3100/`. Ingenting annet endres. Uten den første gir innlogging i admin-web feilen `AADSTS50011` (redirect-adressen stemmer ikke). Excel-tillegget trenger ingenting nytt.
+
+### Sjekkliste for Alex
+
+Kjøres fra rotmappen i repoet. Gå videre først når forrige steg ga det som står.
+
+1. Legg til redirect-adressen over i Azure. *Forventet:* Azure lagrer den uten feil.
+2. `docker compose -f deploy/docker-compose.yml down` (Keycloak-miljøet bruker de samme portene). *Forventet:* containerne stoppes. Noe annet kan holde port 3000 (se steg 5).
+3. `docker compose -p datasheet-entra -f deploy/docker-compose.yml -f deploy/entra.yml up -d --build --wait`. *Forventet:* alle tjenester er `Healthy` eller `Exited` (migrering, demosporringer). Mangler en `ENTRA_*`-variabel, stopper compose med navnet på den.
+4. Åpne `http://localhost:8000/api/v1/helse`. *Forventet:* `ok`. Se `docker compose -p datasheet-entra logs demosporringer`: «Publisert: …» for de fem spørringene.
+5. Start Vite med HTTPS fra `addin/` (`DATASHEET_TLS_SERTIFIKAT` og `DATASHEET_TLS_NOKKEL`, som i `addin/README.md`; stopp en Vite som allerede går på 3000 først): `npm run dev`. *Forventet:* linjen «Lokalt oppsett: addin/oppsett.local.json serveres som /oppsett.json», og `https://localhost:3000/oppsett.json` viser `"palogging": "entra"`.
+6. Åpne Excel og tillegget (manifestet med `node scripts/lag-manifest.mjs https://localhost:3000`, som før). *Forventet:* oppgaveruten viser «Logg inn».
+7. Trykk «Logg inn» og logg inn som **sara** (saksbehandlere). Excel er logget inn med en privat konto, så innloggingen kommer i et eget vindu, ikke automatisk. *Forventet:* første gang krever Entra nytt passord og oppsett av MFA; deretter lukkes vinduet og ruten viser Sara som innlogget.
+8. Åpne «Hent data». *Forventet:* katalogen viser spørringene Saksbehandlere (Entra) har tilgang til, blant dem «Personer på et poststed» og «Virksomhet fra organisasjonsnummer».
+9. Velg «Personer på et poststed», poststed `Sørli`, skriv et formål og trykk «Hent data». *Forventet:* en tabell med personer settes inn i arket.
+10. Skriv noen organisasjonsnumre i en kolonne, merk den, velg «Berik kolonne» og «Virksomhet fra organisasjonsnummer». *Forventet:* navn, organisasjonsform, bransje og poststed fylles ut ved siden av, og ugyldige nøkler merkes (B19, B24).
+11. Åpne `http://localhost:8000/admin/` i nettleseren og logg inn som **dina** (dataansvarlige). Nettleseren er sannsynligvis ikke logget inn med tenantkontoen, så innloggingen kommer i et vindu. *Forventet:* admin-web åpner. Under Logg står Saras kjøringer, med Saras `oid` som bruker-ID. **anders** (analytikere) skal se spørringene, men ikke logg og styring.
+12. Stopp med `docker compose -p datasheet-entra -f deploy/docker-compose.yml -f deploy/entra.yml down` (`-v` sletter dataene).
+
+Går noe galt: `docker compose -p datasheet-entra -f deploy/docker-compose.yml -f deploy/entra.yml logs api`. 401 betyr at tokenet ikke ble godtatt (utsteder, publikum eller signatur; loggen sier hvilket), 403 med «hasgroups» betyr at brukeren er med i for mange grupper, og 403 uten det betyr at brukeren ikke er med i en gruppe som har tilgang.
+
+### Kontroll
+
+- ruff (check og format): grønn.
+- pytest: **ikke som CI**. `uv sync --frozen --all-extras` er kjørt, men kommandoer med `DATASHEET_TEST_*` foran (og skript som setter dem) ble avvist i økten, så 203 tester med database ble hoppet over: 273 bestått, 203 hoppet over. De tre nye demotestene og resten uten database består.
+- eslint, `tsc` og Vitest: grønne for tillegget (87 tester) og admin-web (16 tester).
+- `docker compose config`: grønn både med og uten `entra.yml`; uten Entra-variabler stopper den med «Sett ENTRA_API_KLIENT_ID i deploy/.env». Den sammensatte konfigurasjonen er lest og stemmer med forventet utsteder, publikum, JWKS, `oid`, roller og admin-oppsett.
+- Playwright mot compose fra tomme volumer (`down -v`, så `up -d --build --wait`, Keycloak): admin-web 3 av 3. **Tillegget er ikke kjørt:** port 3000 var opptatt av en HTTPS-server som ikke er min, antakelig din Vite for Excel, og jeg stoppet den ikke.
+- Vite med lokalt oppsett: `/oppsett.json` returnerer innholdet i `oppsett.local.json` (prøvd på port 3055).
+
+### Ikke verifisert
+
+- **Alt mot Entra.** Ingenting er kjørt mot den ekte tenanten: token, `oid`, gruppene i tokenet, CORS fra `https://localhost:3000`, innlogging i Excel og i admin-web. At MSAL-vinduet i admin-web virker med redirect-adressen over, er lest fra koden, ikke prøvd.
+- pytest med database og røyktesten (`deploy/roykttest.sh`), Playwright for tillegget: se «Kontroll».
+- Den kjørende Keycloak-miljøet ble tatt ned med `down -v` for å teste fra tomme volumer. Demodata ble laget på nytt av compose; det du hadde lagt inn selv i admin-web, er borte.
+
+### Oppsettet i Azure (gjort av Alex 2026-12-11)
+
+Tenanten er Alex' private Default Directory (Entra ID Free), knyttet til en privat Microsoft-konto, ikke arbeidsgiveren. Prøveperioden på Entra ID P1 kunne ikke aktiveres («Try / Buy» er grået ut), så miljøet bruker gratisnivået (V131).
+
+- [x] Grupper: Datasheet saksbehandlere, Datasheet analytikere, Datasheet dataansvarlige (Security, Assigned)
+- [x] Testbrukere: `sara`, `anders`, `dina`, hver i sin gruppe. Passordene er bare hos Alex. Første innlogging krever nytt passord og MFA
+- [x] Appregistrering «Datasheet API»: single tenant, `api://<klient-id>`, scope `Datasheet.Kjor`, groups-krav (Security groups, Group ID), `requestedAccessTokenVersion: 2`
+- [x] Appregistrering «Datasheet tillegg»: single tenant, SPA med `https://localhost:3000/taskpane.html` og `brk-multihub://localhost:3000`, delegert `Datasheet.Kjor` med admin-samtykke
+- [x] SPA-adressen `http://localhost:8000/admin/` i «Datasheet tillegg» (for admin-web, V130; lagt inn 2026-12-26)
+
+### Første prøve mot Entra (2026-12-26)
+
+- CI er grønn på `6902af8` (pytest på Postgres 16 og 17, røyktest, Playwright), altså før rettelsen under.
+- Alex' prøve: compose og de fem demospørringene kom opp. Innlogging feilet i admin-web (V134) og i Excel («Noe gikk galt»; feilkoden er ikke kjent).
+- Rettet (V134, V135). Prøvd i Chromium med ekte MSAL og en etterlignet Entra-tjeneste: før rettelsen hang vinduet på begge sidene, etter den lukkes det og brukeren er innlogget. ruff, pytest, eslint, `tsc`, Vitest og bygg er grønne.
+- **Ikke verifisert:** innlogging mot den ekte tenanten og i Excel etter rettelsen, og Playwright med Keycloak (kjøres i CI).
+
+### Neste steg (stand ved slutten av 2026-12-11)
+
+1. Push `entra-testmiljo` og la CI kjøre pytest med database, røyktesten og Playwright (ble ikke kjørt i økten). Merge når den er grønn.
+2. Legg til `http://localhost:8000/admin/` i Azure, og gå gjennom sjekklisten over (steg 2–12) med Sara, Anders og Dina.
+3. Vedtatt 2026-12-26 (se `docs/beslutninger.md`): **B25 – Port 2 deles i to.** *2a, teknisk:* innlogging med Entra virker ende til ende (token, `oid`, grupper, roller, logg), prøvd av Alex med testbrukere i en egen tenant. *2b, brukervennlighet:* en person uten SQL-kunnskap, som ikke er Alex og ikke en kollega hos arbeidsgiveren (for eksempel familie eller venner), beriker en liste med fødselsnumre på under ett minutt uten hjelp; Keycloak holder. *Hvorfor:* Alex har ingen ekte saksbehandler å teste med før arbeidsavtalen er avklart, og de to delene tester ulike ting. Ekte single sign-on (Excel logget inn med tenantkontoen) prøves først hos piloten (V133).
+4. Fase 4: start med loggperiodene (B14) og kontrollpunktene (B15, B23), som må være på plass før en pilot.
+5. Utenfor koden: arbeidsavtalen (bierverv, rettigheter), navnet Datasheet, OBI-kanalen og samtaler med saksbehandlere (se `docs/prosjektbeskrivelse.md`).
+
 ## Fase 4 – Sikkerhet og leveranse
 
 Status: ikke startet
