@@ -1,15 +1,22 @@
 #!/bin/sh
 set -eu
 
-# Normaliser Neon/Render postgresql:// eller postgres:// til postgresql+psycopg:// for SQLAlchemy.
-case "${DATASHEET_METADATA_URL:-}" in
-  postgres://*) export DATASHEET_METADATA_URL="postgresql+psycopg://${DATASHEET_METADATA_URL#postgres://}" ;;
-  postgresql://*) export DATASHEET_METADATA_URL="postgresql+psycopg://${DATASHEET_METADATA_URL#postgresql://}" ;;
-esac
-case "${DATASHEET_VAREHUS_URL:-}" in
-  postgres://*) export DATASHEET_VAREHUS_URL="postgresql+psycopg://${DATASHEET_VAREHUS_URL#postgres://}" ;;
-  postgresql://*) export DATASHEET_VAREHUS_URL="postgresql+psycopg://${DATASHEET_VAREHUS_URL#postgresql://}" ;;
-esac
+rens_url() {
+  val=$(printf '%s' "$1" | tr -d '
+' | sed -e 's/^[[:space:]"'"'"']*//' -e 's/[[:space:]"'"'"']*$//')
+  case "$val" in
+    postgres://*) printf 'postgresql+psycopg://%s' "${val#postgres://}" ;;
+    postgresql://*) printf 'postgresql+psycopg://%s' "${val#postgresql://}" ;;
+    *) printf '%s' "$val" ;;
+  esac
+}
+
+if [ -n "${DATASHEET_METADATA_URL:-}" ]; then
+  export DATASHEET_METADATA_URL="$(rens_url "$DATASHEET_METADATA_URL")"
+fi
+if [ -n "${DATASHEET_VAREHUS_URL:-}" ]; then
+  export DATASHEET_VAREHUS_URL="$(rens_url "$DATASHEET_VAREHUS_URL")"
+fi
 
 if [ "${DATASHEET_DEMO_AUTO_INIT:-0}" = "1" ]; then
   python /srv/demo-init/demo_init.py

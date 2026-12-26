@@ -30,7 +30,8 @@ CSV_TABELLER = [
 
 
 def _psycopg_url(url: str) -> str:
-    return url.replace("postgresql+psycopg://", "postgresql://", 1)
+    ren = url.strip().strip('"').strip("'")
+    return ren.replace("postgresql+psycopg://", "postgresql://", 1)
 
 
 def _filtrer_roller_sql(sql: str) -> str:
