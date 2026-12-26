@@ -136,7 +136,8 @@ def init_sporringer(metadata_url: str) -> None:
                 return
 
     print("[demo_init] Legger inn demospørringer og tilganger...", flush=True)
-    subprocess.run([sys.executable, str(LAG_SPORRINGER)], cwd="/srv/api", check=True)
+    env = {**os.environ, "PYTHONPATH": "/srv/api"}
+    subprocess.run([sys.executable, str(LAG_SPORRINGER)], cwd="/srv/api", env=env, check=True)
     print("[demo_init] Demospørringer er klare.", flush=True)
 
 

@@ -18,6 +18,8 @@ services:
         value: demo
       - key: DATASHEET_OIDC_ISSUER
         value: https://demo.datasheet.local
+      - key: DATASHEET_OIDC_AUDIENCE
+        value: datasheet-api
       - key: DATASHEET_OIDC_JWKS_URL
         value: ""
       - key: DATASHEET_ANALYTIKER_GRUPPER
@@ -30,7 +32,7 @@ services:
         value: intern,personopplysninger
       - key: DATASHEET_TEST_MAKS_RADER
         value: "50"
-      - key: DATASHEET_LOGG_NOKKEL
+      - key: DATASHEET_LOGG_HMAC_NOKKEL
         generateValue: true
       - key: DATASHEET_METADATA_URL
         sync: false

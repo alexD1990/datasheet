@@ -17,6 +17,13 @@ fi
 if [ -n "${DATASHEET_VAREHUS_URL:-}" ]; then
   export DATASHEET_VAREHUS_URL="$(rens_url "$DATASHEET_VAREHUS_URL")"
 fi
+if [ -z "${DATASHEET_KOBLING_VAREHUS:-}" ] && [ -n "${DATASHEET_VAREHUS_URL:-}" ]; then
+  export DATASHEET_KOBLING_VAREHUS="$DATASHEET_VAREHUS_URL"
+fi
+if [ -z "${DATASHEET_LOGG_HMAC_NOKKEL:-}" ] && [ -n "${DATASHEET_LOGG_NOKKEL:-}" ]; then
+  export DATASHEET_LOGG_HMAC_NOKKEL="$DATASHEET_LOGG_NOKKEL"
+fi
+export PYTHONPATH="/srv/api${PYTHONPATH:+:$PYTHONPATH}"
 
 if [ "${DATASHEET_DEMO_AUTO_INIT:-0}" = "1" ]; then
   python /srv/demo-init/demo_init.py
