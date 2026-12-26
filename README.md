@@ -133,3 +133,12 @@ datasheet/
 ├── docs/                # Arkitekturbeslutninger, fremdrift og skjermbilder
 └── render.yaml          # 1-klikks Render Blueprint for gratis demo-hosting
 ```
+
+---
+
+## Lisens
+
+Dette prosjektet er lisensiert under **PolyForm Noncommercial License 1.0.0** — se [LICENSE](LICENSE).
+
+- **Ikke-kommersiell bruk og evaluering** er tillatt i henhold til lisensen.
+- **All kommersiell bruk** (inkludert intern bruk i virksomheter og kommersiell drift) krever skriftlig kommersiell lisens fra rettighetshaver.
