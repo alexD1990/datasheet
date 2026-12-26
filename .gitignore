@@ -35,3 +35,4 @@ Thumbs.db
 # Playwright
 addin/test-results/
 addin/playwright-report/
+.neon
