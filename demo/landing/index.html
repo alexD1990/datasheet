@@ -6,247 +6,715 @@
   <title>Datasheet – Interaktiv Demo</title>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --ink: #0f172a;
-      --muted: #475569;
-      --line: #e2e8f0;
-      --accent: #0f4c81;
-      --accent-hover: #0a365c;
-      --soft: #eff6ff;
-      --ok: #047857;
+      --canvas: #f6f5f2;
+      --surface: #ffffff;
+      --surface-subtle: #f0efe9;
+      --ink: #111827;
+      --ink-secondary: #4b5563;
+      --ink-muted: #6b7280;
+      --line: #e2e0d8;
+      --line-strong: #c9c6bc;
+      --brand: #0f2942;
+      --brand-hover: #091b2c;
+      --excel: #107c41;
+      --excel-soft: #edf7f1;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
+
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-family: var(--sans);
       color: var(--ink);
-      background: var(--bg);
+      background: var(--canvas);
       line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    header {
-      background: linear-gradient(135deg, #0f172a 0%, #0f4c81 100%);
-      color: #fff;
-      padding: 3.5rem 1.5rem 3rem;
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 1.5rem;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; }
-    .badge {
-      display: inline-block;
-      background: rgba(255,255,255,0.16);
-      color: #e0f2fe;
-      padding: 0.25rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+
+    /* Toppnavigasjon */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
     }
-    h1 { font-size: clamp(2rem, 4vw, 3rem); margin: 0.75rem 0 0.75rem; line-height: 1.15; }
-    .lead { font-size: 1.15rem; color: #dbeafe; max-width: 68ch; margin: 0; }
-    main { padding: 2.5rem 1.5rem 4rem; }
-    h2 { font-size: 1.5rem; margin: 0 0 0.5rem; }
-    .sub { color: var(--muted); margin: 0 0 1.5rem; }
-    .grid-3 {
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: 1.5rem;
+    }
+    .wordmark {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .wordmark-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      background: var(--brand);
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      padding: 4px;
+    }
+    .wordmark-mark span {
+      background: #ffffff;
+      border-radius: 1px;
+    }
+    .wordmark-mark span:last-child {
+      background: #4ade80;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      font-size: 0.9rem;
+    }
+    .nav-links a {
+      color: var(--ink-secondary);
+      text-decoration: none;
+    }
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+    .nav-meta {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    /* Hero: 2 kolonner, rolig typografi + ekte regneark-forhåndsvisning */
+    .hero {
+      padding: 4rem 0 3.5rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .hero-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 3rem;
+      align-items: center;
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--excel);
+      margin: 0 0 0.85rem;
+      font-weight: 600;
+    }
+    h1 {
+      font-size: clamp(2.1rem, 3.8vw, 3rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin: 0 0 1.1rem;
+      color: var(--ink);
+    }
+    .hero-lead {
+      font-size: 1.05rem;
+      color: var(--ink-secondary);
+      margin: 0 0 1.75rem;
+      max-width: 52ch;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.93rem;
+      padding: 0.72rem 1.2rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--brand);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--brand-hover);
+    }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+    .btn-secondary:hover {
+      background: var(--surface-subtle);
+      border-color: var(--ink-secondary);
+    }
+    .hero-footnote {
+      margin: 1rem 0 0;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    /* Mini-regneark i heroen */
+    .sheet-frame {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
+      overflow: hidden;
+      position: relative;
+    }
+    .sheet-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.55rem 0.85rem;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--line);
+      font-size: 0.78rem;
+      color: var(--ink-secondary);
+    }
+    .sheet-bar strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .sheet-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    .sheet-table th {
+      background: #f9fafb;
+      color: var(--ink-muted);
+      font-weight: 600;
+      font-size: 0.74rem;
+      padding: 0.38rem 0.65rem;
+      border-bottom: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      text-align: left;
+    }
+    .sheet-table td {
+      padding: 0.45rem 0.65rem;
+      border-bottom: 1px solid #efeee9;
+      border-right: 1px solid #efeee9;
+      white-space: nowrap;
+    }
+    .sheet-table td.rn {
+      width: 28px;
+      text-align: right;
+      color: var(--ink-muted);
+      background: #f9fafb;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+    }
+    .sheet-table td.sel {
+      background: var(--excel-soft);
+      font-family: var(--mono);
+      font-weight: 600;
+      color: #0b4a26;
+      box-shadow: inset 2px 0 0 var(--excel), inset -2px 0 0 var(--excel);
+    }
+    .sheet-table tr.hdr td {
+      font-weight: 600;
+      color: var(--ink);
+      background: #fbfbfa;
+    }
+    .sheet-table tr.hdr td.sel {
+      background: var(--excel-soft);
+      box-shadow: inset 2px 2px 0 var(--excel), inset -2px 0 0 var(--excel);
+    }
+    .sheet-table tr:last-child td.sel {
+      box-shadow: inset 2px 0 0 var(--excel), inset -2px -2px 0 var(--excel);
+    }
+    .sheet-table td.enriched {
+      color: var(--ink);
+      background: #fcfdfb;
+    }
+    .sheet-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.85rem;
+      background: #fbfbfa;
+      border-top: 1px solid var(--line);
+      font-size: 0.78rem;
+      color: var(--ink-secondary);
+    }
+    .sheet-footer code {
+      font-family: var(--mono);
+      color: var(--excel);
+      font-weight: 600;
+    }
+
+    /* Seksjoner */
+    section.block {
+      padding: 3.5rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+    section.block:last-of-type {
+      border-bottom: 0;
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.5rem;
+      margin-bottom: 1.75rem;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 0.95rem;
+      max-width: 56ch;
+    }
+
+    /* Rollekort */
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 1.25rem;
     }
-    .card {
-      background: var(--card);
+    .role {
+      background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 12px;
+      border-radius: 8px;
       padding: 1.5rem;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
       display: flex;
       flex-direction: column;
     }
-    .role-card {
-      border-top: 4px solid var(--accent);
+    .role-featured {
+      border-color: var(--brand);
+      box-shadow: 0 4px 16px rgba(15, 41, 66, 0.06);
     }
-    .role-card h3 { margin: 0.25rem 0 0.5rem; font-size: 1.25rem; }
-    .role-tag {
-      font-size: 0.8rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: var(--accent);
-      letter-spacing: 0.04em;
+    .role-num {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 0.6rem;
     }
-    .role-card ul { padding-left: 1.2rem; color: var(--muted); margin: 0.75rem 0 1.5rem; flex: 1; }
-    .role-card li { margin-bottom: 0.35rem; }
-    .btn {
-      display: inline-block;
-      text-align: center;
-      text-decoration: none;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 600;
-      padding: 0.75rem 1.1rem;
-      border-radius: 8px;
-      transition: background 0.15s ease;
+    .role h3 {
+      font-size: 1.2rem;
+      letter-spacing: -0.015em;
+      margin: 0 0 0.45rem;
     }
-    .btn:hover { background: var(--accent-hover); }
-    .diagram {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin: 2.25rem 0;
+    .role-desc {
+      margin: 0 0 1.1rem;
+      color: var(--ink-secondary);
+      font-size: 0.92rem;
     }
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-      margin-top: 1rem;
+    .role ul {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 1.5rem;
+      flex: 1;
+      border-top: 1px solid var(--line);
     }
-    .step {
-      background: var(--soft);
-      border-radius: 10px;
-      padding: 1rem 1.15rem;
-    }
-    .step strong { display: block; margin-bottom: 0.25rem; color: var(--accent); }
-    .industries {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.6rem;
-      margin-top: 1rem;
-    }
-    .pill {
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      padding: 0.35rem 0.85rem;
-      font-size: 0.9rem;
+    .role li {
+      padding: 0.55rem 0;
+      border-bottom: 1px solid #f0efe9;
+      font-size: 0.88rem;
       color: var(--ink);
     }
+    .role .btn {
+      width: 100%;
+    }
+
+    /* Arkitekturflyt */
+    .flow-plate {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 1.75rem;
+      margin-bottom: 2rem;
+    }
+    .flow-nodes {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.25fr) auto minmax(0, 1fr);
+      gap: 1rem;
+      align-items: center;
+    }
+    .node {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 1rem 1.1rem;
+      background: var(--canvas);
+    }
+    .node-core {
+      background: var(--surface);
+      border-color: var(--brand);
+    }
+    .node-kicker {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-bottom: 0.25rem;
+    }
+    .node strong {
+      display: block;
+      font-size: 0.98rem;
+      margin-bottom: 0.25rem;
+    }
+    .node p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--ink-secondary);
+    }
+    .flow-arrow {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* Tre prinsipper uten bokser rundt alt */
+    .principles {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2rem;
+    }
+    .principle {
+      border-top: 2px solid var(--line-strong);
+      padding-top: 1rem;
+    }
+    .principle h3 {
+      font-size: 1rem;
+      margin: 0 0 0.4rem;
+    }
+    .principle p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Bransjetabell */
+    .industry-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 0.9rem;
+    }
+    .industry-table th {
+      text-align: left;
+      font-size: 0.78rem;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      background: var(--surface-subtle);
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .industry-table td {
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .industry-table tr:last-child td {
+      border-bottom: 0;
+    }
+    .industry-table code {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      background: var(--surface-subtle);
+      padding: 0.12rem 0.4rem;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
     footer {
       border-top: 1px solid var(--line);
-      padding: 1.5rem;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.9rem;
+      background: var(--surface);
+      padding: 1.5rem 0;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 900px) {
+      .hero-grid,
+      .roles-grid,
+      .principles,
+      .flow-nodes {
+        grid-template-columns: 1fr;
+      }
+      .flow-arrow {
+        display: none;
+      }
+      .nav-links {
+        display: none;
+      }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="wrap">
-      <span class="badge">Interaktiv demo · Ingen innlogging eller Excel-lisens kreves</span>
-      <h1>Svar fra datavarehuset — rett i Excel, med full kontroll</h1>
-      <p class="lead">
-        Datasheet lar saksbehandlere merke en kolonne i Excel, høyreklikke og berike listen med godkjente data —
-        helt uten SQL og uten egen databasetilgang. Analytikere skriver spørringene én gang, dataansvarlige
-        godkjenner, og hver kjøring logges med formål.
-      </p>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="wordmark" href="/demo/">
+        <span class="wordmark-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        Datasheet
+      </a>
+      <nav class="nav-links" aria-label="Seksjoner">
+        <a href="#roller">Velg rolle</a>
+        <a href="#slik-virker-det">Slik virker det</a>
+        <a href="#bransjer">Bransjedatabaser</a>
+      </nav>
+      <span class="nav-meta">DEMO · SYNTETISKE DATA</span>
     </div>
   </header>
 
-  <main class="wrap">
-    <section aria-labelledby="velg-rolle">
-      <h2 id="velg-rolle">Prøv Datasheet nå — velg en rolle</h2>
-      <p class="sub">Klikk på rollen du vil utforske. Alle data i demoen er 100 % syntetiske.</p>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Interaktiv demonstrasjon</p>
+        <h1>Svar fra datavarehuset, rett i Excel.</h1>
+        <p class="hero-lead">
+          Saksbehandlere markerer en kolonne, velger hvilke felt de trenger og beriker arket på sekunder —
+          uten SQL og uten databasetilgang. Analytikere skriver spørringene, dataansvarlige godkjenner, og hver
+          kjøring logges.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Prøv som saksbehandler →</a>
+          <a class="btn btn-secondary" href="#roller">Se alle tre roller</a>
+        </div>
+        <p class="hero-footnote">Ingen innlogging eller Excel-lisens kreves i demoen.</p>
+      </div>
 
-      <div class="grid-3">
-        <article class="card role-card">
-          <span class="role-tag">Rolle 1 · Regneark</span>
-          <h3>Saksbehandler</h3>
-          <p>Får kun opp regnearket — akkurat slik saksbehandlere jobber i Excel.</p>
-          <ul>
-            <li>Ferdige eksempelark (bilnumre, kundenumre, varenumre m.m.)</li>
-            <li>Marker en kolonne, høyreklikk og velg <strong>Berik kolonne</strong></li>
-            <li>Automatisk gjenkjenning av nøkkeltype og validering</li>
-            <li>Ingen SQL og ingen tilgang til databasen</li>
-          </ul>
-          <a class="btn" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Logg inn som Saksbehandler</a>
-        </article>
+      <div class="sheet-frame" aria-label="Eksempel på berikelse i regneark">
+        <div class="sheet-bar">
+          <strong>Kjoretoy_sjekk.xlsx</strong>
+          <span>Høyreklikk → Berik</span>
+        </div>
+        <table class="sheet-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th>A</th>
+              <th>B</th>
+              <th>C</th>
+              <th>D</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hdr">
+              <td class="rn">1</td>
+              <td class="sel">Regnr</td>
+              <td class="enriched">Merke</td>
+              <td class="enriched">Modell</td>
+              <td class="enriched">EU-frist</td>
+            </tr>
+            <tr>
+              <td class="rn">2</td>
+              <td class="sel">EL90123</td>
+              <td class="enriched">Volkswagen</td>
+              <td class="enriched">ID.4 Pro</td>
+              <td class="enriched">2027-05-31</td>
+            </tr>
+            <tr>
+              <td class="rn">3</td>
+              <td class="sel">AB12345</td>
+              <td class="enriched">Toyota</td>
+              <td class="enriched">RAV4 Hybrid</td>
+              <td class="enriched">2026-11-30</td>
+            </tr>
+            <tr>
+              <td class="rn">4</td>
+              <td class="sel">EV44210</td>
+              <td class="enriched">Tesla</td>
+              <td class="enriched">Model Y</td>
+              <td class="enriched">2028-03-31</td>
+            </tr>
+            <tr>
+              <td class="rn">5</td>
+              <td class="sel">DN77801</td>
+              <td class="enriched">Volvo</td>
+              <td class="enriched">XC60</td>
+              <td class="enriched">2026-09-30</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="sheet-footer">
+          <span>Beriket 4 av 4 nøkler</span>
+          <code>regnr · 3 kolonner</code>
+        </div>
+      </div>
+    </div>
+  </section>
 
-        <article class="card role-card">
-          <span class="role-tag">Rolle 2 · SQL &amp; Databaser</span>
-          <h3>Analytiker</h3>
-          <p>Utforsker bransjedatabaser, tester SQL og sender spørringer til godkjenning.</p>
-          <ul>
-            <li>Åpne databaser per bransje og se alle tabeller og kolonner</li>
-            <li><strong>Syntetisk forhåndsvisning</strong> av tabeller uten å lese ekte rader</li>
-            <li>Live SQL-testkjøring kontrollert av <code>sqlglot</code></li>
-            <li>Lag utkast og send til godkjenning (fireøyneprinsippet)</li>
-          </ul>
-          <a class="btn" href="/admin/?demo_rolle=analytiker#/databaser">Logg inn som Analytiker</a>
-        </article>
+  <main>
+    <section class="block" id="roller">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Velg en rolle å teste</h2>
+          <p>Hver rolle åpner nøyaktig den flaten brukeren ser i drift — med ett klikk og uten passord.</p>
+        </div>
 
-        <article class="card role-card">
-          <span class="role-tag">Rolle 3 · Full tilgang</span>
-          <h3>Admin / Dataansvarlig</h3>
-          <p>Full oversikt over databaser, godkjenning, tilganger og revisjonsspor.</p>
-          <ul>
-            <li>Søk i alle databaser og godkjenn/avvis spørringer</li>
-            <li>Gi og fjern gruppetilganger, radgrenser og formålskrav</li>
-            <li>Søk og eksporter revisjonsloggen med hash-kjedeverifisering</li>
-            <li>Følg opp avvik, overvåkede nøkler og bruksstatistikk</li>
-          </ul>
-          <a class="btn" href="/admin/?demo_rolle=admin#/sporringer">Logg inn som Admin</a>
-        </article>
+        <div class="roles-grid">
+          <article class="role role-featured">
+            <span class="role-num">01 / REGNEARK</span>
+            <h3>Saksbehandler</h3>
+            <p class="role-desc">Ser kun regnearket og berikelsesmenyen — ingen SQL, ingen tabeller.</p>
+            <ul>
+              <li>6 ferdige eksempelark på tvers av bransjer</li>
+              <li>Velg nøkkeltype og huk av kolonnene du vil hente</li>
+              <li>Dra-markering, direkte redigering og høyreklikk → Berik</li>
+            </ul>
+            <a class="btn btn-primary" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Åpne som saksbehandler →</a>
+          </article>
+
+          <article class="role">
+            <span class="role-num">02 / SQL &amp; DATABASER</span>
+            <h3>Analytiker</h3>
+            <p class="role-desc">Utforsker databaser, tester SQL-spørringer og sender utkast til godkjenning.</p>
+            <ul>
+              <li>Åpne skjemaer per bransje og se alle tabeller og kolonner</li>
+              <li>Syntetisk forhåndsvisning generert fra metadata — leser ingen ekte rader</li>
+              <li>Live SQL-testkjøring kontrollert av sqlglot</li>
+            </ul>
+            <a class="btn btn-secondary" href="/admin/?demo_rolle=analytiker#/databaser">Åpne som analytiker →</a>
+          </article>
+
+          <article class="role">
+            <span class="role-num">03 / STYRING &amp; LOGG</span>
+            <h3>Admin / Dataansvarlig</h3>
+            <p class="role-desc">Full oversikt over databaser, godkjenning, gruppetilganger og revisjonsspor.</p>
+            <ul>
+              <li>Godkjenn spørringer og styr tilganger, radgrenser og formålskrav</li>
+              <li>Søk og eksporter revisjonsloggen med hash-kjedeverifisering</li>
+              <li>Behandle avvik, overvåkede nøkler og bruksstatistikk</li>
+            </ul>
+            <a class="btn btn-secondary" href="/admin/?demo_rolle=admin#/sporringer">Åpne som admin →</a>
+          </article>
+        </div>
       </div>
     </section>
 
-    <section class="diagram" aria-labelledby="slik-virker-det">
-      <h2 id="slik-virker-det">Slik henger Datasheet sammen</h2>
-      <p class="sub">
-        API-et står i kundens egen sikre sone ved siden av datavarehuset. Databasekoblingen forlater aldri sonen.
-      </p>
-
-      <svg viewBox="0 0 920 170" width="100%" role="img" aria-label="Flytdiagram: Excel-tillegg sender kun godkjent spørring til Datasheet API i sikker sone, som leser fra datavarehuset og logger i revisjonsloggen">
-        <defs>
-          <marker id="pil" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f4c81" />
-          </marker>
-        </defs>
-        <rect x="10" y="30" width="210" height="105" rx="12" fill="#eff6ff" stroke="#0f4c81" stroke-width="2" />
-        <text x="115" y="65" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Excel på laptop</text>
-        <text x="115" y="90" text-anchor="middle" font-size="12" fill="#475569">Marker kolonne → Høyreklikk</text>
-        <text x="115" y="110" text-anchor="middle" font-size="12" fill="#475569">→ Velg godkjent berikelse</text>
-
-        <line x1="220" y1="82" x2="310" y2="82" stroke="#0f4c81" stroke-width="2.5" marker-end="url(#pil)" />
-        <text x="265" y="70" text-anchor="middle" font-size="11" fill="#0f4c81">Nøkler + formål</text>
-
-        <rect x="315" y="18" width="275" height="130" rx="12" fill="#ffffff" stroke="#0f4c81" stroke-width="2.5" />
-        <text x="452" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#0f4c81">Datasheet API (sikker sone)</text>
-        <text x="452" y="74" text-anchor="middle" font-size="12" fill="#334155">1. Sjekker gruppe &amp; godkjent spørring</text>
-        <text x="452" y="95" text-anchor="middle" font-size="12" fill="#334155">2. SQL-kontroll (kun én SELECT)</text>
-        <text x="452" y="116" text-anchor="middle" font-size="12" fill="#334155">3. Logger i hash-kjedet revisjonslogg</text>
-
-        <line x1="590" y1="82" x2="680" y2="82" stroke="#0f4c81" stroke-width="2.5" marker-end="url(#pil)" />
-        <text x="635" y="70" text-anchor="middle" font-size="11" fill="#0f4c81">Lesekonto</text>
-
-        <rect x="685" y="30" width="225" height="105" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="2" />
-        <text x="797" y="65" text-anchor="middle" font-size="15" font-weight="700" fill="#064e3b">Datavarehus</text>
-        <text x="797" y="90" text-anchor="middle" font-size="12" fill="#065f46">Kun lesetilgang til godkjente</text>
-        <text x="797" y="110" text-anchor="middle" font-size="12" fill="#065f46">views (Postgres / Databricks)</text>
-      </svg>
-
-      <div class="steps">
-        <div class="step">
-          <strong>1. Tilgang til spørring, ikke tabell</strong>
-          Saksbehandler får aldri databasetilgang — kun svar fra forhåndsgodkjente spørringer.
+    <section class="block" id="slik-virker-det">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Slik henger Datasheet sammen</h2>
+          <p>API-et kjører i kundens egen sikre sone ved siden av datavarehuset. Databasekoblingen forlater aldri sonen.</p>
         </div>
-        <div class="step">
-          <strong>2. Fireøyneprinsippet</strong>
-          Analytiker skriver spørringen; dataansvarlig godkjenner og styrer hvilke grupper som får tilgang.
+
+        <div class="flow-plate">
+          <div class="flow-nodes">
+            <div class="node">
+              <div class="node-kicker">Laptop</div>
+              <strong>Excel-tillegg</strong>
+              <p>Sender kun nøkler og formål til godkjente spørringer.</p>
+            </div>
+            <div class="flow-arrow">HTTPS →</div>
+            <div class="node node-core">
+              <div class="node-kicker">Sikker sone</div>
+              <strong>Datasheet API</strong>
+              <p>Kontrollerer tilgang, validerer SQL med sqlglot og skriver til hash-kjedet revisjonslogg.</p>
+            </div>
+            <div class="flow-arrow">SELECT →</div>
+            <div class="node">
+              <div class="node-kicker">Kun lesing</div>
+              <strong>Datavarehus</strong>
+              <p>Tjenestekonto med lesetilgang kun til godkjente views i Postgres eller Databricks.</p>
+            </div>
+          </div>
         </div>
-        <div class="step">
-          <strong>3. Sporbarhet uten datalagring</strong>
-          Hver kjøring logges i en manipulasjonssikker hash-kjede med bruker, tid og formål — aldri resultatdata.
+
+        <div class="principles">
+          <div class="principle">
+            <h3>Tilgang til spørring, ikke tabell</h3>
+            <p>Saksbehandler får aldri direkte databasetilgang — kun svar fra forhåndsgodkjente spørringer med faste radgrenser.</p>
+          </div>
+          <div class="principle">
+            <h3>Fireøyneprinsippet</h3>
+            <p>Analytikeren skriver og testkjører utkastet. Dataansvarlig godkjenner før publisering; ingen kan godkjenne egen kode.</p>
+          </div>
+          <div class="principle">
+            <h3>Revisjonsspor uten resultatdata</h3>
+            <p>Hver kjøring logges i en manipulasjonssikker hash-kjede i kalendermåneder med bruker, tid og formål — aldri selve svardataene.</p>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="industries" aria-label="Bransjedatabaser i demoen">
-        <span class="pill">Offentlig / AML (fnr, orgnr, nettverkssøk)</span>
-        <span class="pill">Bilverksted (regnr, service, skadesaker)</span>
-        <span class="pill">Nettbutikk (kundenr, varenr, ordre)</span>
-        <span class="pill">Bank og kreditt (engasjement, risiko)</span>
+    <section class="block" id="bransjer">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Fire bransjedatabaser klare i demoen</h2>
+          <p>Alle data er syntetiske og dekker seks ulike nøkkeltyper for berikelse og SQL-utforsking.</p>
+        </div>
+
+        <table class="industry-table">
+          <thead>
+            <tr>
+              <th>Bransje (skjema)</th>
+              <th>Nøkkeltyper</th>
+              <th>Tabeller og eksempler</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Offentlig / AML</strong> (<code>offentlig</code>)</td>
+              <td><code>fnr</code> <code>orgnr</code> <code>kontonr</code></td>
+              <td>Personer, virksomheter, roller, familie og nettverkskoblinger på tvers av styrer og eierskap.</td>
+            </tr>
+            <tr>
+              <td><strong>Bilverksted</strong> (<code>bilverksted</code>)</td>
+              <td><code>regnr</code></td>
+              <td>Kjøretøydata, EU-frist, kilometerstand, eierhistorikk, verkstedordre og forsikringsskader.</td>
+            </tr>
+            <tr>
+              <td><strong>Nettbutikk</strong> (<code>nettbutikk</code>)</td>
+              <td><code>kundenr</code> <code>varenr</code></td>
+              <td>Kundesegment, lojalitetsnivå, ordrehistorikk, lagerstatus, leverandør og returer.</td>
+            </tr>
+            <tr>
+              <td><strong>Bank og kreditt</strong> (<code>bank_kreditt</code>)</td>
+              <td><code>fnr</code> <code>orgnr</code> <code>kontonr</code></td>
+              <td>Utlånsengasjement, pantesikkerhet, 90-dagers transaksjonsoppsummering og risikoscore.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>
 
   <footer>
-    Datasheet Demo · Selvhostet, 100 % syntetiske data · Samme kjerne som produksjonsversjonen
+    <div class="wrap footer-inner">
+      <span>Datasheet Demo · Selvhostet kjerne med 100 % syntetiske data</span>
+      <span>Samme API, SQL-kontroll og revisjonslogg som produksjonsversjonen</span>
+    </div>
   </footer>
 </body>
 </html>
