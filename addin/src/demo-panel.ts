@@ -135,10 +135,10 @@ export class DemoBerikPanel {
     this.rot.innerHTML = `
       <div class="demo-panel">
         <div class="demo-panel-topp">
-          <div class="demo-brand">
+          <a href="/demo/" class="demo-brand" title="Tilbake til demo-forsiden">
             <span class="demo-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
             <h1>Datasheet</h1>
-          </div>
+          </a>
           <a href="/demo/" class="demo-tilbake">← Forside</a>
         </div>
 

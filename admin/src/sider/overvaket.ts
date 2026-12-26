@@ -9,12 +9,21 @@ export async function overvaketside(k: Kontekst, el: HTMLElement): Promise<void>
   const liste = h("input", { name: "liste", required: true, placeholder: "F.eks. Ansatte", "aria-label": "Liste" });
   const type = h("select", { name: "nokkeltype", "aria-label": "Nøkkeltype" }, ["fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"].map((t) => h("option", { value: t }, t)));
   const nokler = h("textarea", { name: "nokler", rows: "6", required: true, placeholder: "Én nøkkel per linje", "aria-label": "Nøkler" });
-  const form = h("form", { class: "kort" },
-    h("h2", {}, "Legg til nøkler"),
-    h("div", { class: "rad" }, liste, type),
-    nokler,
-    h("p", { class: "dempet" }, "Nøklene lagres ikke i klartekst, bare som HMAC med loggnøkkelen."),
-    h("button", { class: "primar", type: "submit" }, "Legg til"),
+
+  const form = h("form", { class: "adm-panel adm-panel-live" },
+    h("div", { class: "adm-panel-hode" },
+      h("div", { class: "sp-basket-tittelrad" },
+        h("span", { class: "sp-dot sp-dot-live", "aria-hidden": "true" }),
+        h("h2", { class: "adm-panel-tittel" }, "Legg til nøkler"),
+      ),
+      h("span", { class: "adm-panel-sub" }, "Lagres kun som HMAC — aldri i klartekst"),
+    ),
+    h("div", { class: "adm-panel-skjema" },
+      h("div", { class: "rad" }, liste, type),
+      nokler,
+      h("p", { class: "dempet" }, "Nøklene lagres ikke i klartekst, bare som HMAC med loggnøkkelen."),
+      h("div", { class: "knapper" }, h("button", { class: "primar", type: "submit" }, "Legg til")),
+    ),
   );
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -28,23 +37,54 @@ export async function overvaketside(k: Kontekst, el: HTMLElement): Promise<void>
       await last();
     });
   });
-  erstatt(el,
-    h("h1", {}, "Overvåkede nøkler"),
+
+  const listePanel = h("section", { class: "adm-panel adm-panel-mork" },
+    h("div", { class: "adm-panel-hode" },
+      h("div", { class: "sp-basket-tittelrad" },
+        h("h2", { class: "adm-panel-tittel" }, "Aktive overvåkingslister"),
+        h("span", { class: "sp-teller sp-teller-annet" }, String(lister.length)),
+      ),
+      h("span", { class: "adm-panel-sub" }, "Oppslag på disse nøklene utløser høyprioritets-avvik"),
+    ),
     lister.length
-      ? h("table", { class: "tabell" },
-          h("thead", {}, h("tr", {}, ["Liste", "Type", "Nøkler", "Opprettet", ""].map((t) => h("th", {}, t)))),
-          h("tbody", {}, lister.map((l) =>
-            h("tr", {},
-              h("td", {}, l.liste), h("td", {}, l.nokkeltype), h("td", { class: "tall" }, l.antall), h("td", {}, tid(l.opprettet)),
-              h("td", {}, h("button", { type: "button", class: "lenke", onclick: () => void forsok(k, async () => {
-                await k.api.kall("DELETE", `/styring/overvakede-nokler/${encodeURIComponent(l.liste)}`);
-                k.melding(`Listen «${l.liste}» er slettet.`);
-                await last();
-              }) }, "Slett")),
-            ),
-          )),
+      ? h("div", { class: "rull" },
+          h("table", { class: "tabell adm-panel-tabell" },
+            h("thead", {}, h("tr", {}, ["Liste", "Type", "Nøkler", "Opprettet", ""].map((t) => h("th", {}, t)))),
+            h("tbody", {}, lister.map((l) =>
+              h("tr", {},
+                h("td", {}, h("strong", {}, l.liste)),
+                h("td", {}, h("span", { class: "sp-domene" }, l.nokkeltype)),
+                h("td", { class: "tall" }, l.antall),
+                h("td", {}, tid(l.opprettet)),
+                h("td", {}, h("button", { type: "button", class: "lenke", onclick: () => void forsok(k, async () => {
+                  await k.api.kall("DELETE", `/styring/overvakede-nokler/${encodeURIComponent(l.liste)}`);
+                  k.melding(`Listen «${l.liste}» er slettet.`);
+                  await last();
+                }) }, "Slett")),
+              ),
+            )),
+          ),
         )
-      : h("p", { class: "dempet" }, "Ingen lister."),
-    form,
+      : h("div", { class: "sp-basket-tom" }, "Ingen lister opprettet ennå."),
+  );
+
+  erstatt(
+    el,
+    h(
+      "div",
+      { class: "adm-side" },
+      h(
+        "div",
+        { class: "adm-hode" },
+        h(
+          "div",
+          {},
+          h("h1", {}, "Overvåkede nøkler"),
+          h("p", { class: "adm-ingress" }, "Registrer nøkler (f.eks. ansatte eller skjermede personer) som skal varsle automatisk ved oppslag."),
+        ),
+      ),
+      listePanel,
+      form,
+    ),
   );
 }

@@ -268,10 +268,37 @@ export async function sporringsliste(k: Kontekst, el: HTMLElement): Promise<void
 
 export async function godkjenningsliste(k: Kontekst, el: HTMLElement): Promise<void> {
   const alle = await k.api.get<SporringOversikt[]>("/admin/sporringer");
+  const venter = alle.filter((s) => s.til_godkjenning);
   erstatt(
     el,
-    h("h1", {}, "Til godkjenning"),
-    h("p", { class: "dempet" }, "Versjoner som er sendt til godkjenning. Du kan ikke godkjenne en versjon du har laget selv."),
-    tabell(alle.filter((s) => s.til_godkjenning)),
+    h(
+      "div",
+      { class: "adm-side" },
+      h(
+        "div",
+        { class: "adm-hode" },
+        h(
+          "div",
+          {},
+          h("h1", {}, "Til godkjenning"),
+          h("p", { class: "adm-ingress" }, "Versjoner sendt fra analytiker for gjennomgang. Fireøyneprinsippet hindrer at du godkjenner egne utkast."),
+        ),
+        h("span", { class: "sp-teller sp-teller-venter adm-hode-badge" }, `${String(venter.length)} venter`),
+      ),
+      h(
+        "section",
+        { class: "adm-panel adm-panel-venter" },
+        h(
+          "div",
+          { class: "adm-panel-hode" },
+          h("div", { class: "sp-basket-tittelrad" },
+            h("span", { class: "sp-dot sp-dot-venter", "aria-hidden": "true" }),
+            h("h2", { class: "adm-panel-tittel" }, "Innsendte versjoner"),
+          ),
+          h("span", { class: "adm-panel-sub" }, "Klikk på en spørring for å inspisere SQL, testkjøring og tilgangsgrupper"),
+        ),
+        h("div", { class: "adm-panel-kropp" }, tabell(venter)),
+      ),
+    ),
   );
 }

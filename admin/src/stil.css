@@ -565,3 +565,97 @@ blockquote { margin: 0.5rem 0; padding-left: 0.75rem; border-left: 3px solid var
 }
 .sp-tom-tilstand strong { display: block; color: var(--mork); margin-bottom: 0.25rem; }
 .sp-tom-tilstand p { margin: 0; }
+
+/* Klikkbar logo i toppbar */
+a.topp-brand { text-decoration: none; color: #ffffff; cursor: pointer; transition: opacity 0.15s; }
+a.topp-brand:hover { opacity: 0.85; text-decoration: none; }
+
+/* Felles moderne admin-sideoppsett (Til godkjenning, Logg, Verifisering, Statistikk, Avvik, Overvåkede nøkler, Styringslogg) */
+.adm-side { display: flex; flex-direction: column; gap: 1.25rem; }
+.adm-stack { display: flex; flex-direction: column; gap: 1.25rem; }
+.adm-hode {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.adm-hode h1 { margin: 0 0 0.2rem; }
+.adm-ingress { margin: 0; color: var(--dempet); font-size: 0.92rem; max-width: 72ch; }
+.adm-hode-badge { font-size: 0.82rem; padding: 0.28rem 0.72rem; }
+
+.adm-filterkort {
+  background: var(--flate);
+  border: 1px solid var(--linje);
+  border-radius: 12px;
+  padding: 0.95rem 1.05rem;
+  box-shadow: 0 2px 8px rgba(8, 16, 26, 0.04);
+}
+.adm-filter-bunn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+
+.adm-panel {
+  background: var(--flate);
+  border: 1px solid var(--linje);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(8, 16, 26, 0.045);
+}
+.adm-panel-mork { border-top: 3px solid var(--mork); }
+.adm-panel-live { border-top: 3px solid #107c41; }
+.adm-panel-venter { border-top: 3px solid #d97706; }
+.adm-panel-feil { border-top: 3px solid #dc2626; }
+
+.adm-panel-hode {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.88rem 1.15rem;
+  background: linear-gradient(180deg, #fafbfc 0%, #f4f6f9 100%);
+  border-bottom: 1px solid var(--linje);
+}
+.adm-panel-tittel { margin: 0; font-size: 1rem; font-weight: 700; color: var(--mork); letter-spacing: -0.01em; }
+.adm-panel-sub { font-size: 0.82rem; color: var(--dempet); }
+.adm-panel-kropp { padding: 0; }
+.adm-panel-kropp .tabell,
+.adm-panel-tabell { border: 0; border-radius: 0; box-shadow: none; }
+.adm-panel-kropp .tom { padding: 1.5rem 1.15rem; margin: 0; }
+.adm-panel-skjema { padding: 1.1rem 1.15rem; display: flex; flex-direction: column; gap: 0.65rem; }
+.adm-panel-skjema p { margin: 0; }
+.adm-panel-bunn { padding: 0.8rem 1.15rem; border-top: 1px solid var(--linje); background: #fafbfc; }
+.adm-panel-bunn .knapper { margin-top: 0; }
+
+.adm-dot-feil { background: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18); }
+.adm-merke-feil { background: #fee2e2; color: #991b1b; }
+.adm-teller-feil { background: #fee2e2; color: #991b1b; }
+
+.adm-kpi-rad {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.9rem;
+}
+.adm-kpi {
+  background: var(--flate);
+  border: 1px solid var(--linje);
+  border-radius: 12px;
+  padding: 0.95rem 1.1rem;
+  box-shadow: 0 2px 8px rgba(8, 16, 26, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.adm-kpi-mork { border-top: 3px solid var(--mork); }
+.adm-kpi-live { border-top: 3px solid #107c41; }
+.adm-kpi-venter { border-top: 3px solid #d97706; }
+.adm-kpi-feil { border-top: 3px solid #dc2626; }
+.adm-kpi-etikett { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dempet); }
+.adm-kpi-verdi { font-size: 1.7rem; font-weight: 800; color: var(--mork); line-height: 1.15; letter-spacing: -0.02em; }
+.adm-kpi-sub { font-size: 0.8rem; color: var(--dempet); }

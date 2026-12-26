@@ -29,20 +29,20 @@ DEMO_PUBLIKUM = "datasheet-api"
 DEMO_BRUKERE: dict[DemoRolle, dict[str, Any]] = {
     "saksbehandler": {
         "oid": "00000000-0000-4000-8000-000000000001",
-        "preferred_username": "sara.demo",
-        "name": "Sara Saksbehandler (Demo)",
+        "preferred_username": "saksbehandler.demo",
+        "name": "Saksbehandler (Demo)",
         "groups": ["saksbehandlere"],
     },
     "analytiker": {
         "oid": "00000000-0000-4000-8000-000000000002",
-        "preferred_username": "anders.demo",
-        "name": "Anders Analytiker (Demo)",
+        "preferred_username": "analytiker.demo",
+        "name": "Analytiker (Demo)",
         "groups": ["analytikere"],
     },
     "admin": {
         "oid": "00000000-0000-4000-8000-000000000003",
-        "preferred_username": "dina.demo",
-        "name": "Dina Admin (Demo)",
+        "preferred_username": "admin.demo",
+        "name": "Admin (Demo)",
         "groups": ["saksbehandlere", "analytikere", "dataansvarlige"],
     },
 }

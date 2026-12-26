@@ -100,8 +100,12 @@ class AdminWeb {
       return;
     }
     const brand = h(
-      "span",
-      { class: "topp-brand" },
+      "a",
+      {
+        class: "topp-brand",
+        href: this.palogging.type === "demo" ? "/demo/" : "#/sporringer",
+        title: this.palogging.type === "demo" ? "Tilbake til demo-forsiden" : "Til spørringer",
+      },
       h("span", { class: "topp-merke", "aria-hidden": "true" }, h("span", {}), h("span", {}), h("span", {}), h("span", {})),
       "Datasheet",
     );
