@@ -6,18 +6,29 @@
   <title>Datasheet – Interaktiv Demo</title>
   <style>
     :root {
-      --canvas: #f6f5f2;
+      --dark-0: #08101a;
+      --dark-1: #0c1926;
+      --dark-2: #122436;
+      --dark-card: #132638;
+      --dark-line: #233b52;
+      --dark-ink: #f8fafc;
+      --dark-muted: #a6b8ca;
+
+      --light-0: #f3f1ec;
+      --light-1: #eaeef3;
       --surface: #ffffff;
-      --surface-subtle: #f0efe9;
-      --ink: #111827;
-      --ink-secondary: #4b5563;
-      --ink-muted: #6b7280;
-      --line: #e2e0d8;
-      --line-strong: #c9c6bc;
-      --brand: #0f2942;
-      --brand-hover: #091b2c;
+      --ink: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #64748b;
+      --line: #d6d3cb;
+      --line-strong: #b9b5aa;
+
+      --brand: #0f2439;
+      --brand-hover: #193755;
       --excel: #107c41;
-      --excel-soft: #edf7f1;
+      --excel-bright: #34d399;
+      --excel-soft: #e6f6ed;
+
       --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
       --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
@@ -28,7 +39,7 @@
       margin: 0;
       font-family: var(--sans);
       color: var(--ink);
-      background: var(--canvas);
+      background: var(--dark-0);
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
@@ -39,16 +50,20 @@
       padding: 0 1.5rem;
     }
 
-    /* Toppnavigasjon */
+    /* Toppnavigasjon (mørk, rolig, skarpt skille) */
     .topbar {
-      background: var(--surface);
-      border-bottom: 1px solid var(--line);
+      background: rgba(8, 16, 26, 0.94);
+      border-bottom: 1px solid var(--dark-line);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(8px);
     }
     .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 60px;
+      height: 62px;
       gap: 1.5rem;
     }
     .wordmark {
@@ -58,50 +73,59 @@
       font-weight: 700;
       font-size: 1.05rem;
       letter-spacing: -0.02em;
-      color: var(--ink);
+      color: var(--dark-ink);
       text-decoration: none;
     }
     .wordmark-mark {
       width: 22px;
       height: 22px;
       border-radius: 4px;
-      background: var(--brand);
+      background: #1b3652;
+      border: 1px solid #305375;
       display: inline-grid;
       grid-template-columns: 1fr 1fr;
       gap: 2px;
       padding: 4px;
     }
     .wordmark-mark span {
-      background: #ffffff;
+      background: #e2e8f0;
       border-radius: 1px;
     }
     .wordmark-mark span:last-child {
-      background: #4ade80;
+      background: var(--excel-bright);
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 1.5rem;
+      gap: 1.75rem;
       font-size: 0.9rem;
     }
     .nav-links a {
-      color: var(--ink-secondary);
+      color: var(--dark-muted);
       text-decoration: none;
+      transition: color 0.15s ease;
     }
     .nav-links a:hover {
-      color: var(--ink);
+      color: var(--dark-ink);
     }
     .nav-meta {
       font-family: var(--mono);
-      font-size: 0.78rem;
-      color: var(--ink-muted);
+      font-size: 0.76rem;
+      color: var(--excel-bright);
+      letter-spacing: 0.04em;
     }
 
-    /* Hero: 2 kolonner, rolig typografi + ekte regneark-forhåndsvisning */
+    /* BAND 1: Mørk arkitektonisk hero med subtilt rutenett-bakgrunnsmønster */
     .hero {
-      padding: 4rem 0 3.5rem;
-      border-bottom: 1px solid var(--line);
-      background: var(--surface);
+      padding: 4.5rem 0 4.25rem;
+      color: var(--dark-ink);
+      background-color: var(--dark-1);
+      background-image:
+        radial-gradient(circle at 78% 42%, rgba(16, 124, 65, 0.22), transparent 52%),
+        radial-gradient(circle at 18% 82%, rgba(30, 64, 110, 0.35), transparent 50%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M64 0H0v64' fill='none' stroke='%23ffffff' stroke-opacity='0.045' stroke-width='1'/%3E%3C/svg%3E");
+      background-attachment: fixed;
+      border-bottom: 1px solid var(--dark-line);
     }
     .hero-grid {
       display: grid;
@@ -113,29 +137,29 @@
       font-family: var(--mono);
       font-size: 0.78rem;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--excel);
-      margin: 0 0 0.85rem;
+      letter-spacing: 0.1em;
+      color: var(--excel-bright);
+      margin: 0 0 0.9rem;
       font-weight: 600;
     }
     h1 {
-      font-size: clamp(2.1rem, 3.8vw, 3rem);
-      line-height: 1.1;
+      font-size: clamp(2.2rem, 3.9vw, 3.15rem);
+      line-height: 1.08;
       letter-spacing: -0.03em;
-      margin: 0 0 1.1rem;
-      color: var(--ink);
+      margin: 0 0 1.15rem;
+      color: var(--dark-ink);
     }
     .hero-lead {
-      font-size: 1.05rem;
-      color: var(--ink-secondary);
-      margin: 0 0 1.75rem;
+      font-size: 1.06rem;
+      color: var(--dark-muted);
+      margin: 0 0 1.9rem;
       max-width: 52ch;
     }
     .hero-actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.85rem;
+      gap: 0.9rem;
     }
     .btn {
       display: inline-flex;
@@ -145,55 +169,80 @@
       text-decoration: none;
       font-weight: 600;
       font-size: 0.93rem;
-      padding: 0.72rem 1.2rem;
+      padding: 0.78rem 1.25rem;
       border-radius: 6px;
       border: 1px solid transparent;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
-    .btn-primary {
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+    .btn-emerald {
+      background: var(--excel);
+      color: #ffffff;
+      border-color: #169c53;
+    }
+    .btn-emerald:hover {
+      background: #14914d;
+    }
+    .btn-ghost-dark {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--dark-ink);
+      border-color: #35516d;
+    }
+    .btn-ghost-dark:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: #6b8cae;
+    }
+    .btn-dark {
       background: var(--brand);
       color: #ffffff;
     }
-    .btn-primary:hover {
+    .btn-dark:hover {
       background: var(--brand-hover);
     }
-    .btn-secondary {
+    .btn-outline-light {
       background: var(--surface);
       color: var(--ink);
       border-color: var(--line-strong);
     }
-    .btn-secondary:hover {
-      background: var(--surface-subtle);
-      border-color: var(--ink-secondary);
+    .btn-outline-light:hover {
+      background: #f8fafc;
+      border-color: var(--ink);
     }
     .hero-footnote {
       margin: 1rem 0 0;
       font-size: 0.84rem;
-      color: var(--ink-muted);
+      color: #7f97af;
     }
 
-    /* Mini-regneark i heroen */
+    /* Mini-regneark med høy kontrast mot mørk bakgrunn */
     .sheet-frame {
       background: var(--surface);
-      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      border: 1px solid #35516d;
       border-radius: 8px;
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.45);
       overflow: hidden;
-      position: relative;
     }
     .sheet-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.55rem 0.85rem;
-      background: var(--surface-subtle);
-      border-bottom: 1px solid var(--line);
+      padding: 0.6rem 0.9rem;
+      background: #102131;
+      color: #cbd5e1;
+      border-bottom: 1px solid #1e354c;
       font-size: 0.78rem;
-      color: var(--ink-secondary);
     }
     .sheet-bar strong {
-      color: var(--ink);
+      color: #ffffff;
       font-weight: 600;
+    }
+    .sheet-bar span {
+      color: var(--excel-bright);
+      font-family: var(--mono);
+      font-size: 0.74rem;
     }
     .sheet-table {
       width: 100%;
@@ -201,40 +250,40 @@
       font-size: 0.82rem;
     }
     .sheet-table th {
-      background: #f9fafb;
-      color: var(--ink-muted);
+      background: #f1f5f9;
+      color: #475569;
       font-weight: 600;
       font-size: 0.74rem;
-      padding: 0.38rem 0.65rem;
-      border-bottom: 1px solid var(--line);
-      border-right: 1px solid var(--line);
+      padding: 0.4rem 0.65rem;
+      border-bottom: 1px solid #cbd5e1;
+      border-right: 1px solid #cbd5e1;
       text-align: left;
     }
     .sheet-table td {
-      padding: 0.45rem 0.65rem;
-      border-bottom: 1px solid #efeee9;
-      border-right: 1px solid #efeee9;
+      padding: 0.48rem 0.65rem;
+      border-bottom: 1px solid #e2e8f0;
+      border-right: 1px solid #e2e8f0;
       white-space: nowrap;
     }
     .sheet-table td.rn {
       width: 28px;
       text-align: right;
-      color: var(--ink-muted);
-      background: #f9fafb;
+      color: #64748b;
+      background: #f1f5f9;
       font-family: var(--mono);
       font-size: 0.74rem;
     }
     .sheet-table td.sel {
       background: var(--excel-soft);
       font-family: var(--mono);
-      font-weight: 600;
+      font-weight: 700;
       color: #0b4a26;
       box-shadow: inset 2px 0 0 var(--excel), inset -2px 0 0 var(--excel);
     }
     .sheet-table tr.hdr td {
-      font-weight: 600;
-      color: var(--ink);
-      background: #fbfbfa;
+      font-weight: 700;
+      color: #0f172a;
+      background: #f8fafc;
     }
     .sheet-table tr.hdr td.sel {
       background: var(--excel-soft);
@@ -244,111 +293,140 @@
       box-shadow: inset 2px 0 0 var(--excel), inset -2px -2px 0 var(--excel);
     }
     .sheet-table td.enriched {
-      color: var(--ink);
-      background: #fcfdfb;
+      color: #0f172a;
+      background: #ffffff;
     }
     .sheet-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.5rem 0.85rem;
-      background: #fbfbfa;
-      border-top: 1px solid var(--line);
+      padding: 0.55rem 0.9rem;
+      background: #f8fafc;
+      border-top: 1px solid #cbd5e1;
       font-size: 0.78rem;
-      color: var(--ink-secondary);
+      color: #334155;
     }
     .sheet-footer code {
       font-family: var(--mono);
       color: var(--excel);
-      font-weight: 600;
+      font-weight: 700;
     }
 
-    /* Seksjoner */
-    section.block {
-      padding: 3.5rem 0;
+    /* BAND 2: Varm lys kontrastseksjon med prikk-tekstur for rollevalg */
+    .band-roles {
+      padding: 4.25rem 0;
+      background-color: var(--light-0);
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='2' cy='2' r='1' fill='%230f2439' fill-opacity='0.09'/%3E%3C/svg%3E");
       border-bottom: 1px solid var(--line);
-    }
-    section.block:last-of-type {
-      border-bottom: 0;
     }
     .section-head {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
       gap: 1.5rem;
-      margin-bottom: 1.75rem;
+      margin-bottom: 2rem;
       flex-wrap: wrap;
     }
     .section-head h2 {
-      font-size: 1.55rem;
-      letter-spacing: -0.02em;
+      font-size: 1.7rem;
+      letter-spacing: -0.025em;
       margin: 0;
     }
     .section-head p {
       margin: 0;
       color: var(--ink-secondary);
-      font-size: 0.95rem;
+      font-size: 0.96rem;
       max-width: 56ch;
     }
 
-    /* Rollekort */
     .roles-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.25rem;
+      gap: 1.35rem;
     }
     .role {
       background: var(--surface);
-      border: 1px solid var(--line);
+      border: 1px solid var(--line-strong);
       border-radius: 8px;
-      padding: 1.5rem;
+      padding: 1.6rem;
       display: flex;
       flex-direction: column;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
     }
     .role-featured {
-      border-color: var(--brand);
-      box-shadow: 0 4px 16px rgba(15, 41, 66, 0.06);
+      background: var(--dark-1);
+      color: var(--dark-ink);
+      border-color: #27435e;
+      box-shadow: 0 14px 32px rgba(8, 16, 26, 0.22);
     }
     .role-num {
       font-family: var(--mono);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--ink-muted);
-      margin-bottom: 0.6rem;
+      margin-bottom: 0.65rem;
+      letter-spacing: 0.04em;
+    }
+    .role-featured .role-num {
+      color: var(--excel-bright);
     }
     .role h3 {
-      font-size: 1.2rem;
+      font-size: 1.25rem;
       letter-spacing: -0.015em;
-      margin: 0 0 0.45rem;
+      margin: 0 0 0.5rem;
     }
     .role-desc {
-      margin: 0 0 1.1rem;
+      margin: 0 0 1.15rem;
       color: var(--ink-secondary);
       font-size: 0.92rem;
+    }
+    .role-featured .role-desc {
+      color: var(--dark-muted);
     }
     .role ul {
       list-style: none;
       padding: 0;
-      margin: 0 0 1.5rem;
+      margin: 0 0 1.6rem;
       flex: 1;
       border-top: 1px solid var(--line);
     }
+    .role-featured ul {
+      border-top-color: var(--dark-line);
+    }
     .role li {
-      padding: 0.55rem 0;
-      border-bottom: 1px solid #f0efe9;
+      padding: 0.58rem 0;
+      border-bottom: 1px solid #efeee9;
       font-size: 0.88rem;
       color: var(--ink);
+    }
+    .role-featured li {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
     }
     .role .btn {
       width: 100%;
     }
 
-    /* Arkitekturflyt */
+    /* BAND 3: Mørk arkitekturseksjon med diagonalt tegningsmønster (skifter bakgrunn nedover siden) */
+    .band-arch {
+      padding: 4.5rem 0;
+      color: var(--dark-ink);
+      background-color: #0d1d26;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(16, 124, 65, 0.18), transparent 55%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M-12 12l24-24M0 48l48-48M36 60l24-24' stroke='%2334d399' stroke-opacity='0.055' stroke-width='1'/%3E%3C/svg%3E");
+      background-attachment: fixed;
+      border-bottom: 1px solid #1e3545;
+    }
+    .band-arch .section-head p {
+      color: var(--dark-muted);
+    }
     .flow-plate {
-      background: var(--surface);
-      border: 1px solid var(--line);
+      background: rgba(12, 25, 38, 0.85);
+      border: 1px solid var(--dark-line);
       border-radius: 8px;
       padding: 1.75rem;
-      margin-bottom: 2rem;
+      margin-bottom: 2.25rem;
     }
     .flow-nodes {
       display: grid;
@@ -357,105 +435,120 @@
       align-items: center;
     }
     .node {
-      border: 1px solid var(--line);
+      border: 1px solid var(--dark-line);
       border-radius: 6px;
-      padding: 1rem 1.1rem;
-      background: var(--canvas);
+      padding: 1.1rem 1.2rem;
+      background: var(--dark-card);
     }
     .node-core {
-      background: var(--surface);
-      border-color: var(--brand);
+      background: #102a3b;
+      border-color: var(--excel-bright);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
     }
     .node-kicker {
       font-family: var(--mono);
       font-size: 0.72rem;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--ink-muted);
-      margin-bottom: 0.25rem;
+      letter-spacing: 0.08em;
+      color: var(--excel-bright);
+      margin-bottom: 0.3rem;
     }
     .node strong {
       display: block;
-      font-size: 0.98rem;
-      margin-bottom: 0.25rem;
+      font-size: 1rem;
+      margin-bottom: 0.3rem;
+      color: #ffffff;
     }
     .node p {
       margin: 0;
-      font-size: 0.85rem;
-      color: var(--ink-secondary);
+      font-size: 0.86rem;
+      color: var(--dark-muted);
     }
     .flow-arrow {
       font-family: var(--mono);
       font-size: 0.8rem;
-      color: var(--ink-muted);
+      color: var(--excel-bright);
       text-align: center;
       white-space: nowrap;
     }
 
-    /* Tre prinsipper uten bokser rundt alt */
     .principles {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 2rem;
     }
     .principle {
-      border-top: 2px solid var(--line-strong);
+      border-top: 2px solid var(--excel-bright);
       padding-top: 1rem;
     }
     .principle h3 {
-      font-size: 1rem;
-      margin: 0 0 0.4rem;
+      font-size: 1.02rem;
+      margin: 0 0 0.45rem;
+      color: #ffffff;
     }
     .principle p {
       margin: 0;
       font-size: 0.9rem;
-      color: var(--ink-secondary);
+      color: var(--dark-muted);
     }
 
-    /* Bransjetabell */
+    /* BAND 4: Lys skiferblå bransjeseksjon med vertikale linjer */
+    .band-industries {
+      padding: 4.25rem 0;
+      background-color: var(--light-1);
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cpath d='M80 0v80' stroke='%230f2439' stroke-opacity='0.05' stroke-width='1'/%3E%3C/svg%3E");
+    }
     .industry-table {
       width: 100%;
       border-collapse: collapse;
       background: var(--surface);
-      border: 1px solid var(--line);
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
       overflow: hidden;
-      font-size: 0.9rem;
+      font-size: 0.92rem;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
     }
     .industry-table th {
       text-align: left;
       font-size: 0.78rem;
       font-family: var(--mono);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--ink-muted);
-      background: var(--surface-subtle);
-      padding: 0.75rem 1rem;
-      border-bottom: 1px solid var(--line);
+      letter-spacing: 0.06em;
+      color: #e2e8f0;
+      background: var(--brand);
+      padding: 0.85rem 1.1rem;
     }
     .industry-table td {
-      padding: 0.85rem 1rem;
-      border-bottom: 1px solid var(--line);
+      padding: 0.95rem 1.1rem;
+      border-bottom: 1px solid #e2e8f0;
       vertical-align: top;
+      color: var(--ink);
+    }
+    .industry-table tbody tr:hover {
+      background: #f8fafc;
     }
     .industry-table tr:last-child td {
       border-bottom: 0;
     }
     .industry-table code {
       font-family: var(--mono);
-      font-size: 0.82rem;
-      background: var(--surface-subtle);
-      padding: 0.12rem 0.4rem;
+      font-size: 0.8rem;
+      background: #e2e8f0;
+      padding: 0.16rem 0.45rem;
       border-radius: 4px;
-      color: var(--ink);
+      color: var(--brand);
+      font-weight: 600;
+      display: inline-block;
+      margin: 0.1rem 0.15rem 0.1rem 0;
     }
 
     footer {
-      border-top: 1px solid var(--line);
-      background: var(--surface);
-      padding: 1.5rem 0;
+      border-top: 1px solid var(--dark-line);
+      background: var(--dark-0);
+      padding: 1.75rem 0;
       font-size: 0.84rem;
-      color: var(--ink-muted);
+      color: #7f97af;
     }
     .footer-inner {
       display: flex;
@@ -471,9 +564,7 @@
       .flow-nodes {
         grid-template-columns: 1fr;
       }
-      .flow-arrow {
-        display: none;
-      }
+      .flow-arrow,
       .nav-links {
         display: none;
       }
@@ -507,8 +598,8 @@
           kjøring logges.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Prøv som saksbehandler →</a>
-          <a class="btn btn-secondary" href="#roller">Se alle tre roller</a>
+          <a class="btn btn-emerald" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Prøv som saksbehandler →</a>
+          <a class="btn btn-ghost-dark" href="#roller">Se alle tre roller</a>
         </div>
         <p class="hero-footnote">Ingen innlogging eller Excel-lisens kreves i demoen.</p>
       </div>
@@ -575,7 +666,7 @@
   </section>
 
   <main>
-    <section class="block" id="roller">
+    <section class="band-roles" id="roller">
       <div class="wrap">
         <div class="section-head">
           <h2>Velg en rolle å teste</h2>
@@ -592,7 +683,7 @@
               <li>Velg nøkkeltype og huk av kolonnene du vil hente</li>
               <li>Dra-markering, direkte redigering og høyreklikk → Berik</li>
             </ul>
-            <a class="btn btn-primary" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Åpne som saksbehandler →</a>
+            <a class="btn btn-emerald" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Åpne som saksbehandler →</a>
           </article>
 
           <article class="role">
@@ -604,7 +695,7 @@
               <li>Syntetisk forhåndsvisning generert fra metadata — leser ingen ekte rader</li>
               <li>Live SQL-testkjøring kontrollert av sqlglot</li>
             </ul>
-            <a class="btn btn-secondary" href="/admin/?demo_rolle=analytiker#/databaser">Åpne som analytiker →</a>
+            <a class="btn btn-dark" href="/admin/?demo_rolle=analytiker#/databaser">Åpne som analytiker →</a>
           </article>
 
           <article class="role">
@@ -616,13 +707,13 @@
               <li>Søk og eksporter revisjonsloggen med hash-kjedeverifisering</li>
               <li>Behandle avvik, overvåkede nøkler og bruksstatistikk</li>
             </ul>
-            <a class="btn btn-secondary" href="/admin/?demo_rolle=admin#/sporringer">Åpne som admin →</a>
+            <a class="btn btn-outline-light" href="/admin/?demo_rolle=admin#/sporringer">Åpne som admin →</a>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="block" id="slik-virker-det">
+    <section class="band-arch" id="slik-virker-det">
       <div class="wrap">
         <div class="section-head">
           <h2>Slik henger Datasheet sammen</h2>
@@ -668,7 +759,7 @@
       </div>
     </section>
 
-    <section class="block" id="bransjer">
+    <section class="band-industries" id="bransjer">
       <div class="wrap">
         <div class="section-head">
           <h2>Fire bransjedatabaser klare i demoen</h2>
