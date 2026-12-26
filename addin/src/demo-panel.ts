@@ -1,3 +1,4 @@
+import { hentDemoSprak, oversettDemoTre, settDemoSprak, startDemoSprakObservator } from "./demo-sprak";
 // Forenklet saksbehandler-panel for demoen:
 // - Ingen faner (Hent data / Berik kolonne / Oppdater er fjernet)
 // - Velg nøkkeltype -> velg spørring -> huk av kolonner du vil berike med -> Formål (valgfritt) -> Berik
@@ -139,7 +140,13 @@ export class DemoBerikPanel {
             <span class="demo-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
             <h1>Datasheet</h1>
           </a>
-          <a href="/demo/" class="demo-tilbake">← Forside</a>
+          <div class="demo-topp-hoyre">
+            <div class="sprak-velger" role="group" aria-label="Velg språk">
+              <button type="button" data-lang="no">NO</button>
+              <button type="button" data-lang="en">EN</button>
+            </div>
+            <a href="/demo/" class="demo-tilbake">← Forside</a>
+          </div>
         </div>
 
         <div class="felt">
@@ -201,6 +208,21 @@ export class DemoBerikPanel {
       this.valgteKolonner = new Set();
       this.tegnKolonner(s);
     });
+    const aktivtSprak = hentDemoSprak();
+    this.rot.querySelectorAll<HTMLButtonElement>(".sprak-velger button").forEach((b) => {
+      const erAktiv = b.dataset.lang === aktivtSprak;
+      b.classList.toggle("aktiv", erAktiv);
+      b.setAttribute("aria-pressed", String(erAktiv));
+      b.addEventListener("click", () => {
+        const ny = b.dataset.lang === "en" ? "en" : "no";
+        if (ny === hentDemoSprak()) return;
+        settDemoSprak(ny);
+        window.location.reload();
+      });
+    });
+    startDemoSprakObservator(document.body);
+    oversettDemoTre(document.body);
+
     this.berikKnapp?.addEventListener("click", () => {
       void this.kjorBerikelse();
     });

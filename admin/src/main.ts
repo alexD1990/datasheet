@@ -8,6 +8,7 @@ import { lagPalogging } from "@tillegg/palogging/velg";
 import { sprettopp } from "@tillegg/palogging/vindu";
 import { Api, type Meg, type Rolle } from "./api";
 import { erstatt, h } from "./dom";
+import { hentSprak, oversettTre, settSprak, startSprakObservator, type Sprak } from "./i18n";
 import type { Kontekst } from "./kontekst";
 import { avvikside } from "./sider/avvik";
 import { databaseside } from "./sider/databaser";
@@ -109,6 +110,18 @@ class AdminWeb {
       h("span", { class: "topp-merke", "aria-hidden": "true" }, h("span", {}), h("span", {}), h("span", {}), h("span", {})),
       "Datasheet",
     );
+    const aktivtSprak = hentSprak();
+    const byttSprak = (ny: Sprak): void => {
+      if (ny === hentSprak()) return;
+      settSprak(ny);
+      this.tegn();
+    };
+    const sprakVelger = h(
+      "div",
+      { class: "sprak-velger", role: "group", "aria-label": "Velg språk" },
+      h("button", { type: "button", class: aktivtSprak === "no" ? "aktiv" : "", "aria-pressed": String(aktivtSprak === "no"), onclick: () => { byttSprak("no"); } }, "NO"),
+      h("button", { type: "button", class: aktivtSprak === "en" ? "aktiv" : "", "aria-pressed": String(aktivtSprak === "en"), onclick: () => { byttSprak("en"); } }, "EN"),
+    );
     const meny = RUTER.filter((r) => r.meny && r.roller.some((x) => meg.roller.includes(x)));
     erstatt(
       this.topp,
@@ -116,9 +129,12 @@ class AdminWeb {
       h("nav", { "aria-label": "Hovedmeny" }, meny.map((r) => h("a", { href: `#/${r.sti}`, "data-sti": r.sti }, r.tittel))),
       h("span", { class: "fyll" }),
       this.palogging.type === "demo" ? h("a", { class: "topp-demo-lenke", href: "/demo/" }, "← Demo-forside") : null,
+      sprakVelger,
       h("span", { "data-testid": "bruker" }, `Innlogget som ${meg.bruker}`),
       h("button", { onclick: () => void this.loggUt() }, "Logg ut"),
     );
+    startSprakObservator(document.body);
+    oversettTre(this.topp);
     void this.visSide();
   }
 

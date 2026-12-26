@@ -659,3 +659,27 @@ a.topp-brand:hover { opacity: 0.85; text-decoration: none; }
 .adm-kpi-etikett { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dempet); }
 .adm-kpi-verdi { font-size: 1.7rem; font-weight: 800; color: var(--mork); line-height: 1.15; letter-spacing: -0.02em; }
 .adm-kpi-sub { font-size: 0.8rem; color: var(--dempet); }
+
+/* Språkvelger (NO / EN) i toppbar */
+.sprak-velger {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+.sprak-velger button {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.48rem;
+  border-radius: 4px;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+}
+.sprak-velger button:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+.sprak-velger button.aktiv { background: #107c41; color: #ffffff; }
