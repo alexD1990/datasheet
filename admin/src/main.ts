@@ -10,6 +10,7 @@ import { Api, type Meg, type Rolle } from "./api";
 import { erstatt, h } from "./dom";
 import type { Kontekst } from "./kontekst";
 import { avvikside } from "./sider/avvik";
+import { databaseside } from "./sider/databaser";
 import { loggside } from "./sider/logg";
 import { overvaketside } from "./sider/overvaket";
 import { godkjenningsliste, sporringsliste } from "./sider/sporringer";
@@ -28,6 +29,7 @@ interface Rute {
 
 const RUTER: Rute[] = [
   { sti: "sporringer", tittel: "Spørringer", roller: ["analytiker", "dataansvarlig"], vis: sporringsliste, meny: true },
+  { sti: "databaser", tittel: "Databaser", roller: ["analytiker", "dataansvarlig"], vis: databaseside, meny: true },
   { sti: "godkjenning", tittel: "Til godkjenning", roller: ["dataansvarlig"], vis: godkjenningsliste, meny: true },
   { sti: "logg", tittel: "Logg", roller: ["styring"], vis: loggside, meny: true },
   { sti: "verifisering", tittel: "Verifisering", roller: ["styring"], vis: verifiseringsside, meny: true },

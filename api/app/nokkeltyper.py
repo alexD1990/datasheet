@@ -13,8 +13,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-Nokkeltype = Literal["fnr", "orgnr", "kontonr"]
-NOKKELTYPER: tuple[Nokkeltype, ...] = ("fnr", "orgnr", "kontonr")
+Nokkeltype = Literal["fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"]
+NOKKELTYPER: tuple[Nokkeltype, ...] = ("fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr")
 
 KONTO_VEKTER = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
 ORGNR_VEKTER = (3, 2, 7, 6, 5, 4, 3, 2)
@@ -117,7 +117,40 @@ def normaliser_kontonr(verdi: object) -> str:
     return kompakt
 
 
-NORMALISERING = {"fnr": normaliser_fnr, "orgnr": normaliser_orgnr, "kontonr": normaliser_kontonr}
+def normaliser_regnr(verdi: object) -> str:
+    """Norsk kjennemerke (2 bokstaver + 5 sifre, f.eks. AB12345 eller EL 90123)."""
+    kompakt = _SKILLETEGN.sub("", _som_tekst(verdi).upper())
+    if not re.fullmatch(r"[A-Z]{2}\d{5}", kompakt):
+        raise UgyldigNokkel("må ha 2 bokstaver og 5 sifre (f.eks. AB12345)")
+    return kompakt
+
+
+def normaliser_kundenr(verdi: object) -> str:
+    """Kundenummer (f.eks. K-100001 eller K100001)."""
+    tekst = re.sub(r"\s+", "", _som_tekst(verdi).upper())
+    m = re.fullmatch(r"K-?(\d{5,8})", tekst)
+    if not m:
+        raise UgyldigNokkel("må være på formen K-100001")
+    return f"K-{m[1]}"
+
+
+def normaliser_varenr(verdi: object) -> str:
+    """Varenummer / SKU (f.eks. SKU-1001)."""
+    tekst = re.sub(r"\s+", "", _som_tekst(verdi).upper())
+    m = re.fullmatch(r"SKU-?(\d{4,8})", tekst)
+    if not m:
+        raise UgyldigNokkel("må være på formen SKU-1001")
+    return f"SKU-{m[1]}"
+
+
+NORMALISERING = {
+    "fnr": normaliser_fnr,
+    "orgnr": normaliser_orgnr,
+    "kontonr": normaliser_kontonr,
+    "regnr": normaliser_regnr,
+    "kundenr": normaliser_kundenr,
+    "varenr": normaliser_varenr,
+}
 
 
 def normaliser(nokkeltype: str, verdi: object) -> str:

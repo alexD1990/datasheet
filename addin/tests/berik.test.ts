@@ -78,7 +78,14 @@ describe("kobling av berikelsesrader via nokkel", () => {
   });
 
   it("standardoverskriften på nøkkelkolonnen følger typen", () => {
-    expect(NOKKELOVERSKRIFT).toEqual({ fnr: "Fødselsnummer", orgnr: "Organisasjonsnummer", kontonr: "Kontonummer" });
+    expect(NOKKELOVERSKRIFT).toEqual({
+      fnr: "Fødselsnummer",
+      orgnr: "Organisasjonsnummer",
+      kontonr: "Kontonummer",
+      regnr: "Kjennemerke",
+      kundenr: "Kundenummer",
+      varenr: "Varenummer",
+    });
   });
 
   it("slår sammen svar fra flere kall", () => {

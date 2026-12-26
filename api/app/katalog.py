@@ -17,7 +17,7 @@ from sqlalchemy import Connection, text
 from .nokkeltyper import NOKKELTYPER
 from .sqlkontroll import UlovligSql, kontroller
 
-PARAMETERTYPER = ("tekst", "tall", "dato", "fnr", "orgnr", "kontonr")
+PARAMETERTYPER = ("tekst", "tall", "dato", "fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr")
 _PARAMETERNAVN = re.compile(r"[a-z][a-z0-9_]{0,62}")
 _STATUSNAVN = {
     "utkast": "utkast",

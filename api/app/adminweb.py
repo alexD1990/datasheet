@@ -33,6 +33,12 @@ def utsteder(i: Innstillinger) -> str:
 
 
 def csp(i: Innstillinger) -> str:
+    if i.admin_palogging == "demo":
+        return (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "connect-src 'self'; frame-src 'none'; form-action 'self'; base-uri 'none'; "
+            "object-src 'none'; frame-ancestors 'none'"
+        )
     idp = (
         _opphav(i.admin_entra_autoritet or ENTRA_OPPHAV)
         if i.admin_palogging == "entra"
@@ -46,6 +52,8 @@ def csp(i: Innstillinger) -> str:
 
 
 def oppsett(i: Innstillinger, api: str) -> dict[str, Any]:
+    if i.admin_palogging == "demo":
+        return {"api": api, "palogging": "demo"}
     if i.admin_palogging == "entra":
         return {
             "api": api,

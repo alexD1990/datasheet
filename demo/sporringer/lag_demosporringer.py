@@ -147,6 +147,87 @@ SPORRINGER: list[dict] = [
 ]
 
 
+# Demo-modus (D2): ekstra bransjespørringer som publiseres når DATASHEET_DEMO_MODUS=1.
+BRANSJE_SPORRINGER: list[dict[str, object]] = [
+    {
+        "navn": "Nettverkskoblinger fra fødselsnummer",
+        "beskrivelse": "Finner koblinger via felles styreverv/eierskap og familie for en liste med fødselsnumre.",
+        "domene": "Offentlig / AML",
+        "dataklasse": "personopplysninger",
+        "inn_nokkeltype": "fnr",
+        "sql": (
+            "SELECT fnr AS nokkel, koblingstype, relasjon_detalj, koblet_navn, via_orgnr\n"
+            "FROM offentlig.nettverk_kobling\n"
+            "WHERE fnr = ANY(:nokler)\n"
+            "ORDER BY fnr, koblingstype"
+        ),
+        "parametere": [],
+        "krever_formaal": True,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Kjøretøy fra kjennemerke",
+        "beskrivelse": "Merke, modell, årsmodell, drivstoff, EU-frist, siste km-stand og eier for bilnumre.",
+        "domene": "Bilverksted",
+        "dataklasse": "intern",
+        "inn_nokkeltype": "regnr",
+        "sql": (
+            "SELECT regnr AS nokkel, merke, modell, arsmodell, drivstoff, eu_frist, siste_km, eier_navn\n"
+            "FROM bilverksted.kjoretoy\n"
+            "WHERE regnr = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Kundeoversikt fra kundenummer",
+        "beskrivelse": "Navn, segment, lojalitetsnivå, poststed, totalomsetning og antall ordre for kunder.",
+        "domene": "Nettbutikk",
+        "dataklasse": "intern",
+        "inn_nokkeltype": "kundenr",
+        "sql": (
+            "SELECT kundenr AS nokkel, navn, segment, lojalitetsniva, poststed, total_omsetning_nok, antall_ordre\n"
+            "FROM nettbutikk.kunde\n"
+            "WHERE kundenr = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Produkt og lagerstatus fra varenummer",
+        "beskrivelse": "Produktnavn, kategori, pris, lagerantall og leverandør for en liste med SKU-varenumre.",
+        "domene": "Nettbutikk",
+        "dataklasse": "intern",
+        "inn_nokkeltype": "varenr",
+        "sql": (
+            "SELECT varenr AS nokkel, navn, kategori, pris_nok, lagerantall, leverandor\n"
+            "FROM nettbutikk.produkt\n"
+            "WHERE varenr = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Kredittengasjement fra fødselsnummer",
+        "beskrivelse": "Utlånsprodukt, ramme, saldo, rente og status fra bankens kredittregister.",
+        "domene": "Bank og kreditt",
+        "dataklasse": "personopplysninger",
+        "inn_nokkeltype": "fnr",
+        "sql": (
+            "SELECT fnr AS nokkel, engasjement_id, produkttype, ramme_nok, saldo_nok, rente_pst, status\n"
+            "FROM bank_kreditt.engasjement\n"
+            "WHERE fnr = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": True,
+        "maks_rader": 2000,
+    },
+]
+
+
 def saksbehandlergruppe() -> tuple[str, str, str]:
     """Gruppen som får tilgang: (gruppe, visningsnavn på tilgangen, visningsnavn i forslaget).
 
@@ -301,7 +382,12 @@ def main() -> int:
     try:
         with engine.begin() as conn:
             kobling = _kobling(conn)
-            for s in SPORRINGER:
+            sporr_liste = (
+                [*SPORRINGER, *BRANSJE_SPORRINGER]
+                if os.environ.get("DATASHEET_DEMO_MODUS", "").strip().lower() in ("1", "true", "ja")
+                else SPORRINGER
+            )
+            for s in sporr_liste:
                 finnes = conn.execute(
                     text("SELECT id FROM sporring WHERE navn = :n"), {"n": s["navn"]}
                 ).scalar()

@@ -9,7 +9,7 @@ export class IkkeInnlogget extends Error {
 }
 
 export interface Palogging {
-  readonly type: "keycloak" | "entra";
+  readonly type: "keycloak" | "entra" | "demo";
   /** Gir et gyldig tilgangstoken. Med `interaktiv` åpnes innlogging om nødvendig; ellers kastes
    * `IkkeInnlogget` hvis det ikke finnes et token som kan brukes eller fornyes i det stille. */
   hentToken(interaktiv: boolean): Promise<string>;

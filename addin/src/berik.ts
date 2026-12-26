@@ -23,6 +23,9 @@ export const NOKKELOVERSKRIFT: Record<Nokkeltype, string> = {
   fnr: "Fødselsnummer",
   orgnr: "Organisasjonsnummer",
   kontonr: "Kontonummer",
+  regnr: "Kjennemerke",
+  kundenr: "Kundenummer",
+  varenr: "Varenummer",
 };
 
 export interface Analyse {
@@ -47,9 +50,20 @@ export function somNokkeltekst(verdi: Celleverdi): string {
 }
 
 export function analyser(celler: readonly Celleverdi[]): Analyse {
-  const gyldigePerType: Record<Nokkeltype, number> = { fnr: 0, orgnr: 0, kontonr: 0 };
+  const gyldigePerType: Record<Nokkeltype, number> = {
+    fnr: 0,
+    orgnr: 0,
+    kontonr: 0,
+    regnr: 0,
+    kundenr: 0,
+    varenr: 0,
+  };
   const forste = celler[0];
-  const kandidatOverskrift = typeof forste === "string" && /\p{L}/u.test(forste);
+  const forsteErGyldigNokkel =
+    forste !== undefined &&
+    !erTom(forste) &&
+    NOKKELTYPER.some((t) => "nokkel" in proev(t, somNokkeltekst(forste)));
+  const kandidatOverskrift = typeof forste === "string" && /\p{L}/u.test(forste) && !forsteErGyldigNokkel;
   const data = celler.map((c, i) => ({ c, i })).filter(({ c, i }) => !erTom(c) && !(i === 0 && kandidatOverskrift));
   for (const { c } of data) {
     for (const t of NOKKELTYPER) if ("nokkel" in proev(t, somNokkeltekst(c))) gyldigePerType[t]++;

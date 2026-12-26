@@ -7,7 +7,7 @@ from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .nokkelring import MIN_NOKKELLENGDE, Nokkelring, tolk_gamle_nokler, valider_nokkel_id
@@ -71,6 +71,11 @@ class Innstillinger(BaseSettings):
     arbeidstid: str = "07:00-17:00"
     arbeidsdager: str = "1-5"
     tidssone: str = "Europe/Oslo"
+
+    # Demo-modus (D3): stateløs 1-klikks rolleinnlogging uten Keycloak/Entra. Aldri i produksjon!
+    demo_modus: bool = False
+    # Mappe for demo-landingssiden (/demo/) og nettleser-regnearket (/demo/ark/). Kun aktiv i demo-modus.
+    demo_mappe: Path | None = None
 
     # Admin-web (fase 3): de bygde filene og påloggingen i nettleseren. Mappen settes i API-bildet.
     admin_mappe: Path | None = None
@@ -186,9 +191,18 @@ class Innstillinger(BaseSettings):
     @field_validator("admin_palogging")
     @classmethod
     def _gyldig_palogging(cls, v: str) -> str:
-        if v not in ("keycloak", "entra"):
-            raise ValueError("må være keycloak eller entra")
+        if v not in ("keycloak", "entra", "demo"):
+            raise ValueError("må være keycloak, entra eller demo")
         return v
+
+    @model_validator(mode="after")
+    def _demo_aldri_med_entra(self) -> Innstillinger:
+        if self.demo_modus:
+            if self.admin_palogging == "entra" or "login.microsoftonline.com" in self.oidc_issuer.lower():
+                raise ValueError("DATASHEET_DEMO_MODUS kan aldri brukes sammen med Entra ID")
+        elif self.admin_palogging == "demo":
+            raise ValueError("DATASHEET_ADMIN_PALOGGING=demo krever DATASHEET_DEMO_MODUS=1")
+        return self
 
     @property
     def arbeidstid_fra_til(self) -> tuple[time, time]:

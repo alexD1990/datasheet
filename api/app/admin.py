@@ -13,19 +13,21 @@ from collections import Counter
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Path, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from . import katalog
+from . import katalog, skjema_utforsker
 from .config import Innstillinger
 from .katalog import KatalogFeil, ParameterDef
-from .kjoring import Kjoremotor
+from .kjoring import Kjoremotor, Koblingslager
+from .koblinger import KoblingsFeil, Tidsavbrudd
 from .nokkeltyper import NOKKELTYPER
 from .palogging import Bruker
 from .roller import AdminLeser, Analytiker, Dataansvarlig
+from .skjema_utforsker import UgyldigSql
 
 log = logging.getLogger("datasheet.admin")
 
@@ -603,3 +605,115 @@ def fjern_tilgang(request: Request, sporring_id: SporringId, ad_gruppe: str, _: 
         return _hent_sporring(conn, sporring_id)
 
     return _utfor(request, gjor)
+
+
+# --- databaseutforsker, syntetisk forhåndsvisning og ad-hoc SQL-test (D4) ---
+
+
+class SqlTestInn(BaseModel):
+    kobling_id: int
+    sql: str = Field(min_length=1, max_length=MAKS_SQL)
+    parametre: dict[str, Any] = Field(default_factory=dict)
+
+
+def _kobling_rad(request: Request, kobling_id: int) -> dict[str, Any]:
+    with request.app.state.metadata.connect() as conn:
+        rad = (
+            conn.execute(
+                text("SELECT id, navn, dialekt, hemmelighet_ref FROM kobling WHERE id = :id"),
+                {"id": kobling_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+    if rad is None:
+        raise HTTPException(404, f"Kobling {kobling_id} finnes ikke")
+    return dict(rad)
+
+
+@admin.get("/koblinger/{kobling_id}/skjema")
+def hent_kobling_skjema(request: Request, kobling_id: int, _: AdminLeser) -> list[dict[str, Any]]:
+    """Returnerer tilgjengelige hovedgrupper (skjemaer), tabeller og kolonner fra information_schema."""
+    rad = _kobling_rad(request, kobling_id)
+    if rad["dialekt"] != "postgres":
+        raise HTTPException(
+            400, f"Skjema-utforsker støtter foreløpig bare PostgreSQL (ikke {rad['dialekt']})"
+        )
+    lager: Koblingslager = request.app.state.koblinger
+    try:
+        kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
+        engine = getattr(kob, "_engine", None)
+        if engine is None:
+            raise HTTPException(500, "Koblingen mangler database-engine")
+        skjemaer = skjema_utforsker.hent_skjemaer(engine)
+    except KoblingsFeil as e:
+        raise HTTPException(502, str(e)) from None
+    return [
+        {
+            "skjema": s.skjema,
+            "beskrivelse": s.beskrivelse,
+            "tabeller": [
+                {
+                    "navn": t.navn,
+                    "type": t.type,
+                    "kolonner": [
+                        {"navn": k.navn, "datatype": k.datatype, "kan_vaere_null": k.kan_vaere_null}
+                        for k in t.kolonner
+                    ],
+                }
+                for t in s.tabeller
+            ],
+        }
+        for s in skjemaer
+    ]
+
+
+@admin.get("/koblinger/{kobling_id}/forhandsvisning")
+def hent_syntetisk_forhandsvisning(
+    request: Request,
+    kobling_id: int,
+    _: AdminLeser,
+    skjema: Annotated[str, Query(min_length=1, max_length=100)],
+    tabell: Annotated[str, Query(min_length=1, max_length=100)],
+) -> dict[str, Any]:
+    """Returnerer syntetisk forhåndsvisning generert kun fra metadata — leser aldri ekte rader."""
+    rad = _kobling_rad(request, kobling_id)
+    if rad["dialekt"] != "postgres":
+        raise HTTPException(400, f"Forhåndsvisning støtter foreløpig bare PostgreSQL (ikke {rad['dialekt']})")
+    lager: Koblingslager = request.app.state.koblinger
+    try:
+        kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
+        engine = getattr(kob, "_engine", None)
+        if engine is None:
+            raise HTTPException(500, "Koblingen mangler database-engine")
+        preview = skjema_utforsker.syntetisk_forhandsvisning(engine, skjema, tabell)
+    except KoblingsFeil as e:
+        raise HTTPException(502, str(e)) from None
+    if preview is None:
+        raise HTTPException(404, f"Fant ikke {skjema}.{tabell}")
+    return preview
+
+
+@admin.post("/sql-test")
+def testkjor_ad_hoc_sql(request: Request, inn: SqlTestInn, _: AdminLeser) -> Any:
+    """Kjører en ad-hoc SELECT/WITH-spørring gjennom sqlglot med lav radgrense for analytiker."""
+    rad = _kobling_rad(request, inn.kobling_id)
+    i: Innstillinger = request.app.state.innstillinger
+    lager: Koblingslager = request.app.state.koblinger
+    try:
+        kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
+        svar = skjema_utforsker.kjor_sql_test(
+            kob,
+            rad["dialekt"],
+            inn.sql,
+            inn.parametre,
+            maks_rader=i.test_maks_rader,
+            tidsavbrudd_s=i.tidsavbrudd_s,
+        )
+    except UgyldigSql as e:
+        raise HTTPException(400, str(e)) from None
+    except Tidsavbrudd as e:
+        raise HTTPException(504, str(e)) from None
+    except KoblingsFeil as e:
+        raise HTTPException(502, str(e)) from None
+    return jsonable_encoder(svar)

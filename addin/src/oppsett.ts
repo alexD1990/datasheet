@@ -20,7 +20,7 @@ export interface EntraOppsett {
 export interface Oppsett {
   /** Adressen til API-et, uten / til slutt, f.eks. https://datasheet.kunde.no */
   api: string;
-  palogging: "keycloak" | "entra";
+  palogging: "keycloak" | "entra" | "demo";
   keycloak?: KeycloakOppsett;
   entra?: EntraOppsett;
   /** Høyst så mange nøkler per kall til /berik. Flere deles i flere kall. */
@@ -53,14 +53,17 @@ export function tolkOppsett(raa: unknown): Oppsett {
   if (typeof raa !== "object" || raa === null) throw new OppsettFeil("oppsettet er ikke et objekt");
   const o = raa as Record<string, unknown>;
   const palogging = o.palogging;
-  if (palogging !== "keycloak" && palogging !== "entra") {
-    throw new OppsettFeil("palogging må være keycloak eller entra");
+  if (palogging !== "keycloak" && palogging !== "entra" && palogging !== "demo") {
+    throw new OppsettFeil("palogging må være keycloak, entra eller demo");
   }
   const maks = o.maksNoklerPerKall ?? 5000;
   if (typeof maks !== "number" || !Number.isInteger(maks) || maks < 1) {
     throw new OppsettFeil("maksNoklerPerKall må være et positivt heltall");
   }
   const oppsett: Oppsett = { api: adresse(o.api, "api"), palogging, maksNoklerPerKall: maks };
+  if (palogging === "demo") {
+    return oppsett;
+  }
   if (palogging === "keycloak") {
     const k = (o.keycloak ?? {}) as Record<string, unknown>;
     oppsett.keycloak = {

@@ -19,10 +19,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import adminweb, katalog
+from . import adminweb, demoweb, katalog
 from .admin import admin
 from .avvik import Avviksregler
 from .config import Innstillinger
+from .demo_auth import DemoUtsteder, demo_ruter
 from .kjoring import Avvist, Kjoremotor, Koblingslager, Svar
 from .nokkeltyper import NOKKELTYPER
 from .palogging import Bruker, Nokkelsett, Tokenkontroll, hent_bruker
@@ -202,10 +203,15 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.state.metadata = create_engine(
         i.metadata_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
     )
-    app.state.tokenkontroll = Tokenkontroll(
-        i,
-        Nokkelsett(jwks_url=i.oidc_jwks_url, jwks_fil=i.oidc_jwks_fil, levetid_s=i.oidc_nokkel_levetid_s),
-    )
+    if i.demo_modus:
+        demo_utsteder = DemoUtsteder(utsteder=i.oidc_issuer, publikum=i.oidc_audience)
+        app.state.demo_utsteder = demo_utsteder
+        nokkelsett = Nokkelsett(statisk_jwks=demo_utsteder.jwks())
+    else:
+        nokkelsett = Nokkelsett(
+            jwks_url=i.oidc_jwks_url, jwks_fil=i.oidc_jwks_fil, levetid_s=i.oidc_nokkel_levetid_s
+        )
+    app.state.tokenkontroll = Tokenkontroll(i, nokkelsett)
     app.state.innstillinger = i
     app.state.koblinger = Koblingslager()
     app.state.kjoremotor = Kjoremotor(i, app.state.metadata, app.state.koblinger)
@@ -224,5 +230,8 @@ def lag_app(innstillinger: Innstillinger | None = None) -> FastAPI:
     app.include_router(v1)
     app.include_router(admin)
     app.include_router(styring)
+    if i.demo_modus:
+        app.include_router(demo_ruter)
     adminweb.monter(app, i)
+    demoweb.monter(app, i)
     return app

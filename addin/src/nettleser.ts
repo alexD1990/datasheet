@@ -54,14 +54,40 @@ function tegn(): void {
 
 let anker: { rad: number; kolonne: number } | null = null;
 
-function oppsettBok(): void {
+const DEMO_EKSEMPLER: Record<string, { tittel: string; rader: Celleverdi[][] }> = {
+  bilverksted: {
+    tittel: "Bilverksted (regnr)",
+    rader: [["Regnr"], ["EL90123"], ["AB12345"], ["EV44210"], ["DN77801"], ["SU30912"]],
+  },
+  nettbutikk_kunde: {
+    tittel: "Nettbutikk (kundenr)",
+    rader: [["Kundenr"], ["K-100001"], ["K-100002"], ["K-100003"], ["K-100004"], ["K-100006"]],
+  },
+  nettbutikk_vare: {
+    tittel: "Nettbutikk (varenr)",
+    rader: [["Varenr"], ["SKU-1001"], ["SKU-1002"], ["SKU-1003"], ["SKU-1004"], ["SKU-1006"]],
+  },
+};
+
+function oppsettBok(kjorHoyreklikk: () => void, demoModus: boolean): void {
   if (!bok) return;
+  const demoKnapper = demoModus
+    ? `<div class="bokverktoy" style="margin-bottom:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+        <a href="/demo/" style="margin-right:auto;font-weight:600;">← Tilbake til demo-forsiden</a>
+        <span>Eksempelark:</span>
+        ${Object.entries(DEMO_EKSEMPLER)
+          .map(([id, e]) => `<button type="button" data-eksempel="${id}">${e.tittel}</button>`)
+          .join("")}
+      </div>`
+    : "";
   bok.innerHTML = `
+    ${demoKnapper}
     <div class="bokverktoy">
       <label for="markert">Markering</label>
       <input id="markert" size="10" aria-describedby="markert-hint">
       <button type="button" id="marker">Marker</button>
-      <small id="markert-hint">F.eks. A1:A6. Du kan også klikke og shift-klikke i arket.</small>
+      <button type="button" id="berik-knapp">Berik markering</button>
+      <small id="markert-hint">F.eks. A1:A6. Klikk/shift-klikk for å markere, dobbeltklikk for å redigere, høyreklikk for «Berik kolonne».</small>
     </div>
     <details class="fyll">
       <summary>Lim inn verdier</summary>
@@ -69,9 +95,68 @@ function oppsettBok(): void {
       <textarea id="fyll-tekst" rows="6"></textarea>
       <button type="button" id="fyll">Skriv i arket</button>
     </details>
-    <div class="bokinnhold"></div>`;
+    <div class="bokinnhold"></div>
+    <div id="hoyreklikk-meny" role="menu" hidden style="position:fixed;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,0.16);padding:4px;min-width:170px;">
+      <button type="button" role="menuitem" id="meny-berik" style="display:block;width:100%;text-align:left;padding:6px 10px;border:0;background:transparent;cursor:pointer;font-weight:600;">Berik kolonne</button>
+      <button type="button" role="menuitem" id="meny-tom" style="display:block;width:100%;text-align:left;padding:6px 10px;border:0;background:transparent;cursor:pointer;">Tøm markert celle</button>
+    </div>`;
+  const meny = document.getElementById("hoyreklikk-meny");
+  const skjulMeny = (): void => {
+    if (meny) meny.hidden = true;
+  };
+  document.addEventListener("click", skjulMeny);
+  bok.addEventListener("contextmenu", (e) => {
+    const celle = (e.target as HTMLElement).closest<HTMLElement>("[data-celle]");
+    if (!celle?.dataset.celle || !meny) return;
+    e.preventDefault();
+    const { rad, kolonne } = tolkAdresse(celle.dataset.celle);
+    const m = excel.markering;
+    const inne =
+      m.ark === excel.aktivt &&
+      rad >= m.rad &&
+      rad < m.rad + m.rader &&
+      kolonne >= m.kolonne &&
+      kolonne < m.kolonne + m.kolonner;
+    if (!inne) {
+      anker = { rad, kolonne };
+      excel.marker({ ark: excel.aktivt, rad, kolonne, rader: 1, kolonner: 1 });
+    }
+    meny.style.left = `${String((e as MouseEvent).clientX)}px`;
+    meny.style.top = `${String((e as MouseEvent).clientY)}px`;
+    meny.hidden = false;
+  });
+  document.getElementById("meny-berik")?.addEventListener("click", () => {
+    skjulMeny();
+    kjorHoyreklikk();
+  });
+  document.getElementById("berik-knapp")?.addEventListener("click", () => {
+    kjorHoyreklikk();
+  });
+  document.getElementById("meny-tom")?.addEventListener("click", () => {
+    skjulMeny();
+    excel.fyll(excel.aktivt, excel.markering.rad, excel.markering.kolonne, [[null]]);
+  });
+  bok.addEventListener("dblclick", (e) => {
+    const celle = (e.target as HTMLElement).closest<HTMLElement>("[data-celle]");
+    if (!celle?.dataset.celle) return;
+    const { rad, kolonne } = tolkAdresse(celle.dataset.celle);
+    const na = excel.finnArk(excel.aktivt).vist(rad, kolonne);
+    const ny = window.prompt(`Rediger celle ${celle.dataset.celle}:`, na);
+    if (ny !== null) {
+      excel.fyll(excel.aktivt, rad, kolonne, [[tolkCelle(ny)]]);
+    }
+  });
   bok.addEventListener("click", (e) => {
     const mal = e.target as HTMLElement;
+    const eks = mal.closest<HTMLElement>("[data-eksempel]");
+    if (eks?.dataset.eksempel) {
+      const valgt = DEMO_EKSEMPLER[eks.dataset.eksempel];
+      if (valgt) {
+        excel.fyll(excel.aktivt, 0, 0, valgt.rader);
+        excel.marker({ ark: excel.aktivt, rad: 0, kolonne: 0, rader: valgt.rader.length, kolonner: 1 });
+      }
+      return;
+    }
     const fane = mal.closest<HTMLElement>("[data-ark]");
     if (fane?.dataset.ark) {
       void excel.aktiverArk(decodeURIComponent(fane.dataset.ark));
@@ -107,15 +192,29 @@ function oppsettBok(): void {
 
 async function start(): Promise<void> {
   if (!rute) return;
-  oppsettBok();
+  let oppgaverute: Oppgaverute | null = null;
+  const kjorHoyreklikk = (): void => {
+    const aktiv = oppgaverute;
+    if (!aktiv) return;
+    void kjorBerik(() => Promise.resolve(aktiv), () => Promise.resolve());
+  };
   try {
     const oppsett = await hentOppsett();
+    const demoModus = oppsett.palogging === "demo";
+    oppsettBok(kjorHoyreklikk, demoModus);
+    const bil = DEMO_EKSEMPLER.bilverksted;
+    if (demoModus && bil) {
+      excel.fyll(excel.aktivt, 0, 0, bil.rader);
+      excel.marker({ ark: excel.aktivt, rad: 0, kolonne: 0, rader: bil.rader.length, kolonner: 1 });
+    }
     const tilbake = new URL("palogging.html", window.location.href).toString();
-    const oppgaverute = new Oppgaverute(rute, { excel, palogging: lagPalogging(oppsett, sprettopp, tilbake), oppsett, lager: window.sessionStorage });
-    await oppgaverute.start();
+    const nyRute = new Oppgaverute(rute, { excel, palogging: lagPalogging(oppsett, sprettopp, tilbake), oppsett, lager: window.sessionStorage });
+    oppgaverute = nyRute;
+    await nyRute.start();
     // Samme kode som høyreklikkmenyen i Excel kjører (src/meny.ts); i nettleseren er ruten alltid åpen.
-    (window as unknown as { datasheetMeny: () => Promise<void> }).datasheetMeny = () => kjorBerik(() => Promise.resolve(oppgaverute), () => Promise.resolve());
+    (window as unknown as { datasheetMeny: () => Promise<void> }).datasheetMeny = () => kjorBerik(() => Promise.resolve(nyRute), () => Promise.resolve());
   } catch (e) {
+    oppsettBok(kjorHoyreklikk, false);
     rute.textContent = `Tillegget kunne ikke starte: ${e instanceof Error ? e.message : String(e)}`;
   }
 }

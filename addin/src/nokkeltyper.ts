@@ -2,19 +2,25 @@
 // api/app/nokkeltyper.py, så tillegget kan gjenkjenne typen i en markering. Serveren har det siste
 // ordet om hva som er gyldig.
 
-export type Nokkeltype = "fnr" | "orgnr" | "kontonr";
-export const NOKKELTYPER: readonly Nokkeltype[] = ["fnr", "orgnr", "kontonr"];
+export type Nokkeltype = "fnr" | "orgnr" | "kontonr" | "regnr" | "kundenr" | "varenr";
+export const NOKKELTYPER: readonly Nokkeltype[] = ["fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"];
 
 export const NOKKELNAVN: Record<Nokkeltype, string> = {
   fnr: "fødselsnumre",
   orgnr: "organisasjonsnumre",
   kontonr: "kontonumre",
+  regnr: "kjennemerker",
+  kundenr: "kundenumre",
+  varenr: "varenumre",
 };
 
 export const NOKKELNAVN_ENTALL: Record<Nokkeltype, string> = {
   fnr: "fødselsnummer",
   orgnr: "organisasjonsnummer",
   kontonr: "kontonummer",
+  regnr: "kjennemerke",
+  kundenr: "kundenummer",
+  varenr: "varenummer",
 };
 
 const KONTO_VEKTER = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -87,10 +93,33 @@ export function normaliserKontonr(verdi: unknown): string {
   return k;
 }
 
+export function normaliserRegnr(verdi: unknown): string {
+  const k = somTekst(verdi).toUpperCase().replace(SKILLETEGN, "");
+  if (!/^[A-Z]{2}\d{5}$/.test(k)) throw new UgyldigNokkel("må ha 2 bokstaver og 5 sifre (f.eks. AB12345)");
+  return k;
+}
+
+export function normaliserKundenr(verdi: unknown): string {
+  const t = somTekst(verdi).toUpperCase().replace(/\s+/g, "");
+  const m = /^K-?(\d{5,8})$/.exec(t);
+  if (!m) throw new UgyldigNokkel("må være på formen K-100001");
+  return `K-${m[1]}`;
+}
+
+export function normaliserVarenr(verdi: unknown): string {
+  const t = somTekst(verdi).toUpperCase().replace(/\s+/g, "");
+  const m = /^SKU-?(\d{4,8})$/.exec(t);
+  if (!m) throw new UgyldigNokkel("må være på formen SKU-1001");
+  return `SKU-${m[1]}`;
+}
+
 const NORMALISERING: Record<Nokkeltype, (v: unknown) => string> = {
   fnr: normaliserFnr,
   orgnr: normaliserOrgnr,
   kontonr: normaliserKontonr,
+  regnr: normaliserRegnr,
+  kundenr: normaliserKundenr,
+  varenr: normaliserVarenr,
 };
 
 export function normaliser(type: Nokkeltype, verdi: unknown): string {

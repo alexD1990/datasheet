@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Datasheet – Interaktiv Demo</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: #e2e8f0;
+      --accent: #0f4c81;
+      --accent-hover: #0a365c;
+      --soft: #eff6ff;
+      --ok: #047857;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #0f4c81 100%);
+      color: #fff;
+      padding: 3.5rem 1.5rem 3rem;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.16);
+      color: #e0f2fe;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    h1 { font-size: clamp(2rem, 4vw, 3rem); margin: 0.75rem 0 0.75rem; line-height: 1.15; }
+    .lead { font-size: 1.15rem; color: #dbeafe; max-width: 68ch; margin: 0; }
+    main { padding: 2.5rem 1.5rem 4rem; }
+    h2 { font-size: 1.5rem; margin: 0 0 0.5rem; }
+    .sub { color: var(--muted); margin: 0 0 1.5rem; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+    }
+    .role-card {
+      border-top: 4px solid var(--accent);
+    }
+    .role-card h3 { margin: 0.25rem 0 0.5rem; font-size: 1.25rem; }
+    .role-tag {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+    .role-card ul { padding-left: 1.2rem; color: var(--muted); margin: 0.75rem 0 1.5rem; flex: 1; }
+    .role-card li { margin-bottom: 0.35rem; }
+    .btn {
+      display: inline-block;
+      text-align: center;
+      text-decoration: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      padding: 0.75rem 1.1rem;
+      border-radius: 8px;
+      transition: background 0.15s ease;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .diagram {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin: 2.25rem 0;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .step {
+      background: var(--soft);
+      border-radius: 10px;
+      padding: 1rem 1.15rem;
+    }
+    .step strong { display: block; margin-bottom: 0.25rem; color: var(--accent); }
+    .industries {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 1rem;
+    }
+    .pill {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.35rem 0.85rem;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 1.5rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <span class="badge">Interaktiv demo · Ingen innlogging eller Excel-lisens kreves</span>
+      <h1>Svar fra datavarehuset — rett i Excel, med full kontroll</h1>
+      <p class="lead">
+        Datasheet lar saksbehandlere merke en kolonne i Excel, høyreklikke og berike listen med godkjente data —
+        helt uten SQL og uten egen databasetilgang. Analytikere skriver spørringene én gang, dataansvarlige
+        godkjenner, og hver kjøring logges med formål.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="velg-rolle">
+      <h2 id="velg-rolle">Prøv Datasheet nå — velg en rolle</h2>
+      <p class="sub">Klikk på rollen du vil utforske. Alle data i demoen er 100 % syntetiske.</p>
+
+      <div class="grid-3">
+        <article class="card role-card">
+          <span class="role-tag">Rolle 1 · Regneark</span>
+          <h3>Saksbehandler</h3>
+          <p>Får kun opp regnearket — akkurat slik saksbehandlere jobber i Excel.</p>
+          <ul>
+            <li>Ferdige eksempelark (bilnumre, kundenumre, varenumre m.m.)</li>
+            <li>Marker en kolonne, høyreklikk og velg <strong>Berik kolonne</strong></li>
+            <li>Automatisk gjenkjenning av nøkkeltype og validering</li>
+            <li>Ingen SQL og ingen tilgang til databasen</li>
+          </ul>
+          <a class="btn" href="/demo/ark/nettleser.html?demo_rolle=saksbehandler">Logg inn som Saksbehandler</a>
+        </article>
+
+        <article class="card role-card">
+          <span class="role-tag">Rolle 2 · SQL &amp; Databaser</span>
+          <h3>Analytiker</h3>
+          <p>Utforsker bransjedatabaser, tester SQL og sender spørringer til godkjenning.</p>
+          <ul>
+            <li>Åpne databaser per bransje og se alle tabeller og kolonner</li>
+            <li><strong>Syntetisk forhåndsvisning</strong> av tabeller uten å lese ekte rader</li>
+            <li>Live SQL-testkjøring kontrollert av <code>sqlglot</code></li>
+            <li>Lag utkast og send til godkjenning (fireøyneprinsippet)</li>
+          </ul>
+          <a class="btn" href="/admin/?demo_rolle=analytiker#/databaser">Logg inn som Analytiker</a>
+        </article>
+
+        <article class="card role-card">
+          <span class="role-tag">Rolle 3 · Full tilgang</span>
+          <h3>Admin / Dataansvarlig</h3>
+          <p>Full oversikt over databaser, godkjenning, tilganger og revisjonsspor.</p>
+          <ul>
+            <li>Søk i alle databaser og godkjenn/avvis spørringer</li>
+            <li>Gi og fjern gruppetilganger, radgrenser og formålskrav</li>
+            <li>Søk og eksporter revisjonsloggen med hash-kjedeverifisering</li>
+            <li>Følg opp avvik, overvåkede nøkler og bruksstatistikk</li>
+          </ul>
+          <a class="btn" href="/admin/?demo_rolle=admin#/sporringer">Logg inn som Admin</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="diagram" aria-labelledby="slik-virker-det">
+      <h2 id="slik-virker-det">Slik henger Datasheet sammen</h2>
+      <p class="sub">
+        API-et står i kundens egen sikre sone ved siden av datavarehuset. Databasekoblingen forlater aldri sonen.
+      </p>
+
+      <svg viewBox="0 0 920 170" width="100%" role="img" aria-label="Flytdiagram: Excel-tillegg sender kun godkjent spørring til Datasheet API i sikker sone, som leser fra datavarehuset og logger i revisjonsloggen">
+        <defs>
+          <marker id="pil" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f4c81" />
+          </marker>
+        </defs>
+        <rect x="10" y="30" width="210" height="105" rx="12" fill="#eff6ff" stroke="#0f4c81" stroke-width="2" />
+        <text x="115" y="65" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Excel på laptop</text>
+        <text x="115" y="90" text-anchor="middle" font-size="12" fill="#475569">Marker kolonne → Høyreklikk</text>
+        <text x="115" y="110" text-anchor="middle" font-size="12" fill="#475569">→ Velg godkjent berikelse</text>
+
+        <line x1="220" y1="82" x2="310" y2="82" stroke="#0f4c81" stroke-width="2.5" marker-end="url(#pil)" />
+        <text x="265" y="70" text-anchor="middle" font-size="11" fill="#0f4c81">Nøkler + formål</text>
+
+        <rect x="315" y="18" width="275" height="130" rx="12" fill="#ffffff" stroke="#0f4c81" stroke-width="2.5" />
+        <text x="452" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#0f4c81">Datasheet API (sikker sone)</text>
+        <text x="452" y="74" text-anchor="middle" font-size="12" fill="#334155">1. Sjekker gruppe &amp; godkjent spørring</text>
+        <text x="452" y="95" text-anchor="middle" font-size="12" fill="#334155">2. SQL-kontroll (kun én SELECT)</text>
+        <text x="452" y="116" text-anchor="middle" font-size="12" fill="#334155">3. Logger i hash-kjedet revisjonslogg</text>
+
+        <line x1="590" y1="82" x2="680" y2="82" stroke="#0f4c81" stroke-width="2.5" marker-end="url(#pil)" />
+        <text x="635" y="70" text-anchor="middle" font-size="11" fill="#0f4c81">Lesekonto</text>
+
+        <rect x="685" y="30" width="225" height="105" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="2" />
+        <text x="797" y="65" text-anchor="middle" font-size="15" font-weight="700" fill="#064e3b">Datavarehus</text>
+        <text x="797" y="90" text-anchor="middle" font-size="12" fill="#065f46">Kun lesetilgang til godkjente</text>
+        <text x="797" y="110" text-anchor="middle" font-size="12" fill="#065f46">views (Postgres / Databricks)</text>
+      </svg>
+
+      <div class="steps">
+        <div class="step">
+          <strong>1. Tilgang til spørring, ikke tabell</strong>
+          Saksbehandler får aldri databasetilgang — kun svar fra forhåndsgodkjente spørringer.
+        </div>
+        <div class="step">
+          <strong>2. Fireøyneprinsippet</strong>
+          Analytiker skriver spørringen; dataansvarlig godkjenner og styrer hvilke grupper som får tilgang.
+        </div>
+        <div class="step">
+          <strong>3. Sporbarhet uten datalagring</strong>
+          Hver kjøring logges i en manipulasjonssikker hash-kjede med bruker, tid og formål — aldri resultatdata.
+        </div>
+      </div>
+
+      <div class="industries" aria-label="Bransjedatabaser i demoen">
+        <span class="pill">Offentlig / AML (fnr, orgnr, nettverkssøk)</span>
+        <span class="pill">Bilverksted (regnr, service, skadesaker)</span>
+        <span class="pill">Nettbutikk (kundenr, varenr, ordre)</span>
+        <span class="pill">Bank og kreditt (engasjement, risiko)</span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Datasheet Demo · Selvhostet, 100 % syntetiske data · Samme kjerne som produksjonsversjonen
+  </footer>
+</body>
+</html>

@@ -4,8 +4,8 @@ import { HENDELSESNAVN, STATUSNAVN, antall, brukernavn, erstatt, h, navnOgId, ti
 import { forsok, type Kontekst } from "../kontekst";
 import { lagSqlEditor, parameternavn } from "../sql-editor";
 
-const PARAMETERTYPER = ["tekst", "tall", "dato", "fnr", "orgnr", "kontonr"] as const;
-const NOKKELTYPER = ["fnr", "orgnr", "kontonr"] as const;
+const PARAMETERTYPER = ["tekst", "tall", "dato", "fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"] as const;
+const NOKKELTYPER = ["fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"] as const;
 const DATAKLASSER = ["intern", "personopplysninger"];
 
 // --- skjema for en versjon ---

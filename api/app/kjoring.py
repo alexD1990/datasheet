@@ -103,12 +103,15 @@ class Koblingslager:
         self._koblinger: dict[tuple[str, str], Kobling] = {}
         self._las = threading.Lock()
 
-    def hent(self, versjon: Versjon) -> Kobling:
-        nokkel = (versjon.dialekt, versjon.hemmelighet_ref)
+    def hent_fra_ref(self, dialekt: str, hemmelighet_ref: str) -> Kobling:
+        nokkel = (dialekt, hemmelighet_ref)
         with self._las:
             if nokkel not in self._koblinger:
                 self._koblinger[nokkel] = lag_kobling(*nokkel)
             return self._koblinger[nokkel]
+
+    def hent(self, versjon: Versjon) -> Kobling:
+        return self.hent_fra_ref(versjon.dialekt, versjon.hemmelighet_ref)
 
     def lukk(self) -> None:
         with self._las:

@@ -1,0 +1,31 @@
+# Selvstendig Datasheet-demo (D1–D6):
+#   docker compose -p datasheet-demo -f deploy/docker-compose.yml -f deploy/demo.yml up -d --build --wait
+#
+# Kjører helt uten Keycloak, uten Entra ID / Microsoft-kontoer og uten Excel-lisens!
+# Åpne http://localhost:8000/demo/ (eller bak reverse proxy på en offentlig demo-URL).
+#
+# - Landingsside med 3 rollekort på /demo/
+# - Saksbehandler: nettleser-regneark på /demo/ark/nettleser.html?demo_rolle=saksbehandler
+# - Analytiker: databaseutforsker + syntetisk preview + live SQL-test på /admin/?demo_rolle=analytiker#/databaser
+# - Admin: full tilgang på /admin/?demo_rolle=admin#/sporringer
+
+services:
+  demosporringer:
+    environment:
+      DATASHEET_DEMO_MODUS: "1"
+      DATASHEET_OIDC_ISSUER: https://demo.datasheet.local
+
+  api:
+    build:
+      dockerfile: deploy/Dockerfile.demo
+    environment:
+      DATASHEET_DEMO_MODUS: "1"
+      DATASHEET_DEMO_MAPPE: /srv/demo
+      DATASHEET_ADMIN_PALOGGING: demo
+      DATASHEET_OIDC_ISSUER: https://demo.datasheet.local
+      DATASHEET_OIDC_JWKS_URL: ""
+      DATASHEET_ANALYTIKER_GRUPPER: analytikere
+      DATASHEET_DATAANSVARLIG_GRUPPER: dataansvarlige
+      DATASHEET_STYRING_GRUPPER: dataansvarlige
+      DATASHEET_TILLATTE_DATAKLASSER: intern,personopplysninger
+      DATASHEET_TEST_MAKS_RADER: "50"

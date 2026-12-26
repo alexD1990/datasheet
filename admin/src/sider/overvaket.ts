@@ -7,7 +7,7 @@ export async function overvaketside(k: Kontekst, el: HTMLElement): Promise<void>
   const lister = await k.api.get<OvervaketListe[]>("/styring/overvakede-nokler");
   const last = (): Promise<void> => overvaketside(k, el);
   const liste = h("input", { name: "liste", required: true, placeholder: "F.eks. Ansatte", "aria-label": "Liste" });
-  const type = h("select", { name: "nokkeltype", "aria-label": "Nøkkeltype" }, ["fnr", "orgnr", "kontonr"].map((t) => h("option", { value: t }, t)));
+  const type = h("select", { name: "nokkeltype", "aria-label": "Nøkkeltype" }, ["fnr", "orgnr", "kontonr", "regnr", "kundenr", "varenr"].map((t) => h("option", { value: t }, t)));
   const nokler = h("textarea", { name: "nokler", rows: "6", required: true, placeholder: "Én nøkkel per linje", "aria-label": "Nøkler" });
   const form = h("form", { class: "kort" },
     h("h2", {}, "Legg til nøkler"),

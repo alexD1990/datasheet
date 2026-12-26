@@ -68,21 +68,25 @@ class Nokkelsett:
         levetid_s: int = 3600,
         klient: httpx.Client | None = None,
         klokke: Callable[[], float] = time.monotonic,
+        statisk_jwks: dict[str, Any] | None = None,
     ) -> None:
-        if not jwks_url and not jwks_fil:
+        if not jwks_url and not jwks_fil and statisk_jwks is None:
             raise ValueError("Sett DATASHEET_OIDC_JWKS_URL eller DATASHEET_OIDC_JWKS_FIL")
         self._url = jwks_url
         self._fil = jwks_fil
+        self._statisk = statisk_jwks is not None
         self._levetid_s = levetid_s
         self._klient = klient
         self._klokke = klokke
         self._las = threading.Lock()  # vokter feltene under; holdes aldri under HTTP-kall
         self._hent_las = threading.Lock()  # bare én henting om gangen
-        self._nokler: dict[str, jwt.PyJWK] = {}
+        self._nokler: dict[str, jwt.PyJWK] = _tolk_jwks(statisk_jwks) if statisk_jwks is not None else {}
         self._hentet: float | None = None
         self._fil_mtime: float | None = None
 
     def nokkel(self, kid: str) -> jwt.PyJWK:
+        if self._statisk:
+            return self._finn(kid)
         if self._fil:
             with self._las:
                 self._les_fil_ved_endring()
