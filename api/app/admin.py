@@ -642,10 +642,7 @@ def hent_kobling_skjema(request: Request, kobling_id: int, _: AdminLeser) -> lis
     lager: Koblingslager = request.app.state.koblinger
     try:
         kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
-        engine = getattr(kob, "_engine", None)
-        if engine is None:
-            raise HTTPException(500, "Koblingen mangler database-engine")
-        skjemaer = skjema_utforsker.hent_skjemaer(engine)
+        skjemaer = skjema_utforsker.hent_skjemaer(kob.engine)
     except KoblingsFeil as e:
         raise HTTPException(502, str(e)) from None
     return [
@@ -683,10 +680,7 @@ def hent_syntetisk_forhandsvisning(
     lager: Koblingslager = request.app.state.koblinger
     try:
         kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
-        engine = getattr(kob, "_engine", None)
-        if engine is None:
-            raise HTTPException(500, "Koblingen mangler database-engine")
-        preview = skjema_utforsker.syntetisk_forhandsvisning(engine, skjema, tabell)
+        preview = skjema_utforsker.syntetisk_forhandsvisning(kob.engine, skjema, tabell)
     except KoblingsFeil as e:
         raise HTTPException(502, str(e)) from None
     if preview is None:
