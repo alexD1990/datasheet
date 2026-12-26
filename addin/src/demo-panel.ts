@@ -339,38 +339,53 @@ export class DemoBerikPanel {
       }
 
       const filtrerteRader = koblet.rader.map((rad) => valgteIndekser.map((i) => rad[i] ?? null));
+      const valgteNavn = valgteIndekser.map((i) => koblet.kolonner[i] ?? "");
       const antallKol = valgteIndekser.length;
 
-      // Skriv direkte på m.rad (koble() returnerer alltid 1 rad per markert celle, med eller uten overskrift).
-      await this.d.excel.skrivBolk(
-        m.ark,
-        m.rad,
-        m.kolonne + 1,
-        filtrerteRader,
-        Array.from({ length: antallKol }, () => "standard"),
-      );
-
-      // Hvis brukeren markerte fra rad 2 eller lenger ned uten overskrift, og overskriftsraden over er tom,
-      // fyll inn kolonneoverskriftene i rad 0 så svaret blir lett å lese.
       if (!analyse.overskrift && m.rad > 0) {
-        const over = await this.d.excel.lesOmrade({
+        // Sjekk eksisterende kolonneoverskrifter i rad 0 til høyre for nøkkelkolonnen,
+        // slik at f.eks. «eier_navn» havner i eksisterende eier_navn-kolonne i stedet for i kolonne B.
+        const maksSok = 24;
+        const rad0 = await this.d.excel.lesOmrade({
           ark: m.ark,
           rad: 0,
           kolonne: m.kolonne + 1,
           rader: 1,
-          kolonner: antallKol,
+          kolonner: maksSok,
         });
-        const alleTomme = (over[0] ?? []).every((v) => v === null || v === "");
-        if (alleTomme) {
-          const overskrifter = valgteIndekser.map((i) => koblet.kolonner[i] ?? "");
-          await this.d.excel.skrivBolk(
-            m.ark,
-            0,
-            m.kolonne + 1,
-            [overskrifter],
-            Array.from({ length: antallKol }, () => "tekst"),
-          );
+        const eksisterende = rad0[0] ?? [];
+        const kolKart = new Map<string, number>();
+        let sisteBrukt = -1;
+        for (let offset = 0; offset < eksisterende.length; offset++) {
+          const v = eksisterende[offset];
+          if (v !== null && v !== undefined && String(v).trim() !== "") {
+            sisteBrukt = offset;
+            kolKart.set(String(v).trim().toLowerCase(), m.kolonne + 1 + offset);
+          }
         }
+        let nesteLedig = m.kolonne + 1 + sisteBrukt + 1;
+
+        for (let kIdx = 0; kIdx < antallKol; kIdx++) {
+          const kolNavn = valgteNavn[kIdx] ?? "";
+          const nokkel = kolNavn.trim().toLowerCase();
+          let malKol = kolKart.get(nokkel);
+          if (malKol === undefined) {
+            malKol = nesteLedig++;
+            kolKart.set(nokkel, malKol);
+            await this.d.excel.skrivBolk(m.ark, 0, malKol, [[kolNavn]], ["tekst"]);
+          }
+          const kolVerdier: Celleverdi[][] = filtrerteRader.map((rad) => [rad[kIdx] ?? null]);
+          await this.d.excel.skrivBolk(m.ark, m.rad, malKol, kolVerdier, ["standard"]);
+        }
+      } else {
+        // Med overskrift (eller markering på rad 0): skriv rett ved siden av nøkkelkolonnen.
+        await this.d.excel.skrivBolk(
+          m.ark,
+          m.rad,
+          m.kolonne + 1,
+          filtrerteRader,
+          Array.from({ length: antallKol }, () => "standard"),
+        );
       }
 
       this.visStatus(
