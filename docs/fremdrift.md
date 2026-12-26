@@ -778,6 +778,8 @@ Valg:
 - V131 – Gratisnivået (Entra ID Free) kan ikke tildele grupper til en app, så `ApplicationGroup` virker ikke. Tokenet har alle sikkerhetsgruppene brukeren er med i. Ingen kodeendring: API-et leser `groups` uansett, og de tre rollegruppene finnes i tokenet. Forskjellen fra en kunde: der kommer bare tildelte grupper med (B10), her også ikke-relaterte, og en bruker i svært mange grupper får `hasgroups` i stedet for listen og avvises med 403 (som skal skje). Står i `deploy/README.md`. Bør bli beslutning: nei
 - V132 – CORS og CSP: ingen kodeendring trengtes. API-et godtar `https://localhost:3000` (står i `DATASHEET_CORS_OPPHAV` i compose; metodene GET og POST og headerne Authorization og Content-Type, som er det tillegget bruker). addin-web åpner `connect-src`, `frame-src` og `form-action` for `https://login.microsoftonline.com` når `DATASHEET_PALOGGING=entra` (lest i `addin/docker/15-datasheet-oppsett.envsh`; mønstrene godtar GUID-en i autoriteten og `api://…`-scopet). Admin-web gjør det samme i `csp()` i `api/app/adminweb.py`, og `test_csp_for_entra` dekker det. Vite i utvikling har ingen CSP. Ikke kjørt mot Entra. Bør bli beslutning: nei
 - V133 – Excel er logget inn med en privat Microsoft-konto, ikke en konto fra tenanten. Da får tillegget ikke token fra Office (Nested App Authentication gir ingenting for en annen konto), og `EntraPalogging` faller tilbake til MSAL-vinduet. Det er ikke ekte single sign-on (B3); det vises først hos en kunde der Excel er logget inn med Entra-kontoen. Redirect-adressen for vinduet er `https://localhost:3000/taskpane.html`, som allerede er registrert. Bør bli beslutning: nei
+- V134 – Innlogging med Entra hang fordi MSAL v5 krever at siden vinduet returnerer til, selv sender svaret videre (`broadcastResponseToMainFrame` fra `@azure/msal-browser/redirect-bridge`). Admin-web og `taskpane.html` startet i stedet hele appen i vinduet (`block_nested_popups`, funnet av Alex 2026-12-26). Begge sidene kjenner nå igjen svaret (`addin/src/palogging/retur.ts`) og sender det videre før noe annet starter. Alternativer: en egen retur-side. Hvorfor ikke: den krever en ny redirect-adresse i Azure hos hver kunde. Bør bli beslutning: nei
+- V135 – Retter V133: MSAL faller ikke selv tilbake til et vindu når Office støtter NAA, men ikke kan gi token. Også `acquireTokenPopup` går da gjennom Office. `EntraPalogging` bytter derfor én gang til en vanlig MSAL-klient, og byttet varer til ruten lastes på nytt. Avbrudd og nettverksfeil gir ikke bytte. Byttet og uventede feil logges i konsollen med feilkode og eventuelt AADSTS-nummer, aldri med melding, brukernavn eller token. Vinduet kan stå åpent i ti minutter (MSAL har ett minutt som standard, for kort for første MFA-oppsett). Bør bli beslutning: nei
 
 ### Det Alex må legge til i Azure
 
@@ -829,7 +831,14 @@ Tenanten er Alex' private Default Directory (Entra ID Free), knyttet til en priv
 - [x] Testbrukere: `sara`, `anders`, `dina`, hver i sin gruppe. Passordene er bare hos Alex. Første innlogging krever nytt passord og MFA
 - [x] Appregistrering «Datasheet API»: single tenant, `api://<klient-id>`, scope `Datasheet.Kjor`, groups-krav (Security groups, Group ID), `requestedAccessTokenVersion: 2`
 - [x] Appregistrering «Datasheet tillegg»: single tenant, SPA med `https://localhost:3000/taskpane.html` og `brk-multihub://localhost:3000`, delegert `Datasheet.Kjor` med admin-samtykke
-- [ ] SPA-adressen `http://localhost:8000/admin/` i «Datasheet tillegg» (for admin-web, V130)
+- [x] SPA-adressen `http://localhost:8000/admin/` i «Datasheet tillegg» (for admin-web, V130; lagt inn 2026-12-26)
+
+### Første prøve mot Entra (2026-12-26)
+
+- CI er grønn på `6902af8` (pytest på Postgres 16 og 17, røyktest, Playwright), altså før rettelsen under.
+- Alex' prøve: compose og de fem demospørringene kom opp. Innlogging feilet i admin-web (V134) og i Excel («Noe gikk galt»; feilkoden er ikke kjent).
+- Rettet (V134, V135). Prøvd i Chromium med ekte MSAL og en etterlignet Entra-tjeneste: før rettelsen hang vinduet på begge sidene, etter den lukkes det og brukeren er innlogget. ruff, pytest, eslint, `tsc`, Vitest og bygg er grønne.
+- **Ikke verifisert:** innlogging mot den ekte tenanten og i Excel etter rettelsen, og Playwright med Keycloak (kjøres i CI).
 
 ### Neste steg (stand ved slutten av 2026-12-11)
 
