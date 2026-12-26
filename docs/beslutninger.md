@@ -185,3 +185,39 @@ Tillegget kan sette inn én overskriftsrad og nye kolonner i brukerens ark, bare
 
 *Hvorfor:* nye kolonner må ha overskrift for å kunne brukes, og brukeren har bygd arket sitt rundt radene; ingenting skal overskrives eller flyttes uten at hun har svart ja.
 
+## B25 – Port 2 deles i to (2026-12-26)
+
+- **2a, teknisk:** innlogging med Entra virker ende til ende (token, `oid`, grupper, roller og logg), prøvd av Alex med testbrukere i en egen tenant.
+- **2b, brukervennlighet:** en person uten SQL-kunnskap, som ikke er Alex og ikke en kollega hos arbeidsgiveren, beriker en liste med fødselsnumre på under ett minutt uten hjelp. Keycloak holder.
+
+2a må være oppfylt før fase 4 bygges videre på `main`. 2b kan gå parallelt med fase 4, men må være oppfylt før piloten. Ekte single sign-on (Excel logget inn med tenantkontoen) prøves først hos piloten (V133).
+
+*Hvorfor:* de to delene tester ulike ting, og Alex har ingen ekte saksbehandler å teste med før arbeidsavtalen er avklart.
+
+*Erstatter* Port 2 i prosjektbeskrivelsen.
+
+## B26 – Perioder og sletting i loggene (2026-12-26)
+
+- **Perioder:** både revisjonsloggen og styringsloggen deles i kalendermåneder. Hver periode avsluttes med et kontrollpunkt (B14), som beholdes når radene slettes.
+- **Lagringstid:** settes av kunden. Uten lagringstid slettes ingenting.
+- **Rettigheter:** en egen databaserolle for vedlikehold kan bare slette hele perioder som er avsluttet og eldre enn lagringstiden. API-ets bruker, `datasheet_api`, kan fortsatt aldri slette eller endre (B9).
+- **Avvik:** avvikene som peker på kjøringer i perioden, slettes sammen med den. Har perioden ubehandlede avvik, stoppes slettingen med en tydelig melding til de er behandlet.
+
+*Hvorfor:* loggen og avvikene er personopplysninger, og DPIA-en krever at de kan slettes (B14). Et ubehandlet avvik skal ikke forsvinne uten at noen har sett på det.
+
+*Endrer* regelen «bare tillegg» i CLAUDE.md og B9 på ett punkt: hele, avsluttede og utløpte perioder kan slettes av vedlikeholdsrollen. Enkeltrader kan fortsatt aldri endres eller slettes.
+
+## B27 – Bytte av nøkkelen til loggene (2026-12-26)
+
+- Nøkkelen til hash-kjedene (B15) byttes bare når en ny periode starter. Hver periode har ID-en til nøkkelen den er skrevet med, aldri selve nøkkelen.
+- Ved nødrotasjon kan en periode avsluttes tidlig, så en ny periode med ny nøkkel starter med en gang.
+- Gamle nøkler beholdes i kundens hemmelighetslager så lenge radene i perioden finnes. Mangler nøkkelen, melder verifiseringen feil; perioden regnes aldri som hel.
+- Listene med overvåkede nøkler må leses inn på nytt etter et bytte (B22).
+
+*Hvorfor:* én nøkkel per periode gjør at eldre perioder kan verifiseres etter et bytte, uten å skrive om noen rader.
+
+## B28 – Hemmeligheter fra monterte filer (2026-12-26)
+
+API-et leser hemmeligheter fra miljøvariabler eller fra filer som kundens plattform monterer fra hemmelighetslageret. API-et har ingen klient for Key Vault eller andre hemmelighetslagre.
+
+*Hvorfor:* API-et åpner ingen nye forbindelser, i tråd med retningsregelen (B2), og samme løsning virker med alle hemmelighetslagre plattformen støtter.
