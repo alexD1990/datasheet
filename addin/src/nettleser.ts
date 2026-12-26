@@ -25,37 +25,6 @@ interface EksempelArk {
 }
 
 const DEMO_EKSEMPLER: Record<string, EksempelArk> = {
-  bilverksted: {
-    tittel: "Bilverksted (regnr)",
-    nokkeltype: "regnr",
-    rader: [["Regnr"], ["EL90123"], ["AB12345"], ["EV44210"], ["DN77801"], ["SU30912"], ["KH55104"]],
-  },
-  person: {
-    tittel: "Person / Offentlig (fnr)",
-    nokkeltype: "fnr",
-    rader: [
-      ["Fødselsnummer"],
-      ["01819639112"],
-      ["01827822651"],
-      ["01848003480"],
-      ["01852361863"],
-      ["01855116355"],
-      ["01859300304"],
-    ],
-  },
-  virksomhet: {
-    tittel: "Virksomhet (orgnr)",
-    nokkeltype: "orgnr",
-    rader: [
-      ["Orgnr"],
-      ["800971462"],
-      ["801624278"],
-      ["801920993"],
-      ["801985033"],
-      ["801990924"],
-      ["802282923"],
-    ],
-  },
   konto: {
     tittel: "Bank / Konto (kontonr)",
     nokkeltype: "kontonr",
@@ -65,9 +34,27 @@ const DEMO_EKSEMPLER: Record<string, EksempelArk> = {
       ["96010170564"],
       ["96010209177"],
       ["96010229194"],
-      ["96010427115"],
       ["96010435525"],
+      ["96010468423"],
     ],
+  },
+  person: {
+    tittel: "Person (fnr)",
+    nokkeltype: "fnr",
+    rader: [
+      ["Fødselsnummer"],
+      ["05875234589"],
+      ["15837804806"],
+      ["26908105337"],
+      ["21919207059"],
+      ["27818206637"],
+      ["15868747215"],
+    ],
+  },
+  bilverksted: {
+    tittel: "Bilverksted (regnr)",
+    nokkeltype: "regnr",
+    rader: [["Regnr"], ["EL90123"], ["AB12345"], ["EV44210"], ["DN77801"], ["SU30912"], ["KH55104"]],
   },
   nettbutikk_kunde: {
     tittel: "Nettbutikk – Kunder (kundenr)",
@@ -496,11 +483,11 @@ async function start(): Promise<void> {
           panel.settNokkeltype(nokkeltype);
         },
       );
-      const bil = DEMO_EKSEMPLER.bilverksted;
-      if (bil) {
-        excel.fyll(excel.aktivt, 0, 0, bil.rader);
+      const startArk = DEMO_EKSEMPLER.konto;
+      if (startArk) {
+        excel.fyll(excel.aktivt, 0, 0, startArk.rader);
         anker = { rad: 0, kolonne: 0 };
-        excel.marker({ ark: excel.aktivt, rad: 0, kolonne: 0, rader: bil.rader.length, kolonner: 1 });
+        excel.marker({ ark: excel.aktivt, rad: 0, kolonne: 0, rader: startArk.rader.length, kolonner: 1 });
       }
       await panel.start();
       (window as unknown as { datasheetMeny: () => Promise<void> }).datasheetMeny = () => panel.kjorBerikelse();

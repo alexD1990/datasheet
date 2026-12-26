@@ -150,29 +150,45 @@ SPORRINGER: list[dict] = [
 # Demo-modus (D2): ekstra bransjespørringer som publiseres når DATASHEET_DEMO_MODUS=1.
 BRANSJE_SPORRINGER: list[dict[str, object]] = [
     {
-        "navn": "Nettverkskoblinger fra fødselsnummer",
-        "beskrivelse": "Finner koblinger via felles styreverv/eierskap og familie for en liste med fødselsnumre.",
-        "domene": "Offentlig / AML",
+        "navn": "Personinfo og relasjoner fra fødselsnummer",
+        "beskrivelse": "Generell personinfo (navn, adresse, sivilstatus) samt familierelasjoner (barn, foreldre, søsken, ektefelle).",
+        "domene": "Person",
         "dataklasse": "personopplysninger",
         "inn_nokkeltype": "fnr",
         "sql": (
-            "SELECT fnr AS nokkel, koblingstype, relasjon_detalj, koblet_navn, via_orgnr\n"
-            "FROM offentlig.nettverk_kobling\n"
-            "WHERE fnr = ANY(:nokler)\n"
-            "ORDER BY fnr, koblingstype"
+            "SELECT fnr AS nokkel, fornavn, etternavn, fodselsdato, adresse, postnr, poststed, "
+            "sivilstatus, relasjoner\n"
+            "FROM offentlig.person_profil\n"
+            "WHERE fnr = ANY(:nokler)"
         ),
         "parametere": [],
-        "krever_formaal": True,
+        "krever_formaal": False,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Kontoeier og disponent fra kontonummer",
+        "beskrivelse": "Hvem som eier kontoen, disponent (med fødselsnummer for videre søk), bank, kontotype og status.",
+        "domene": "Bank og konto",
+        "dataklasse": "personopplysninger",
+        "inn_nokkeltype": "kontonr",
+        "sql": (
+            "SELECT kontonummer AS nokkel, eier_navn, eier_fnr, disponent_navn, disponent_fnr, "
+            "bank, kontotype, opprettet, status\n"
+            "FROM bank_kreditt.konto_detalj\n"
+            "WHERE kontonummer = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
         "maks_rader": 2000,
     },
     {
         "navn": "Kjøretøy fra kjennemerke",
-        "beskrivelse": "Merke, modell, årsmodell, drivstoff, EU-frist, siste km-stand og eier for bilnumre.",
+        "beskrivelse": "Merke, modell, årsmodell, drivstoff, EU-frist, siste km-stand, eier og eiers fødselsnummer.",
         "domene": "Bilverksted",
         "dataklasse": "intern",
         "inn_nokkeltype": "regnr",
         "sql": (
-            "SELECT regnr AS nokkel, merke, modell, arsmodell, drivstoff, eu_frist, siste_km, eier_navn\n"
+            "SELECT regnr AS nokkel, merke, modell, arsmodell, drivstoff, eu_frist, siste_km, eier_navn, eier_fnr\n"
             "FROM bilverksted.kjoretoy\n"
             "WHERE regnr = ANY(:nokler)"
         ),

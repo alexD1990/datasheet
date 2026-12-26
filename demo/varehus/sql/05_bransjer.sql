@@ -24,6 +24,38 @@ SELECT * FROM datasheet.rolle;
 CREATE VIEW offentlig.familie AS
 SELECT * FROM datasheet.familie;
 
+-- Samlet personprofil (én rad per fnr): generell info, sivilstatus og familierelasjoner (barn, foreldre, søsken, ektefelle).
+CREATE VIEW offentlig.person_profil AS
+SELECT p.fnr,
+       p.fornavn,
+       p.etternavn,
+       p.fodselsdato,
+       p.adresse,
+       p.postnr,
+       p.poststed,
+       CASE
+           WHEN EXISTS (
+               SELECT 1 FROM public.person_relasjon pr
+               WHERE pr.person_id = p.id AND pr.relasjon = 'ektefelle'
+           ) THEN 'Gift'
+           WHEN (p.id % 4) = 0 THEN 'Samboer'
+           WHEN (p.id % 5) = 0 THEN 'Skilt'
+           ELSE 'Ugift'
+       END AS sivilstatus,
+       coalesce(
+           (
+               SELECT string_agg(
+                   initcap(pr.relasjon) || ': ' || q.fornavn || ' ' || q.etternavn || ' (' || q.fnr || ')',
+                   '; ' ORDER BY pr.relasjon, q.fornavn
+               )
+               FROM public.person_relasjon pr
+               JOIN public.person q ON q.id = pr.relatert_person_id
+               WHERE pr.person_id = p.id
+           ),
+           'Ingen registrerte'
+       ) AS relasjoner
+FROM public.person p;
+
 -- Nettverkskoblinger: personer koblet via felles styre/eierskap i samme virksomhet eller familie.
 CREATE VIEW offentlig.nettverk_kobling AS
 SELECT p1.fnr AS fnr,
@@ -65,6 +97,7 @@ CREATE TABLE bilverksted.kjoretoy (
     eu_frist date NOT NULL,
     siste_km integer NOT NULL,
     eier_navn text NOT NULL,
+    eier_fnr text,
     eier_poststed text NOT NULL
 );
 
@@ -97,15 +130,15 @@ CREATE TABLE bilverksted.skadesak (
     takst_nok integer NOT NULL
 );
 
-INSERT INTO bilverksted.kjoretoy (regnr, merke, modell, arsmodell, drivstoff, eu_frist, siste_km, eier_navn, eier_poststed) VALUES
-('EL90123', 'Volkswagen', 'ID.4 Pro', 2023, 'Elektrisk', '2027-05-31', 38400, 'Nordlys Bygg AS', 'Oslo'),
-('AB12345', 'Toyota', 'RAV4 Hybrid', 2021, 'Hybrid', '2026-11-30', 74200, 'Kari Solberg', 'Bergen'),
-('EV44210', 'Tesla', 'Model Y Long Range', 2024, 'Elektrisk', '2028-03-31', 19850, 'Fjord Transport AS', 'Trondheim'),
-('DN77801', 'Volvo', 'XC60 Recharge', 2022, 'Plug-in hybrid', '2026-09-30', 52100, 'Per Halvorsen', 'Stavanger'),
-('SU30912', 'Skoda', 'Enyaq iV 80', 2023, 'Elektrisk', '2027-08-31', 41600, 'Sørli Elektro AS', 'Sørli'),
-('KH55104', 'Ford', 'Transit Custom', 2020, 'Diesel', '2026-06-30', 118900, 'Vestlandet VVS AS', 'Ålesund'),
-('BT81234', 'Hyundai', 'IONIQ 5', 2022, 'Elektrisk', '2026-10-31', 61300, 'Marte Lind', 'Tromsø'),
-('DR60492', 'BMW', 'iX3', 2023, 'Elektrisk', '2027-04-30', 29500, 'Grønn Logistikk AS', 'Drammen');
+INSERT INTO bilverksted.kjoretoy (regnr, merke, modell, arsmodell, drivstoff, eu_frist, siste_km, eier_navn, eier_fnr, eier_poststed) VALUES
+('EL90123', 'Volkswagen', 'ID.4 Pro', 2023, 'Elektrisk', '2027-05-31', 38400, 'Emma Brekke', '05875234589', 'Oslo'),
+('AB12345', 'Toyota', 'RAV4 Hybrid', 2021, 'Hybrid', '2026-11-30', 74200, 'Marit Strand', '15837804806', 'Bergen'),
+('EV44210', 'Tesla', 'Model Y Long Range', 2024, 'Elektrisk', '2028-03-31', 19850, 'Odd Fjeld', '26908105337', 'Trondheim'),
+('DN77801', 'Volvo', 'XC60 Recharge', 2022, 'Plug-in hybrid', '2026-09-30', 52100, 'Henrik Johnsen', '21919207059', 'Stavanger'),
+('SU30912', 'Skoda', 'Enyaq iV 80', 2023, 'Elektrisk', '2027-08-31', 41600, 'Morten Sørensen', '27818206637', 'Sørli'),
+('KH55104', 'Ford', 'Transit Custom', 2020, 'Diesel', '2026-06-30', 118900, 'Odd Henriksen', '15868747215', 'Ålesund'),
+('BT81234', 'Hyundai', 'IONIQ 5', 2022, 'Elektrisk', '2026-10-31', 61300, 'Mari Pettersen', '08879319642', 'Tromsø'),
+('DR60492', 'BMW', 'iX3', 2023, 'Elektrisk', '2027-04-30', 29500, 'Åse Lund', '02908444992', 'Drammen');
 
 INSERT INTO bilverksted.eierhistorikk (regnr, eier_navn, eier_type, fra_dato, til_dato) VALUES
 ('EL90123', 'Nordlys Bygg AS', 'virksomhet', '2023-05-12', NULL),
@@ -252,6 +285,31 @@ SELECT ('SIK-' || lpad(p.id::text, 5, '0')) AS sikkerhet_id,
        (2600000 + (p.id % 6) * 600000) AS markedsverdi_nok,
        round((55.0 + (p.id % 30))::numeric, 1) AS belaningsgrad_pst
 FROM public.person p;
+
+CREATE VIEW bank_kreditt.konto_detalj AS
+SELECT DISTINCT ON (k.kontonummer)
+       k.kontonummer,
+       coalesce(p.fornavn || ' ' || p.etternavn, v.navn) AS eier_navn,
+       p.fnr AS eier_fnr,
+       coalesce(disp.fornavn || ' ' || disp.etternavn, 'Ingen disponent') AS disponent_navn,
+       disp.fnr AS disponent_fnr,
+       k.bank,
+       k.kontotype,
+       k.opprettet,
+       CASE WHEN (k.id % 13) = 0 THEN 'Under kontroll' ELSE 'Aktiv' END AS status
+FROM public.konto k
+JOIN public.konto_eier ke ON ke.konto_id = k.id
+LEFT JOIN public.person p ON p.id = ke.person_id
+LEFT JOIN public.virksomhet v ON v.id = ke.virksomhet_id
+LEFT JOIN LATERAL (
+    SELECT q.fornavn, q.etternavn, q.fnr
+    FROM public.person_relasjon pr
+    JOIN public.person q ON q.id = pr.relatert_person_id
+    WHERE pr.person_id = p.id
+    ORDER BY CASE pr.relasjon WHEN 'ektefelle' THEN 0 ELSE 1 END, q.id
+    LIMIT 1
+) disp ON TRUE
+ORDER BY k.kontonummer, ke.gyldig_til NULLS FIRST, ke.id DESC;
 
 CREATE VIEW bank_kreditt.transaksjon_oppsummering AS
 SELECT k.kontonummer,

@@ -32,6 +32,11 @@ const PEN_KOLONNE: Record<string, string> = {
   eu_frist: "EU-frist",
   siste_km: "Siste km-stand",
   eier_navn: "Eier",
+  eier_fnr: "Eier (fnr)",
+  disponent_navn: "Disponent",
+  disponent_fnr: "Disponent (fnr)",
+  sivilstatus: "Sivilstatus",
+  relasjoner: "Relasjoner (familie)",
   segment: "Segment",
   lojalitetsniva: "Lojalitetsnivå",
   total_omsetning_nok: "Totalomsetning (NOK)",
@@ -70,7 +75,7 @@ function visKolonneNavn(k: string): string {
 export class DemoBerikPanel {
   private readonly api: ApiKlient;
   private katalog: KatalogOppforing[] = [];
-  private valgtType: Nokkeltype = "regnr";
+  private valgtType: Nokkeltype = "kontonr";
   private valgtSporringId: number | null = null;
   private valgteKolonner = new Set<string>();
   private kjorer = false;
@@ -111,7 +116,14 @@ export class DemoBerikPanel {
   }
 
   private sporringerForType(type: Nokkeltype): KatalogOppforing[] {
-    return this.katalog.filter((s) => s.inn_nokkeltype === type);
+    const liste = this.katalog.filter((s) => s.inn_nokkeltype === type);
+    // Prioriter hovedspørringene øverst for sømløs krysskobling (Konto -> Eier-fnr -> Person & relasjoner).
+    const prio = (navn: string): number => {
+      if (navn.startsWith("Kontoeier og disponent")) return 0;
+      if (navn.startsWith("Personinfo og relasjoner")) return 0;
+      return 1;
+    };
+    return [...liste].sort((a, b) => prio(a.navn) - prio(b.navn));
   }
 
   private valgtSporring(): KatalogOppforing | null {
@@ -308,6 +320,7 @@ export class DemoBerikPanel {
         this.settNokkeltype(analyse.type);
       }
       const aktivSporring = this.valgtSporring() ?? s;
+      const aktiveTilgjengeligeKol = aktivSporring.kolonner ?? [];
 
       if (!analyse.verdier.length) {
         this.visStatus("advarsel", "De markerte cellene inneholder ingen nøkler.");
@@ -326,7 +339,7 @@ export class DemoBerikPanel {
       // Filtrer kolonnene etter brukerens avkrysningsbokser (behold alltid statuskolonnen hvis den har avvik).
       const skalHa = (kol: string, indeks: number): boolean => {
         if (koblet.harStatus && indeks === koblet.kolonner.length - 1) return true;
-        if (!tilgjengeligeKol.length) return true;
+        if (!aktiveTilgjengeligeKol.length) return true;
         return this.valgteKolonner.has(kol);
       };
       const valgteIndekser = koblet.kolonner
