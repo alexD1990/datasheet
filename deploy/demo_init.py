@@ -1,0 +1,136 @@
+"""Idempotent oppstartsinitialisering for skyhostet demo (Render + Neon).
+
+Kjøres kun når DATASHEET_DEMO_AUTO_INIT=1. Initialiserer metadatabasen, laster syntetiske
+varehusdata over vanlig Postgres-tilkobling (fungerer også på Neon uten CREATEROLE eller
+server-side COPY) og legger inn demospørringene. Hopper over steg som allerede er utført.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import psycopg
+
+VAREHUS_DATA = Path("/varehus-data")
+VAREHUS_SQL = Path("/srv/demo-init/varehus-sql")
+LAG_SPORRINGER = Path("/srv/demo-init/lag_demosporringer.py")
+
+CSV_TABELLER = [
+    ("person", "id, fnr, fornavn, etternavn, fodselsdato, adresse, postnr, poststed", "person.csv"),
+    ("virksomhet", "id, orgnr, navn, orgform, bransje, stiftet, opphort, adresse, postnr, poststed", "virksomhet.csv"),
+    ("konto", "id, kontonummer, bank, kontotype, opprettet", "konto.csv"),
+    ("konto_eier", "id, konto_id, person_id, virksomhet_id, gyldig_fra, gyldig_til", "konto_eier.csv"),
+    ("rolle", "id, person_id, virksomhet_id, rolle, eierandel, gyldig_fra, gyldig_til", "rolle.csv"),
+    ("person_relasjon", "id, person_id, relatert_person_id, relasjon, gyldig_fra, gyldig_til", "person_relasjon.csv"),
+]
+
+
+def _psycopg_url(url: str) -> str:
+    return url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+
+def _filtrer_roller_sql(sql: str) -> str:
+    # Fjerner DO $$ ... CREATE ROLE ... END $$; blokker og GRANT/REVOKE til datasheet_api/datasheet_vedlikehold
+    # når managed Postgres (f.eks. Neon Free) ikke gir brukeren CREATEROLE.
+    uten_do = re.sub(
+        r"DO\s+\$\$.*?CREATE\s+ROLE\s+datasheet_(?:api|vedlikehold).*?END\s+\$\$\s*;",
+        "",
+        sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    linjer = []
+    for linje in uten_do.splitlines():
+        if re.search(r"\b(?:GRANT|REVOKE)\b.*\bdatasheet_(?:api|vedlikehold)\b", linje, flags=re.IGNORECASE):
+            continue
+        linjer.append(linje)
+    return "\n".join(linjer)
+
+
+def init_metadata(metadata_url: str) -> None:
+    pg_url = _psycopg_url(metadata_url)
+    with psycopg.connect(pg_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.sporring')")
+            finnes = cur.fetchone()[0] is not None
+            if finnes:
+                print("[demo_init] Metadatabasen er allerede initialisert.", flush=True)
+                return
+            cur.execute("SELECT rolcreaterole OR rolsuper FROM pg_roles WHERE rolname = current_user")
+            kan_lage_roller = bool(cur.fetchone()[0])
+
+    if kan_lage_roller:
+        print("[demo_init] Kjører alembic upgrade head...", flush=True)
+        subprocess.run(["alembic", "upgrade", "head"], cwd="/srv/api", check=True)
+        return
+
+    print("[demo_init] Managed Postgres uten CREATEROLE oppdaget – kjører migreringer uten egne roller...", flush=True)
+    res = subprocess.run(
+        ["alembic", "upgrade", "head", "--sql"],
+        cwd="/srv/api",
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    ren_sql = _filtrer_roller_sql(res.stdout)
+    with psycopg.connect(pg_url, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(ren_sql)
+    print("[demo_init] Metadatabasen er migrert.", flush=True)
+
+
+def init_varehus(varehus_url: str) -> None:
+    pg_url = _psycopg_url(varehus_url)
+    with psycopg.connect(pg_url, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'bank_kreditt'")
+            if cur.fetchone() is not None:
+                print("[demo_init] Demo-varehuset er allerede lastet.", flush=True)
+                return
+
+            print("[demo_init] Oppretter grunnskjema i demo-varehuset...", flush=True)
+            cur.execute((VAREHUS_SQL / "01_skjema.sql").read_text(encoding="utf-8"))
+
+            print("[demo_init] Laster syntetiske CSV-data inn i demo-varehuset...", flush=True)
+            for tabell, kolonner, filnavn in CSV_TABELLER:
+                csv_sti = VAREHUS_DATA / filnavn
+                with cur.copy(f"COPY {tabell} ({kolonner}) FROM STDIN WITH (FORMAT csv, HEADER true)") as copy:
+                    with csv_sti.open("rb") as f:
+                        while chunk := f.read(65536):
+                            copy.write(chunk)
+                cur.execute(f"SELECT setval(pg_get_serial_sequence('{tabell}', 'id'), (SELECT max(id) FROM {tabell}))")
+
+            print("[demo_init] Oppretter datasheet-views og bransjeskjemaer...", flush=True)
+            cur.execute((VAREHUS_SQL / "03_datasheet.sql").read_text(encoding="utf-8"))
+            cur.execute((VAREHUS_SQL / "05_bransjer.sql").read_text(encoding="utf-8"))
+    print("[demo_init] Demo-varehuset er klart.", flush=True)
+
+
+def init_sporringer(metadata_url: str) -> None:
+    pg_url = _psycopg_url(metadata_url)
+    with psycopg.connect(pg_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM sporring")
+            antall = cur.fetchone()[0]
+            if antall > 0:
+                print(f"[demo_init] Demospørringer finnes allerede ({antall} stk.).", flush=True)
+                return
+
+    print("[demo_init] Legger inn demospørringer og tilganger...", flush=True)
+    subprocess.run([sys.executable, str(LAG_SPORRINGER)], cwd="/srv/api", check=True)
+    print("[demo_init] Demospørringer er klare.", flush=True)
+
+
+def main() -> None:
+    metadata_url = os.environ["DATASHEET_METADATA_URL"]
+    varehus_url = os.environ["DATASHEET_VAREHUS_URL"]
+    init_metadata(metadata_url)
+    init_varehus(varehus_url)
+    init_sporringer(metadata_url)
+
+
+if __name__ == "__main__":
+    main()

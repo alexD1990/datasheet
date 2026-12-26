@@ -1,0 +1,38 @@
+# Render Blueprint for gratis hosting av Datasheet-demo (sammen med Neon Free Postgres).
+# Se deploy/RENDER_NEON.md for steg-for-steg oppsett (0 kr).
+services:
+  - type: web
+    name: datasheet-demo
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.demo
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/v1/helse
+    envVars:
+      - key: DATASHEET_DEMO_MODUS
+        value: "1"
+      - key: DATASHEET_DEMO_AUTO_INIT
+        value: "1"
+      - key: DATASHEET_ADMIN_PALOGGING
+        value: demo
+      - key: DATASHEET_OIDC_ISSUER
+        value: https://demo.datasheet.local
+      - key: DATASHEET_OIDC_JWKS_URL
+        value: ""
+      - key: DATASHEET_ANALYTIKER_GRUPPER
+        value: analytikere
+      - key: DATASHEET_DATAANSVARLIG_GRUPPER
+        value: dataansvarlige
+      - key: DATASHEET_STYRING_GRUPPER
+        value: dataansvarlige
+      - key: DATASHEET_TILLATTE_DATAKLASSER
+        value: intern,personopplysninger
+      - key: DATASHEET_TEST_MAKS_RADER
+        value: "50"
+      - key: DATASHEET_LOGG_NOKKEL
+        generateValue: true
+      - key: DATASHEET_METADATA_URL
+        sync: false
+      - key: DATASHEET_VAREHUS_URL
+        sync: false

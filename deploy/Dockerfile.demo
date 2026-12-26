@@ -16,6 +16,11 @@ RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY addin/ ./
 RUN npm run build
 
+FROM python:3.12.12-slim AS generator
+WORKDIR /gen
+COPY demo/varehus/generator/ ./
+RUN python lag_data.py /varehus-data
+
 FROM python:3.12.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -35,11 +40,17 @@ COPY db/migrations /srv/db/migrations
 COPY --from=admin /bygg/admin/dist /srv/admin
 COPY demo/landing /srv/demo/landing
 COPY --from=ark /bygg/addin/dist /srv/demo/ark
+COPY --from=generator /varehus-data /varehus-data
+COPY demo/varehus/sql /srv/demo-init/varehus-sql
+COPY demo/sporringer/lag_demosporringer.py /srv/demo-init/lag_demosporringer.py
+COPY deploy/demo_init.py /srv/demo-init/demo_init.py
+COPY --chmod=0755 deploy/demo-start.sh /srv/demo-init/demo-start.sh
+
 ENV DATASHEET_ADMIN_MAPPE=/srv/admin \
     DATASHEET_DEMO_MAPPE=/srv/demo
 
 USER 10001
 EXPOSE 8000
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/helse', timeout=3)"]
-CMD ["uvicorn", "--factory", "app.main:lag_app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/v1/helse', timeout=3)"]
+CMD ["/srv/demo-init/demo-start.sh"]
