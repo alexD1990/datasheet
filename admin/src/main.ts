@@ -99,12 +99,19 @@ class AdminWeb {
       );
       return;
     }
+    const brand = h(
+      "span",
+      { class: "topp-brand" },
+      h("span", { class: "topp-merke", "aria-hidden": "true" }, h("span", {}), h("span", {}), h("span", {}), h("span", {})),
+      "Datasheet",
+    );
     const meny = RUTER.filter((r) => r.meny && r.roller.some((x) => meg.roller.includes(x)));
     erstatt(
       this.topp,
-      h("strong", {}, "Datasheet"),
+      brand,
       h("nav", { "aria-label": "Hovedmeny" }, meny.map((r) => h("a", { href: `#/${r.sti}`, "data-sti": r.sti }, r.tittel))),
       h("span", { class: "fyll" }),
+      this.palogging.type === "demo" ? h("a", { class: "topp-demo-lenke", href: "/demo/" }, "← Demo-forside") : null,
       h("span", { "data-testid": "bruker" }, `Innlogget som ${meg.bruker}`),
       h("button", { onclick: () => void this.loggUt() }, "Logg ut"),
     );
