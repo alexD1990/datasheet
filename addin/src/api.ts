@@ -14,6 +14,7 @@ export interface KatalogOppforing {
   krever_formaal: boolean;
   maks_rader: number;
   parametere: ParameterDef[];
+  kolonner?: string[];
 }
 
 export interface Kjoring {

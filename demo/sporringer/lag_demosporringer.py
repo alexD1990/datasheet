@@ -222,7 +222,23 @@ BRANSJE_SPORRINGER: list[dict[str, object]] = [
             "WHERE fnr = ANY(:nokler)"
         ),
         "parametere": [],
-        "krever_formaal": True,
+        "krever_formaal": False,
+        "maks_rader": 2000,
+    },
+    {
+        "navn": "Transaksjonsoppsummering fra kontonummer",
+        "beskrivelse": "Bank, kontotype, antall og sum inn/ut siste 90 dager samt utenlandstransaksjoner.",
+        "domene": "Bank og kreditt",
+        "dataklasse": "personopplysninger",
+        "inn_nokkeltype": "kontonr",
+        "sql": (
+            "SELECT kontonummer AS nokkel, bank, kontotype, antall_inn_90d, antall_ut_90d, "
+            "sum_inn_90d_nok, sum_ut_90d_nok, antall_utland_90d\n"
+            "FROM bank_kreditt.transaksjon_oppsummering\n"
+            "WHERE kontonummer = ANY(:nokler)"
+        ),
+        "parametere": [],
+        "krever_formaal": False,
         "maks_rader": 2000,
     },
 ]
@@ -382,11 +398,8 @@ def main() -> int:
     try:
         with engine.begin() as conn:
             kobling = _kobling(conn)
-            sporr_liste = (
-                [*SPORRINGER, *BRANSJE_SPORRINGER]
-                if os.environ.get("DATASHEET_DEMO_MODUS", "").strip().lower() in ("1", "true", "ja")
-                else SPORRINGER
-            )
+            demo_modus = os.environ.get("DATASHEET_DEMO_MODUS", "").strip().lower() in ("1", "true", "ja")
+            sporr_liste = [*SPORRINGER, *BRANSJE_SPORRINGER] if demo_modus else SPORRINGER
             for s in sporr_liste:
                 finnes = conn.execute(
                     text("SELECT id FROM sporring WHERE navn = :n"), {"n": s["navn"]}
@@ -411,7 +424,7 @@ def main() -> int:
                     conn,
                     sid,
                     gruppe,
-                    krever_formaal=s["krever_formaal"],
+                    krever_formaal=False if demo_modus else s["krever_formaal"],
                     maks_rader=s["maks_rader"],
                     visningsnavn=tilgangsnavn,
                 )

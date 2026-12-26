@@ -82,6 +82,7 @@ class KatalogUt(BaseModel):
     krever_formaal: bool
     maks_rader: int
     parametere: list[ParameterUt]
+    kolonner: list[str] = Field(default_factory=list)
 
 
 class KjorInn(BaseModel):
@@ -152,8 +153,9 @@ def hent_katalogoppforing(request: Request, sporring_id: int, bruker: InnloggetB
 
 def _katalog_ut(o: katalog.KatalogOppforing) -> KatalogUt:
     return KatalogUt(
-        **{k: v for k, v in o.__dict__.items() if k != "parametere"},
+        **{k: v for k, v in o.__dict__.items() if k not in ("parametere", "kolonner")},
         parametere=[ParameterUt(**p.__dict__) for p in o.parametere],
+        kolonner=list(o.kolonner),
     )
 
 

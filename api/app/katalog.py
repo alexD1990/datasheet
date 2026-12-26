@@ -12,7 +12,9 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
+import sqlglot
 from sqlalchemy import Connection, text
+from sqlglot import exp
 
 from .nokkeltyper import NOKKELTYPER
 from .sqlkontroll import UlovligSql, kontroller
@@ -68,6 +70,25 @@ class KatalogOppforing:
     krever_formaal: bool
     maks_rader: int
     parametere: tuple[ParameterDef, ...]
+    kolonner: tuple[str, ...] = ()
+
+
+def _ut_kolonner(sql: str) -> tuple[str, ...]:
+    """Henter navnene på berikelseskolonnene fra SELECT-listen (uten `nokkel` og `*`)."""
+    try:
+        tre = sqlglot.parse_one(sql, read="postgres")
+    except Exception:  # noqa: BLE001
+        return ()
+    if not isinstance(tre, exp.Select):
+        return ()
+    navn: list[str] = []
+    for uttr in tre.expressions:
+        if isinstance(uttr, exp.Star):
+            continue
+        k = uttr.alias_or_name
+        if k and k.lower() != "nokkel" and k not in navn:
+            navn.append(k)
+    return tuple(navn)
 
 
 # --- opprette og endre ---
@@ -369,7 +390,8 @@ def hent_katalog(
     rader = conn.execute(
         text(
             "SELECT s.id, s.navn, s.beskrivelse, s.domene, v.versjon, v.inn_nokkeltype, v.dataklasse, "
-            "bool_or(t.krever_formaal) AS krever_formaal, max(t.maks_rader) AS maks_rader, v.id AS versjon_id "
+            "bool_or(t.krever_formaal) AS krever_formaal, max(t.maks_rader) AS maks_rader, "
+            "v.id AS versjon_id, v.sql AS versjon_sql "
             "FROM sporring s JOIN sporring_versjon v ON v.sporring_id = s.id AND v.status = 'publisert' "
             "JOIN tilgang t ON t.sporring_id = s.id AND t.ad_gruppe = ANY(:grupper) "
             "WHERE v.dataklasse = ANY(:klasser) "
@@ -396,6 +418,7 @@ def hent_katalog(
             krever_formaal=r.krever_formaal,
             maks_rader=r.maks_rader,
             parametere=_parametere(conn, r.versjon_id),
+            kolonner=_ut_kolonner(r.versjon_sql),
         )
         for r in rader
     ]

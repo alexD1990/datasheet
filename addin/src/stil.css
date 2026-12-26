@@ -48,19 +48,42 @@ button:disabled { opacity: .6; cursor: default; }
 .bekreft .knapper { display: flex; gap: 8px; flex-wrap: wrap; }
 [hidden] { display: none !important; }
 
-/* Nettleservarianten: oppgaverute til venstre, falsk arbeidsbok til høyre. */
-body.nettleser { display: flex; align-items: flex-start; }
-body.nettleser aside { width: 380px; flex: none; border-right: 1px solid var(--kant); min-height: 100vh; }
-.arbeidsbok { flex: 1; padding: 12px; overflow: auto; }
+/* Nettleservarianten: oppgaverute til venstre, arbeidsbok til høyre. */
+body.nettleser { display: flex; align-items: stretch; height: 100vh; overflow: hidden; }
+body.nettleser aside { width: 320px; flex: none; border-right: 1px solid var(--kant); overflow-y: auto; background: #fbfcfd; }
+.arbeidsbok { flex: 1; padding: 10px 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .bokverktoy { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .fyll { margin-bottom: 8px; }
 .fyll textarea { display: block; width: 100%; max-width: 520px; margin: 4px 0; }
 .arkfaner { display: flex; gap: 2px; margin-bottom: 4px; }
 .arkfane[aria-selected="true"] { font-weight: 600; border-bottom: 2px solid #107c41; }
-.rutenett table { border-collapse: collapse; font-size: 13px; }
-.rutenett th { background: #f3f3f3; color: var(--dempet); font-weight: normal; padding: 2px 6px; border: 1px solid #e1e1e1; }
-.rutenett td { border: 1px solid #e1e1e1; padding: 2px 6px; min-width: 70px; height: 20px; white-space: nowrap; cursor: cell; }
-.rutenett td.valgt { outline: 2px solid #107c41; outline-offset: -2px; }
+.bokinnhold { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.rutenett { flex: 1; overflow: auto; border: 1px solid #d1d5db; background: #fff; user-select: none; }
+.rutenett table { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
+.rutenett th { background: #f3f4f6; color: var(--dempet); font-weight: 600; padding: 4px 8px; border: 1px solid #d1d5db; position: sticky; top: 0; z-index: 2; }
+.rutenett tbody th { position: sticky; left: 0; z-index: 1; text-align: right; min-width: 34px; }
+.rutenett td { border: 1px solid #e5e7eb; padding: 3px 8px; min-width: 110px; height: 26px; white-space: nowrap; cursor: cell; position: relative; }
+.rutenett td.valgt { background: #e8f5ee; outline: 1px solid #107c41; outline-offset: -1px; }
+.rutenett td.aktiv-celle { outline: 2px solid #107c41; outline-offset: -2px; }
 .rutenett td.tabellhode { background: #107c41; color: #fff; font-weight: 600; }
 .rutenett td.tabell { background: #eef7f1; }
 .rutenett td.merket { background: #fde2e1; }
+.rutenett td input.celle-editor { position: absolute; inset: 0; width: 100%; height: 100%; border: 2px solid #107c41; padding: 2px 6px; font: inherit; outline: none; box-sizing: border-box; background: #fff; }
+
+/* Forenklet demo-venstremeny */
+.demo-panel { display: flex; flex-direction: column; gap: 6px; }
+.demo-panel-topp { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--kant); }
+.demo-panel-topp h1 { font-size: 18px; margin: 0; color: #0f4c81; }
+.demo-tilbake { font-size: 13px; color: var(--hoved); text-decoration: none; font-weight: 600; }
+.demo-tilbake:hover { text-decoration: underline; }
+.demo-kol-topp { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.demo-kol-valg { font-size: 12px; color: var(--dempet); }
+.demo-kolonner { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; border: 1px solid var(--kant); border-radius: 4px; padding: 8px; background: #fff; }
+.demo-kol-rad { display: flex; align-items: center; gap: 8px; font-weight: 400 !important; cursor: pointer; padding: 2px 0; }
+.demo-kol-rad input[type="checkbox"] { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: #0f6cbd; }
+.dempet-inline { font-weight: 400; color: var(--dempet); font-size: 12px; }
+.demo-berik-btn { width: 100%; padding: 9px 12px; font-weight: 600; border-radius: 4px; margin-top: 4px; }
+.eksempel-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.eksempel-bar span { font-size: 12px; font-weight: 600; color: var(--dempet); }
+.eksempel-bar button { font-size: 12px; padding: 4px 9px; border-radius: 4px; }
+.eksempel-bar button.aktiv-eks { background: #e8f1fb; border-color: var(--hoved); color: #0f4c81; font-weight: 600; }
