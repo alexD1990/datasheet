@@ -67,6 +67,9 @@ class Innstillinger(BaseSettings):
     # og arbeidsdager som ISO-ukedager (1 = mandag), f.eks. 1-5.
     avvik_mange_oppslag: int = 100
     avvik_mange_oppslag_minutter: int = 10
+    # Samlet nøkkel-/radvolum per bruker i samme tidsvindu som `avvik_mange_oppslag`.
+    avvik_mange_nokler: int = 5000
+    avvik_mange_nokler_minutter: int | None = None
     avvik_mange_avviste: int = 10
     arbeidstid: str = "07:00-17:00"
     arbeidsdager: str = "1-5"
@@ -74,6 +77,9 @@ class Innstillinger(BaseSettings):
 
     # Demo-modus (D3): stateløs 1-klikks rolleinnlogging uten Keycloak/Entra. Aldri i produksjon!
     demo_modus: bool = False
+    # Ad-hoc SQL-test (`POST /admin/sql-test`) er av som standard. Den er alltid tilgjengelig i
+    # demo-modus, og kan ellers bare slås på eksplisitt her. Alle kall logges i styringsloggen.
+    sql_test_aktiv: bool = False
     # Mappe for demo-landingssiden (/demo/) og nettleser-regnearket (/demo/ark/). Kun aktiv i demo-modus.
     demo_mappe: Path | None = None
 
@@ -135,6 +141,14 @@ class Innstillinger(BaseSettings):
         if self.maks_avviste_per_time is not None:
             return self.maks_avviste_per_time
         return 3 * self.maks_kjoringer_per_time
+
+    @property
+    def nokkelvolum_minutter(self) -> int:
+        return self.avvik_mange_nokler_minutter or self.avvik_mange_oppslag_minutter
+
+    @property
+    def sql_test_tillatt(self) -> bool:
+        return self.demo_modus or self.sql_test_aktiv
 
     @property
     def dataklasser(self) -> frozenset[str]:

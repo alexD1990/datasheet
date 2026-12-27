@@ -83,6 +83,9 @@ SPERRETE_FUNKSJONER = (
     "schema_to_xml",
     "txid_",
     "reflect",
+    "ts_stat",
+    "xpath",
+    "crosstab",
     "try_reflect",
     "java_method",
     # Databricks: hemmeligheter. Tjenestekontoen skal heller ikke ha tilgang til secret scopes.
@@ -124,6 +127,59 @@ class KontrollertSql:
     kolonner: tuple[str, ...]
 
 
+
+# Tillatte SQL-funksjoner (tillatelsesliste). Ukjente eller dynamiske funksjoner avvises som standard.
+TILLATTE_FUNKSJONER: frozenset[str] = frozenset({
+    # Aggregater
+    "count", "sum", "avg", "min", "max", "bool_and", "bool_or", "every",
+    "string_agg", "array_agg", "json_agg", "jsonb_agg", "json_object_agg", "jsonb_object_agg",
+    "percentile_cont", "percentile_disc", "stddev", "stddev_pop", "stddev_samp",
+    "variance", "var_pop", "var_samp", "mode", "collect_list", "collect_set", "approx_count_distinct",
+    # Vindu
+    "row_number", "rank", "dense_rank", "ntile", "percent_rank", "cume_dist",
+    "lag", "lead", "first_value", "last_value", "nth_value",
+    # Betingelse / null
+    "coalesce", "nullif", "greatest", "least", "if", "ifnull", "nvl", "nvl2",
+    # Tekst
+    "lower", "upper", "initcap", "trim", "ltrim", "rtrim", "btrim",
+    "length", "char_length", "character_length", "octet_length", "bit_length",
+    "substring", "substr", "left", "right", "replace", "translate", "reverse",
+    "concat", "concat_ws", "split_part", "split", "strpos", "position", "instr",
+    "lpad", "rpad", "repeat", "regexp_replace", "regexp_match", "regexp_matches", "regexp_extract",
+    "regexp_substr", "format", "md5", "sha256", "encode", "decode", "ascii", "chr", "to_char",
+    "startswith", "endswith", "contains", "ilike", "like", "overlay", "quote_literal",
+    # Tall og matematikk
+    "abs", "ceil", "ceiling", "floor", "round", "trunc", "truncate", "mod",
+    "power", "pow", "sqrt", "exp", "ln", "log", "log10", "sign", "div",
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pi", "degrees", "radians", "width_bucket",
+    # Dato og tid
+    "now", "current_date", "current_time", "current_timestamp", "localtime", "localtimestamp",
+    "clock_timestamp", "statement_timestamp", "transaction_timestamp",
+    "date_trunc", "timestamp_trunc", "current_user", "current_setting", "date_part", "extract", "age", "make_date", "make_time", "make_timestamp",
+    "make_timestamptz", "make_interval", "to_date", "to_timestamp", "to_number",
+    "date_add", "date_sub", "datediff", "date_diff", "months_between", "add_months",
+    "last_day", "next_day", "year", "month", "day", "dayofweek", "dayofyear", "weekofyear",
+    "hour", "minute", "second", "quarter", "from_unixtime", "unix_timestamp", "date_format",
+    "timestamp_millis", "timestamp_seconds", "timezone",
+    # JSON / Array / Struct
+    "json_build_object", "jsonb_build_object", "json_build_array", "jsonb_build_array",
+    "json_extract_path", "json_extract_path_text", "jsonb_extract_path", "jsonb_extract_path_text",
+    "json_array_length", "jsonb_array_length", "json_typeof", "jsonb_typeof",
+    "json_each", "jsonb_each", "json_each_text", "jsonb_each_text",
+    "json_array_elements", "jsonb_array_elements", "json_array_elements_text", "jsonb_array_elements_text",
+    "json_object_keys", "jsonb_object_keys", "to_json", "to_jsonb", "get_json_object", "from_json", "array", "array_length", "cardinality", "unnest", "array_to_string", "string_to_array",
+    "array_position", "array_positions", "array_remove", "array_cat", "array_append", "array_prepend",
+    "array_contains", "size", "explode", "explode_outer", "element_at", "slice", "sort_array",
+    "struct", "named_struct", "map", "map_keys", "map_values",
+    # Konvertering og div.
+    "cast", "try_cast", "convert", "typeof", "pg_typeof", "generate_series", "sequence",
+    "bool", "int", "bigint", "smallint", "decimal", "numeric", "float", "double", "string", "text", "date", "timestamp",
+    # Fulltekstsøk (kun ren tekstbehandling, aldri ts_stat)
+    "to_tsvector", "to_tsquery", "plainto_tsquery", "phraseto_tsquery", "websearch_to_tsquery",
+    "ts_rank", "ts_rank_cd", "ts_headline", "setweight", "strip",
+})
+
+
 def _funksjonsnavn(node: exp.Func) -> set[str]:
     """Alle navn funksjonen kan ha: navnet slik det står når sqlglot ikke kjenner den (`Anonymous`),
     ellers alle navnene sqlglot kjenner den under."""
@@ -161,10 +217,14 @@ def kontroller(sql: str, dialekt: str, erklaerte: Iterable[str], *, berikelse: b
     for node in tre.walk():
         if isinstance(node, FORBUDTE_UTTRYKK):
             raise UlovligSql(_forklar_forbudt(node))
-        if isinstance(node, exp.Func):
-            for navn in sorted(_funksjonsnavn(node)):
+        if isinstance(node, exp.Func) and not isinstance(node, exp.Binary | exp.Connector | exp.Unary | exp.Case | exp.Between | exp.In | exp.Is | exp.Like | exp.ILike):
+            navn_sett = _funksjonsnavn(node)
+            for navn in sorted(navn_sett):
                 if navn.startswith(SPERRETE_FUNKSJONER):
                     raise UlovligSql(f"funksjonen {navn} er ikke tillatt")
+            if not (navn_sett & TILLATTE_FUNKSJONER):
+                fnavn = sorted(navn_sett)[0] if navn_sett else node.key
+                raise UlovligSql(f"funksjonen {fnavn} er ikke på listen over tillatte funksjoner")
         if isinstance(node, exp.Table) and _er_filsti(node, dialekt):
             raise UlovligSql(
                 f"tabellen {node.sql(DIALEKTER[dialekt])} er en filsti; les bare fra tabeller og views"
