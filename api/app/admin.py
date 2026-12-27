@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from . import katalog, skjema_utforsker
+from . import katalog, logg, skjema_utforsker, styringslogg
 from .config import Innstillinger
 from .katalog import KatalogFeil, ParameterDef
 from .kjoring import Kjoremotor, Koblingslager
@@ -234,7 +234,7 @@ def _feil(e: Exception) -> HTTPException:
     if isinstance(e, KatalogFeil):
         tekst = str(e)
         tekst = tekst[:1].upper() + tekst[1:]
-        if "laget selv" in tekst:
+        if "laget selv" in tekst or "bidratt til selv" in tekst:
             return HTTPException(403, tekst)
         tilstand = ("versjonen er", "versjon ", "allerede", "bare utkast", "beholdes", "finnes ikke")
         return HTTPException(409 if any(o in tekst.lower() for o in tilstand) else 400, tekst)
@@ -406,7 +406,9 @@ def endre_sporring(
 
 
 @admin.put("/versjoner/{versjon_id}")
-def endre_utkast(request: Request, versjon_id: VersjonId, inn: VersjonInn, _: Analytiker) -> SporringUt:
+def endre_utkast(
+    request: Request, versjon_id: VersjonId, inn: VersjonInn, bruker: Analytiker
+) -> SporringUt:
     """Endrer et utkast. En versjon til godkjenning, publisert eller trukket er låst."""
 
     def gjor(conn: Connection) -> SporringUt:
@@ -419,6 +421,7 @@ def endre_utkast(request: Request, versjon_id: VersjonId, inn: VersjonInn, _: An
             dataklasse=inn.dataklasse.strip(),
             parametere=[p.til_def() for p in inn.parametere],
             inn_nokkeltype=inn.inn_nokkeltype,
+            bruker_id=bruker.bruker_id,
         )
         return _hent_sporring(conn, v.sporring_id)
 
@@ -503,7 +506,7 @@ def send(request: Request, versjon_id: VersjonId, inn: SendInn, bruker: Analytik
 
     def gjor(conn: Connection) -> SporringUt:
         v = _versjon_eller_404(conn, versjon_id)
-        katalog.send_til_godkjenning(conn, versjon_id)
+        katalog.send_til_godkjenning(conn, versjon_id, bruker_id=bruker.bruker_id)
         _hendelse(
             conn,
             versjon_id,
@@ -577,12 +580,31 @@ def trekk(request: Request, versjon_id: VersjonId, inn: BegrunnelseInn, bruker: 
 # --- tilganger (dataansvarlig) ---
 
 
+def _tilgang_rad(conn: Connection, sporring_id: int, ad_gruppe: str) -> dict[str, Any] | None:
+    rad = (
+        conn.execute(
+            text(
+                "SELECT ad_gruppe, visningsnavn, krever_formaal, maks_rader FROM tilgang "
+                "WHERE sporring_id = :s AND ad_gruppe = :g"
+            ),
+            {"s": sporring_id, "g": ad_gruppe},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    return None if rad is None else dict(rad)
+
+
 @admin.put("/sporringer/{sporring_id}/tilganger")
-def sett_tilgang(request: Request, sporring_id: SporringId, inn: TilgangInn, _: Dataansvarlig) -> SporringUt:
+def sett_tilgang(
+    request: Request, sporring_id: SporringId, inn: TilgangInn, bruker: Dataansvarlig
+) -> SporringUt:
     """Gir en gruppe tilgang, eller endrer formålskrav, radgrense og visningsnavn."""
+    i: Innstillinger = request.app.state.innstillinger
 
     def gjor(conn: Connection) -> SporringUt:
         _sporring_finnes(conn, sporring_id)
+        gammel = _tilgang_rad(conn, sporring_id, inn.ad_gruppe)
         katalog.gi_tilgang(
             conn,
             sporring_id,
@@ -591,17 +613,44 @@ def sett_tilgang(request: Request, sporring_id: SporringId, inn: TilgangInn, _: 
             maks_rader=inn.maks_rader,
             visningsnavn=inn.visningsnavn,
         )
+        ny = {
+            "ad_gruppe": inn.ad_gruppe,
+            "visningsnavn": inn.visningsnavn,
+            "krever_formaal": inn.krever_formaal,
+            "maks_rader": inn.maks_rader,
+        }
+        styringslogg.skriv_paa_tilkobling(
+            conn,
+            bruker,
+            "tilgang_gitt" if gammel is None else "tilgang_endret",
+            {"sporring_id": sporring_id, "ad_gruppe": inn.ad_gruppe, "gammel": gammel, "ny": ny},
+            1,
+            i.logg_nokkelring,
+        )
         return _hent_sporring(conn, sporring_id)
 
     return _utfor(request, gjor)
 
 
 @admin.delete("/sporringer/{sporring_id}/tilganger/{ad_gruppe}")
-def fjern_tilgang(request: Request, sporring_id: SporringId, ad_gruppe: str, _: Dataansvarlig) -> SporringUt:
+def fjern_tilgang(
+    request: Request, sporring_id: SporringId, ad_gruppe: str, bruker: Dataansvarlig
+) -> SporringUt:
+    i: Innstillinger = request.app.state.innstillinger
+
     def gjor(conn: Connection) -> SporringUt:
         _sporring_finnes(conn, sporring_id)
-        if not katalog.fjern_tilgang(conn, sporring_id, ad_gruppe):
+        gammel = _tilgang_rad(conn, sporring_id, ad_gruppe)
+        if gammel is None or not katalog.fjern_tilgang(conn, sporring_id, ad_gruppe):
             raise HTTPException(404, "Gruppen har ikke tilgang til denne spørringen")
+        styringslogg.skriv_paa_tilkobling(
+            conn,
+            bruker,
+            "tilgang_fjernet",
+            {"sporring_id": sporring_id, "ad_gruppe": ad_gruppe, "gammel": gammel},
+            1,
+            i.logg_nokkelring,
+        )
         return _hent_sporring(conn, sporring_id)
 
     return _utfor(request, gjor)
@@ -689,12 +738,23 @@ def hent_syntetisk_forhandsvisning(
 
 
 @admin.post("/sql-test")
-def testkjor_ad_hoc_sql(request: Request, inn: SqlTestInn, _: AdminLeser) -> Any:
-    """Kjører en ad-hoc SELECT/WITH-spørring gjennom sqlglot med lav radgrense for analytiker."""
-    rad = _kobling_rad(request, inn.kobling_id)
+def testkjor_ad_hoc_sql(request: Request, inn: SqlTestInn, bruker: AdminLeser) -> Any:
+    """Kjører en ad-hoc SELECT/WITH-spørring bare når det er eksplisitt slått på (eller i demo).
+    Hvert kall, også avviste og feilede, skrives til styringsloggen."""
     i: Innstillinger = request.app.state.innstillinger
+    if not i.sql_test_tillatt:
+        raise HTTPException(403, "Ad-hoc SQL-test er ikke aktivert i dette miljøet")
     lager: Koblingslager = request.app.state.koblinger
+    detaljer: dict[str, Any] = {
+        "kobling_id": inn.kobling_id,
+        "sql": inn.sql,
+        "sql_hash": logg.sha256(inn.sql),
+        "status": "feil",
+    }
+    antall: int | None = None
     try:
+        rad = _kobling_rad(request, inn.kobling_id)
+        detaljer["dialekt"] = rad["dialekt"]
         kob = lager.hent_fra_ref(rad["dialekt"], rad["hemmelighet_ref"])
         svar = skjema_utforsker.kjor_sql_test(
             kob,
@@ -704,10 +764,27 @@ def testkjor_ad_hoc_sql(request: Request, inn: SqlTestInn, _: AdminLeser) -> Any
             maks_rader=i.test_maks_rader,
             tidsavbrudd_s=i.tidsavbrudd_s,
         )
+        antall = int(svar["antall_rader"])
+        detaljer["status"] = "ok"
+        return jsonable_encoder(svar)
     except UgyldigSql as e:
+        detaljer["status"] = "avvist"
         raise HTTPException(400, str(e)) from None
     except Tidsavbrudd as e:
+        detaljer["status"] = "tidsavbrudd"
         raise HTTPException(504, str(e)) from None
     except KoblingsFeil as e:
+        detaljer["status"] = "feil"
         raise HTTPException(502, str(e)) from None
-    return jsonable_encoder(svar)
+    except HTTPException:
+        detaljer["status"] = "avvist"
+        raise
+    finally:
+        styringslogg.skriv(
+            request.app.state.metadata,
+            bruker,
+            "sql_test",
+            detaljer,
+            antall,
+            i.logg_nokkelring,
+        )

@@ -10,7 +10,7 @@ loggnøkkelen (B15). Hash-utvalget (versjon 1) er kanonisk JSON av:
 | `v` | `1` |
 | `tid` | UTC, ISO 8601 med mikrosekunder |
 | `bruker_id`, `bruker` | den som gjorde det |
-| `handling` | `logg_sok`, `logg_eksport`, `logg_verifisering`, `statistikk`, `avvik_sok`, `avvik_behandlet`, `styringslogg_sok`, `overvaket_endret` |
+| `handling` | `logg_sok`, `logg_eksport`, `logg_verifisering`, `statistikk`, `avvik_sok`, `avvik_behandlet`, `styringslogg_sok`, `overvaket_endret`, `sql_test`, `tilgang_gitt`, `tilgang_endret`, `tilgang_fjernet` |
 | `detaljer` | filteret som ble brukt eller ID-en til det som ble behandlet (aldri resultatdata) |
 | `antall_rader` | antall rader i svaret, eller null |
 | `forrige_hash` | `hash` på raden før, eller 64 nuller |
@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from .logg import MAKS_FEIL, NULLHASH, PeriodeStatus, Verifisering, hmac_hex, rens, til_loggverdi
 from .loggperiode import sikre_apen_periode
@@ -61,9 +61,65 @@ def beregn_hash(rad: Mapping[str, Any], nokkel: bytes) -> str:
     )
 
 
+def _trygg_verdi(verdi: Any) -> Any:
+    if isinstance(verdi, Mapping):
+        return {rens(str(k)): _trygg_verdi(v) for k, v in verdi.items() if v is not None}
+    if isinstance(verdi, list | tuple):
+        return [_trygg_verdi(v) for v in verdi]
+    return til_loggverdi(verdi)
+
+
 def _trygg(detaljer: Mapping[str, Any]) -> dict[str, Any]:
-    """Bare tekst, lister av tekst og null, som i `kjoring.parametre`, så JSONB ikke endrer hashen."""
-    return {rens(str(k)): til_loggverdi(v) for k, v in detaljer.items() if v is not None}
+    """Bare tekst, lister av tekst, enkle objekter og null, så JSONB ikke endrer hashen."""
+    return {rens(str(k)): _trygg_verdi(v) for k, v in detaljer.items() if v is not None}
+
+
+def skriv_paa_tilkobling(
+    conn: Connection,
+    bruker: Bruker,
+    handling: str,
+    detaljer: Mapping[str, Any],
+    antall_rader: int | None,
+    nokkel: bytes | Nokkelring,
+    *,
+    tid: datetime | None = None,
+) -> None:
+    """Skriver en styringsloggrad i kallerens transaksjon."""
+    ring = som_nokkelring(nokkel)
+    tidspunkt = tid or datetime.now(UTC)
+    rad: dict[str, Any] = {
+        "tid": tidspunkt,
+        "bruker_id": rens(bruker.bruker_id),
+        "bruker": rens(bruker.bruker),
+        "handling": handling,
+        "detaljer": _trygg(detaljer),
+        "antall_rader": antall_rader,
+        "hash_versjon": HASH_VERSJON,
+    }
+    conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LAAS_NOKKEL})
+    forrige = conn.execute(
+        text("SELECT hash FROM styringslogg ORDER BY id DESC LIMIT 1")
+    ).scalar_one_or_none()
+    if forrige is None:
+        forrige = conn.execute(
+            text(
+                "SELECT siste_hash FROM logg_periode "
+                "WHERE kjede = 'styringslogg' AND siste_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
+            )
+        ).scalar_one_or_none()
+    forrige_hash = forrige or NULLHASH
+    periode_id = sikre_apen_periode(conn, "styringslogg", ring, forrige_hash, tidspunkt)
+    rad["forrige_hash"] = forrige_hash
+    rad["periode_id"] = periode_id
+    rad["hash"] = beregn_hash(rad, ring.aktiv_nokkel)
+    conn.execute(
+        text(
+            "INSERT INTO styringslogg (tid, bruker_id, bruker, handling, detaljer, antall_rader, hash_versjon, "
+            "periode_id, forrige_hash, hash) VALUES (:tid, :bruker_id, :bruker, :handling, CAST(:d AS jsonb), "
+            ":antall_rader, :hash_versjon, :periode_id, :forrige_hash, :hash)"
+        ),
+        {**rad, "d": json.dumps(rad["detaljer"], ensure_ascii=False)},
+    )
 
 
 def skriv(
@@ -76,42 +132,8 @@ def skriv(
     *,
     tid: datetime | None = None,
 ) -> None:
-    ring = som_nokkelring(nokkel)
-    tidspunkt = tid or datetime.now(UTC)
-    rad: dict[str, Any] = {
-        "tid": tidspunkt,
-        "bruker_id": rens(bruker.bruker_id),
-        "bruker": rens(bruker.bruker),
-        "handling": handling,
-        "detaljer": _trygg(detaljer),
-        "antall_rader": antall_rader,
-        "hash_versjon": HASH_VERSJON,
-    }
     with engine.begin() as conn:
-        conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LAAS_NOKKEL})
-        forrige = conn.execute(
-            text("SELECT hash FROM styringslogg ORDER BY id DESC LIMIT 1")
-        ).scalar_one_or_none()
-        if forrige is None:
-            forrige = conn.execute(
-                text(
-                    "SELECT siste_hash FROM logg_periode "
-                    "WHERE kjede = 'styringslogg' AND siste_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
-                )
-            ).scalar_one_or_none()
-        forrige_hash = forrige or NULLHASH
-        periode_id = sikre_apen_periode(conn, "styringslogg", ring, forrige_hash, tidspunkt)
-        rad["forrige_hash"] = forrige_hash
-        rad["periode_id"] = periode_id
-        rad["hash"] = beregn_hash(rad, ring.aktiv_nokkel)
-        conn.execute(
-            text(
-                "INSERT INTO styringslogg (tid, bruker_id, bruker, handling, detaljer, antall_rader, hash_versjon, "
-                "periode_id, forrige_hash, hash) VALUES (:tid, :bruker_id, :bruker, :handling, CAST(:d AS jsonb), "
-                ":antall_rader, :hash_versjon, :periode_id, :forrige_hash, :hash)"
-            ),
-            {**rad, "d": json.dumps(rad["detaljer"], ensure_ascii=False)},
-        )
+        skriv_paa_tilkobling(conn, bruker, handling, detaljer, antall_rader, nokkel, tid=tid)
 
 
 def verifiser(engine: Engine, nokkel: bytes | Nokkelring) -> Verifisering:

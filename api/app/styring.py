@@ -536,14 +536,15 @@ def legg_til_overvakede(request: Request, inn: OvervaketInn, bruker: Dataansvarl
         for g in sorted(gyldige):
             lagt_til += conn.execute(
                 text(
-                    "INSERT INTO overvaket_nokkel (nokkeltype, nokkel_hash, liste, opprettet_av) "
-                    "VALUES (:t, :h, :l, :b) ON CONFLICT (nokkeltype, nokkel_hash) DO NOTHING"
+                    "INSERT INTO overvaket_nokkel (nokkeltype, nokkel_hash, liste, opprettet_av, nokkel_id) "
+                    "VALUES (:t, :h, :l, :b, :nid) ON CONFLICT (nokkeltype, nokkel_hash) DO NOTHING"
                 ),
                 {
                     "t": inn.nokkeltype,
                     "h": nokkel_hash(i.logg_nokkel, inn.nokkeltype, g),
                     "l": liste,
                     "b": bruker.bruker_id,
+                    "nid": i.logg_nokkel_id,
                 },
             ).rowcount
     _skriv(request, bruker, "overvaket_endret", {"liste": liste, "handling": "lagt_til"}, lagt_til)

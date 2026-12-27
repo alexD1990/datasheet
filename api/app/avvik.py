@@ -9,6 +9,7 @@ reglene ser nøyaktig den raden som ble skrevet. En feil i reglene stopper aldri
 | --- | --- | --- |
 | `utenfor_arbeidstid` | utført kjøring utenfor `DATASHEET_ARBEIDSTID`/`ARBEIDSDAGER` i `DATASHEET_TIDSSONE` | lav |
 | `mange_oppslag` | brukeren når `DATASHEET_AVVIK_MANGE_OPPSLAG` utførte kjøringer i løpet av `..._MINUTTER` | middels |
+| `mange_nokler` | samlet nøkkel-/radvolum for brukeren når `DATASHEET_AVVIK_MANGE_NOKLER` i samme vindu | middels |
 | `overvaket_nokkel` | en nøkkel eller nøkkelparameter står på en liste kunden har lagt inn (f.eks. ansatte) | høy |
 | `mange_avviste` | brukeren når `DATASHEET_AVVIK_MANGE_AVVISTE` avviste forsøk i løpet av en time | middels |
 
@@ -35,13 +36,33 @@ from .nokkeltyper import NOKKELTYPER, UgyldigNokkel, normaliser
 
 log = logging.getLogger("datasheet.avvik")
 
-REGLER = ("utenfor_arbeidstid", "mange_oppslag", "overvaket_nokkel", "mange_avviste")
+REGLER = ("utenfor_arbeidstid", "mange_oppslag", "mange_nokler", "overvaket_nokkel", "mange_avviste")
 UKEDAGER = ("mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag")
 
 
 def nokkel_hash(nokkel: bytes, nokkeltype: str, verdi: str) -> str:
     """HMAC av en normalisert nøkkel, til `overvaket_nokkel`."""
     return hmac_hex(nokkel, {"kjede": "overvaket_nokkel", "type": nokkeltype, "verdi": verdi})
+
+
+def advar_om_nokkelversjon(conn: Connection, aktiv_id: str) -> list[str]:
+    """Logger en tydelig advarsel når overvåkede nøkler er lagret med en annen loggnøkkel-ID."""
+    gamle = [
+        str(r)
+        for r in conn.execute(
+            text("SELECT DISTINCT nokkel_id FROM overvaket_nokkel WHERE nokkel_id <> :a ORDER BY nokkel_id"),
+            {"a": aktiv_id},
+        ).scalars()
+    ]
+    if gamle:
+        log.warning(
+            "Overvåkede nøkler er lagret med loggnøkkel-ID %s, men aktiv loggnøkkel er %s. "
+            "Importer de overvåkede nøkkellistene på nytt med den aktive loggnøkkelen, ellers virker ikke "
+            "overvåkingen.",
+            ", ".join(gamle),
+            aktiv_id,
+        )
+    return gamle
 
 
 def _normaliserte(nokkeltype: str, verdier: Iterable[Any]) -> set[str]:
@@ -113,6 +134,16 @@ class Avviksregler:
                         f"Minst {self._i.avvik_mange_oppslag} oppslag i løpet av {minutter} minutter.",
                     )
                 )
+            nokkel_minutter = self._i.nokkelvolum_minutter
+            if self._mange_volum(conn, k, nokkel_minutter, self._i.avvik_mange_nokler):
+                funn.append(
+                    (
+                        "mange_nokler",
+                        "middels",
+                        f"Minst {self._i.avvik_mange_nokler} nøkler eller rader i løpet av "
+                        f"{nokkel_minutter} minutter.",
+                    )
+                )
         elif self._mange(conn, k, "mange_avviste", "status = 'avvist'", 60, self._i.avvik_mange_avviste):
             funn.append(
                 (
@@ -150,7 +181,33 @@ class Avviksregler:
         ).first()
         return meldt is None
 
+    def _mange_volum(self, conn: Connection, k: Any, minutter: int, grense: int) -> bool:
+        siden = k["tid"] - timedelta(minutes=minutter)
+        volum = conn.execute(
+            text(
+                "SELECT coalesce(sum("
+                "CASE WHEN jsonb_typeof(parametre->'nokler') = 'array' "
+                "THEN jsonb_array_length(parametre->'nokler') "
+                "WHEN parametre ? 'nokler' THEN 1 ELSE 0 END "
+                "+ coalesce(antall_rader, 0)), 0) "
+                "FROM kjoring WHERE bruker_id = :b AND NOT test AND tid > :s AND tid <= :t "
+                "AND status <> 'avvist'"
+            ),
+            {"b": k["bruker_id"], "s": siden, "t": k["tid"]},
+        ).scalar_one()
+        if int(volum) < grense:
+            return False
+        meldt = conn.execute(
+            text(
+                "SELECT 1 FROM avvik a JOIN kjoring k ON k.id = a.kjoring_id "
+                "WHERE a.regel = 'mange_nokler' AND a.bruker_id = :b AND k.tid > :s LIMIT 1"
+            ),
+            {"b": k["bruker_id"], "s": siden},
+        ).first()
+        return meldt is None
+
     def _overvakede(self, conn: Connection, k: Any) -> list[tuple[str, str]]:
+        advar_om_nokkelversjon(conn, self._i.logg_nokkel_id)
         """(nokkeltype, liste) for hver nøkkel i kjøringen som står på en liste."""
         parametre: dict[str, Any] = k["parametre"] or {}
         per_type: dict[str, set[str]] = {}
@@ -176,9 +233,10 @@ class Avviksregler:
                 (r.nokkeltype, r.liste)
                 for r in conn.execute(
                     text(
-                        "SELECT nokkeltype, liste FROM overvaket_nokkel WHERE nokkeltype = :t AND nokkel_hash = ANY(:h)"
+                        "SELECT nokkeltype, liste FROM overvaket_nokkel "
+                        "WHERE nokkeltype = :t AND nokkel_hash = ANY(:h) AND nokkel_id = :nid"
                     ),
-                    {"t": type_, "h": hasher},
+                    {"t": type_, "h": hasher, "nid": self._i.logg_nokkel_id},
                 )
             ]
         return treff

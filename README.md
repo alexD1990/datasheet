@@ -40,7 +40,7 @@ Analytikeren får et rent to-panels arbeidsmiljø for å utforske datakilder og 
 
 - **Objektutforsker til venstre:** Bla gjennom koblinger, skjemaer (`bank_kreditt`, `bilverksted`, `nettbutikk`, `offentlig`, `datasheet`), tabeller, visninger og kolonner med datatyper.
 - **Syntetisk forhåndsvisning:** Forhåndsviser tabellstrukturen med syntetiske eksempelverdier generert fra metadata — uten å lese ekte personopplysninger.
-- **Live SQL-arbeidsark:** Skriv og kjør `SELECT`-spørringer med `Ctrl+Enter`, kontrollert av `sqlglot` (kun lesing, blokkerer DDL/DML og ukjente tabeller).
+- **Live SQL-arbeidsark:** Skriv og kjør `SELECT`-spørringer med `Ctrl+Enter`, kontrollert av `sqlglot` (kun lesing, blokkerer DDL/DML og ikke-tillatte funksjoner; tabelltilgang håndheves av minste-privilegium databaserettigheter på tjenestekontoen).
 - **Ett klikk til API-spørring:** Ta en ferdig testet SQL-spørring rett over som et nytt spørringsutkast og send det til godkjenning.
 
 ![Analytiker-visning med Snowflake-inspirert databaseutforsker](docs/bilder/analytiker-databaser.png)
