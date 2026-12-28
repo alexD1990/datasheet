@@ -364,6 +364,7 @@ TILLATTE_FUNKSJONER: frozenset[str] = frozenset(
         "typeof",
         "pg_typeof",
         "generate_series",
+        "exploding_generate_series",
         "sequence",
         "bool",
         "int",

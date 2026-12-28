@@ -30,6 +30,7 @@ TABELLER = {
     "styringslogg",
     "overvaket_nokkel",
     "logg_periode",
+    "versjon_bidragsyter",
 }
 NULLHASH = "0" * 64
 SQLHASH = hashlib.sha256(b"SELECT 1").hexdigest()
@@ -370,7 +371,7 @@ def test_ingen_kan_godkjenne_sin_egen_versjon(engine: Engine) -> None:
         "UPDATE sporring_versjon SET status = 'publisert', godkjent_av = 'analytiker', godkjent = now() WHERE id = :v",
         {"v": v},
     )
-    assert "ikke_egen_godkjenning" in melding
+    assert "fireøyneprinsippet" in melding
 
 
 def test_publisering_krever_godkjenner(engine: Engine) -> None:

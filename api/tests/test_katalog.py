@@ -133,7 +133,7 @@ def test_databasen_stopper_egen_godkjenning_ogsaa_utenom_koden(conn: Connection,
 
     _, v = _utkast(conn, kobling)
     katalog.send_til_godkjenning(conn, v)
-    with pytest.raises(DBAPIError, match="ikke_egen_godkjenning"), conn.begin_nested():
+    with pytest.raises(DBAPIError, match="fireøyneprinsippet"), conn.begin_nested():
         conn.execute(
             text(
                 "UPDATE sporring_versjon SET status='publisert', godkjent_av=:a, godkjent=now() WHERE id=:v"
