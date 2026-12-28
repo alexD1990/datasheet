@@ -406,9 +406,7 @@ def endre_sporring(
 
 
 @admin.put("/versjoner/{versjon_id}")
-def endre_utkast(
-    request: Request, versjon_id: VersjonId, inn: VersjonInn, bruker: Analytiker
-) -> SporringUt:
+def endre_utkast(request: Request, versjon_id: VersjonId, inn: VersjonInn, bruker: Analytiker) -> SporringUt:
     """Endrer et utkast. En versjon til godkjenning, publisert eller trukket er låst."""
 
     def gjor(conn: Connection) -> SporringUt:

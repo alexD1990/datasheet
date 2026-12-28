@@ -364,10 +364,15 @@ def _avvik(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO overvaket_nokkel (nokkeltype, nokkel_hash, liste, opprettet_av) "
-                "VALUES ('fnr', :h, :l, :b) ON CONFLICT DO NOTHING"
+                "INSERT INTO overvaket_nokkel (nokkeltype, nokkel_hash, liste, opprettet_av, nokkel_id) "
+                "VALUES ('fnr', :h, :l, :b, :nid) ON CONFLICT DO NOTHING"
             ),
-            {"h": nokkel_hash(i.logg_nokkel, "fnr", ansatt), "l": OVERVAKET_LISTE, "b": DATAANSVARLIG},
+            {
+                "h": nokkel_hash(i.logg_nokkel, "fnr", ansatt),
+                "l": OVERVAKET_LISTE,
+                "b": DATAANSVARLIG,
+                "nid": i.logg_nokkel_id,
+            },
         )
     koblinger = Koblingslager()
     motor = Kjoremotor(i, engine, koblinger)

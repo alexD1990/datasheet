@@ -81,7 +81,7 @@ def upgrade() -> None:
 
     op.add_column(
         "overvaket_nokkel",
-        sa.Column("nokkel_id", sa.Text, nullable=False, server_default="k1"),
+        sa.Column("nokkel_id", sa.Text, nullable=False, server_default="default"),
     )
 
 
@@ -89,7 +89,9 @@ def downgrade() -> None:
     op.drop_column("overvaket_nokkel", "nokkel_id")
 
     op.drop_constraint("gyldig_handling", "styringslogg", type_="check")
-    op.create_check_constraint("gyldig_handling", "styringslogg", f"handling IN {GAMLE_HANDLINGER}")
+    op.execute(
+        f"ALTER TABLE styringslogg ADD CONSTRAINT gyldig_handling CHECK (handling IN {GAMLE_HANDLINGER}) NOT VALID"
+    )
 
     op.execute("DROP TRIGGER IF EXISTS sporring_versjon_fireoyne ON sporring_versjon")
     op.execute("DROP FUNCTION IF EXISTS sjekk_fireoyne()")

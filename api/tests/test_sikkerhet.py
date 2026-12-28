@@ -17,7 +17,9 @@ from app.sqlkontroll import UlovligSql, kontroller
 
 def test_sqlkontroll_blokkerer_ts_stat_og_ukjente_funksjoner() -> None:
     with pytest.raises(UlovligSql, match="ts_stat"):
-        kontroller("SELECT * FROM ts_stat('SELECT to_tsvector(navn) FROM brukere')", "postgres", (), berikelse=False)
+        kontroller(
+            "SELECT * FROM ts_stat('SELECT to_tsvector(navn) FROM brukere')", "postgres", (), berikelse=False
+        )
 
     with pytest.raises(UlovligSql, match="tillatte funksjoner"):
         kontroller("SELECT mystisk_ekstern_funksjon(1) FROM tabell", "postgres", (), berikelse=False)
@@ -38,7 +40,8 @@ def test_sql_test_av_som_standard_utenfor_demo() -> None:
         demo_modus=False,
         sql_test_aktiv=False,
         logg_hmac_nokkel="a" * 32,
-        metadata_url="postgresql://u:p@localhost/db", oidc_issuer="https://issuer.example",
+        metadata_url="postgresql://u:p@localhost/db",
+        oidc_issuer="https://issuer.example",
     )
     assert i_prod.sql_test_tillatt is False
 
@@ -46,7 +49,8 @@ def test_sql_test_av_som_standard_utenfor_demo() -> None:
         demo_modus=True,
         sql_test_aktiv=False,
         logg_hmac_nokkel="a" * 32,
-        metadata_url="postgresql://u:p@localhost/db", oidc_issuer="https://issuer.example",
+        metadata_url="postgresql://u:p@localhost/db",
+        oidc_issuer="https://issuer.example",
     )
     assert i_demo.sql_test_tillatt is True
 
@@ -54,7 +58,8 @@ def test_sql_test_av_som_standard_utenfor_demo() -> None:
         demo_modus=False,
         sql_test_aktiv=True,
         logg_hmac_nokkel="a" * 32,
-        metadata_url="postgresql://u:p@localhost/db", oidc_issuer="https://issuer.example",
+        metadata_url="postgresql://u:p@localhost/db",
+        oidc_issuer="https://issuer.example",
     )
     assert i_eksplisitt.sql_test_tillatt is True
 
@@ -99,14 +104,17 @@ def test_avvik_mange_nokler_er_registrert_regel() -> None:
     assert "mange_nokler" in avvik.REGLER
     i = Innstillinger(
         logg_hmac_nokkel="a" * 32,
-        metadata_url="postgresql://u:p@localhost/db", oidc_issuer="https://issuer.example",
+        metadata_url="postgresql://u:p@localhost/db",
+        oidc_issuer="https://issuer.example",
     )
     assert i.avvik_mange_nokler > 0
     assert i.nokkelvolum_minutter == i.avvik_mange_oppslag_minutter
 
 
 def test_ci_workflow_pinner_alle_actions_til_sha() -> None:
-    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    )
     for line in ci.splitlines():
         if "uses:" in line:
             assert "@" in line

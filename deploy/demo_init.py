@@ -24,11 +24,19 @@ LAG_SPORRINGER = Path("/srv/demo-init/lag_demosporringer.py")
 
 CSV_TABELLER = [
     ("person", "id, fnr, fornavn, etternavn, fodselsdato, adresse, postnr, poststed", "person.csv"),
-    ("virksomhet", "id, orgnr, navn, orgform, bransje, stiftet, opphort, adresse, postnr, poststed", "virksomhet.csv"),
+    (
+        "virksomhet",
+        "id, orgnr, navn, orgform, bransje, stiftet, opphort, adresse, postnr, poststed",
+        "virksomhet.csv",
+    ),
     ("konto", "id, kontonummer, bank, kontotype, opprettet", "konto.csv"),
     ("konto_eier", "id, konto_id, person_id, virksomhet_id, gyldig_fra, gyldig_til", "konto_eier.csv"),
     ("rolle", "id, person_id, virksomhet_id, rolle, eierandel, gyldig_fra, gyldig_til", "rolle.csv"),
-    ("person_relasjon", "id, person_id, relatert_person_id, relasjon, gyldig_fra, gyldig_til", "person_relasjon.csv"),
+    (
+        "person_relasjon",
+        "id, person_id, relatert_person_id, relasjon, gyldig_fra, gyldig_til",
+        "person_relasjon.csv",
+    ),
 ]
 
 
@@ -96,8 +104,8 @@ def init_metadata(metadata_url: str) -> None:
         "uten egne roller...",
         flush=True,
     )
-    res = subprocess.run(
-        ["alembic", "upgrade", maal, "--sql"],  # noqa: S603, S607
+    res = subprocess.run(  # noqa: S603
+        ["alembic", "upgrade", maal, "--sql"],  # noqa: S607
         cwd="/srv/api",
         check=True,
         capture_output=True,
@@ -123,11 +131,15 @@ def init_varehus(varehus_url: str) -> None:
                 print("[demo_init] Laster syntetiske CSV-data inn i demo-varehuset...", flush=True)
                 for tabell, kolonner, filnavn in CSV_TABELLER:
                     csv_sti = VAREHUS_DATA / filnavn
-                    with cur.copy(f"COPY {tabell} ({kolonner}) FROM STDIN WITH (FORMAT csv, HEADER true)") as copy:
+                    with cur.copy(
+                        f"COPY {tabell} ({kolonner}) FROM STDIN WITH (FORMAT csv, HEADER true)"
+                    ) as copy:
                         with csv_sti.open("rb") as f:
                             while chunk := f.read(65536):
                                 copy.write(chunk)
-                    cur.execute(f"SELECT setval(pg_get_serial_sequence('{tabell}', 'id'), (SELECT max(id) FROM {tabell}))")
+                    cur.execute(
+                        f"SELECT setval(pg_get_serial_sequence('{tabell}', 'id'), (SELECT max(id) FROM {tabell}))"  # noqa: S608
+                    )
             else:
                 print("[demo_init] Grunnskjema og CSV-data finnes allerede i demo-varehuset.", flush=True)
 
@@ -144,8 +156,11 @@ def init_varehus(varehus_url: str) -> None:
                 bransje_sql = (VAREHUS_SQL / "05_bransjer.sql").read_text(encoding="utf-8")
                 if not har_leser:
                     bransje_sql = "\n".join(
-                        l for l in bransje_sql.splitlines()
-                        if not re.search(r"\b(?:GRANT|REVOKE)\b.*\bdatasheet_leser\b", l, flags=re.IGNORECASE)
+                        linje
+                        for linje in bransje_sql.splitlines()
+                        if not re.search(
+                            r"\b(?:GRANT|REVOKE)\b.*\bdatasheet_leser\b", linje, flags=re.IGNORECASE
+                        )
                     )
                 cur.execute(bransje_sql)
             else:
@@ -165,7 +180,7 @@ def init_sporringer(metadata_url: str) -> None:
 
     print("[demo_init] Legger inn demospørringer og tilganger...", flush=True)
     env = {**os.environ, "PYTHONPATH": "/srv/api"}
-    subprocess.run([sys.executable, str(LAG_SPORRINGER)], cwd="/srv/api", env=env, check=True)
+    subprocess.run([sys.executable, str(LAG_SPORRINGER)], cwd="/srv/api", env=env, check=True)  # noqa: S603
     print("[demo_init] Demospørringer er klare.", flush=True)
 
 
