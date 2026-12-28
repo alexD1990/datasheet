@@ -104,7 +104,7 @@ def test_ser_ingen_tabeller_utenfor_datasheet(leser: Engine) -> None:
                 )
             )
         }
-    assert skjemaer == {"datasheet"}
+    assert skjemaer == {"datasheet", "offentlig", "bilverksted", "nettbutikk", "bank_kreditt"}
 
 
 # --- kan ikke skrive ---

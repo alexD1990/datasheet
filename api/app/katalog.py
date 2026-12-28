@@ -144,7 +144,21 @@ def opprett_utkast(
         },
     ).scalar_one()
     _lagre_parametere(conn, versjon_id, parametere)
+    _legg_til_bidragsyter(conn, versjon_id, opprettet_av)
     return versjon_id
+
+
+def _legg_til_bidragsyter(conn: Connection, versjon_id: int, bruker_id: str) -> None:
+    """Registrerer en som har opprettet, endret eller sendt versjonen (fireøyneprinsippet)."""
+    if not bruker_id:
+        return
+    conn.execute(
+        text(
+            "INSERT INTO versjon_bidragsyter (versjon_id, bruker_id) VALUES (:v, :b) "
+            "ON CONFLICT (versjon_id, bruker_id) DO NOTHING"
+        ),
+        {"v": versjon_id, "b": bruker_id},
+    )
 
 
 def _kontroller_utkast(
@@ -196,6 +210,7 @@ def endre_utkast(
     dataklasse: str,
     parametere: Sequence[ParameterDef] = (),
     inn_nokkeltype: str | None = None,
+    bruker_id: str | None = None,
 ) -> None:
     """Endrer et utkast etter de samme kontrollene som ved opprettelse. Låste versjoner avvises her
     med en norsk melding, og av databasen (B9) uansett."""
@@ -214,6 +229,8 @@ def endre_utkast(
     )
     conn.execute(text("DELETE FROM parameter WHERE versjon_id = :v"), {"v": versjon_id})
     _lagre_parametere(conn, versjon_id, parametere)
+    if bruker_id is not None:
+        _legg_til_bidragsyter(conn, versjon_id, bruker_id)
 
 
 def ny_versjon_fra(conn: Connection, versjon_id: int, opprettet_av: str) -> int:
@@ -244,7 +261,9 @@ def ny_versjon_fra(conn: Connection, versjon_id: int, opprettet_av: str) -> int:
     )
 
 
-def send_til_godkjenning(conn: Connection, versjon_id: int) -> None:
+def send_til_godkjenning(conn: Connection, versjon_id: int, bruker_id: str | None = None) -> None:
+    if bruker_id is not None:
+        _legg_til_bidragsyter(conn, versjon_id, bruker_id)
     _sett_status(conn, versjon_id, fra="utkast", til="til_godkjenning")
 
 
@@ -293,6 +312,13 @@ def publiser(
         raise KatalogFeil(f"versjonen er {_STATUSNAVN[v.status]}, ikke til godkjenning")
     if godkjent_av == v.opprettet_av:
         raise KatalogFeil("Du kan ikke godkjenne en versjon du har laget selv (fireøyneprinsippet)")
+    bidragsytere = set(
+        conn.execute(
+            text("SELECT bruker_id FROM versjon_bidragsyter WHERE versjon_id = :v"), {"v": versjon_id}
+        ).scalars()
+    )
+    if godkjent_av in bidragsytere:
+        raise KatalogFeil("Du kan ikke godkjenne en versjon du har bidratt til selv (fireøyneprinsippet)")
     if v.dataklasse not in set(tillatte_dataklasser):
         raise KatalogFeil(f"dataklassen {v.dataklasse!r} er ikke godkjent for kanalen (B12)")
     try:

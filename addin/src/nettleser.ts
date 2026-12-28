@@ -15,6 +15,7 @@ import { sprettopp } from "./palogging/vindu";
 import { Oppgaverute } from "./rute";
 
 const excel = new FalskExcel();
+(window as unknown as { datasheetExcel: FalskExcel }).datasheetExcel = excel;
 const rute = document.getElementById("app");
 const bok = document.getElementById("arbeidsbok");
 

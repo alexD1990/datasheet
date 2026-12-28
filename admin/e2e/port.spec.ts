@@ -53,7 +53,7 @@ test("analytiker lager, dataansvarlig godkjenner, saksbehandler kjører, styring
 
   // 2. Dataansvarlig godkjenner med SQL, test og foreslåtte grupper side om side, og gir tilgang.
   const da = await loggInn(browser, "dataansvarlig");
-  await da.getByRole("link", { name: "Til godkjenning" }).click();
+  await da.getByRole("link", { name: "Til godkjenning", exact: true }).click();
   await da.getByRole("link", { name: navn }).click();
   const godkjenning = da.getByTestId("godkjenning");
   await expect(godkjenning.getByTestId("foreslatte")).toContainText("Saksbehandlere (saksbehandlere)");
@@ -173,16 +173,15 @@ test("loggen og avvikene bruker lesbare tekster, og kjørings-ID-en er en lenke 
   await da.getByRole("button", { name: "Søk" }).click();
   await expect(da.getByTestId("logg").locator("tr", { hasText: "Demo: forsøk med for mange nøkler" }).first()).toBeVisible();
 
-  // Verifisering: sier at antall og siste hash bør noteres utenfor databasen, og hvorfor.
+  // Verifisering: forklarer at kontrollpunkter må sammenlignes utenfor databasen.
   await da.getByRole("link", { name: "Verifisering" }).click();
   await da.getByRole("button", { name: "Verifiser kjedene" }).click();
   const kjede = da.getByTestId("kjede-kjoring");
-  await expect(kjede).toContainText("Noter antall rader og siste hash et sted utenfor databasen");
-  await expect(kjede).toContainText("Fjernes de siste radene, er kjeden fortsatt hel");
-  await expect(kjede).not.toContainText("kontrollpunktet utenfor metadatabasen.");
+  await expect(kjede).toContainText("Kontrollpunkter (antall rader og siste hash per periode)");
+  await expect(kjede).toContainText("Sammenlign verdiene mot siste lagrede kontrollpunkt utenfor databasen");
 
   // Versjonsnummer: demospørringen med én versjon står som v1, ikke som radens ID.
-  await da.getByRole("link", { name: "Til godkjenning" }).click();
+  await da.getByRole("link", { name: "Til godkjenning", exact: true }).click();
   await expect(da.getByTestId("sporringer").locator("tr", { hasText: "Personer etter postnummer" })).toContainText("v1 til godkjenning");
   await da.context().close();
 });

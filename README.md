@@ -16,7 +16,7 @@
 I stedet for at ansatte kopierer filer, sender e-poster til IT eller får direkte lesetilgang til følsomme tabeller, gir Datasheet en kontrollert bro mellom regnearket og datavarehuset:
 
 - **Saksbehandler** markerer celler i Excel (f.eks. kontonumre, registreringsnumre, fødselsnumre, kundenumre eller varenumre), velger hvilke felt som trengs, og klikker **Berik**.
-- **Analytiker** utforsker skjemaer og kolonner, tester SQL-spørringer i et Snowflake-inspirert arbeidsark, og sender ferdige spørringsutkast til godkjenning.
+- **Analytiker** utforsker skjemaer og kolonner, tester SQL-spørringer i et arbeidsark, og sender ferdige spørringsutkast til godkjenning.
 - **Admin / Dataansvarlig** godkjenner spørringer etter **fireøyneprinsippet**, styrer gruppetilganger og radgrenser, overvåker nøkler, behandler avvik og verifiserer den kryptografiske hash-kjeden i revisjonsloggen.
 
 ---
@@ -35,15 +35,15 @@ Saksbehandler ser kun regnearket og berikelsesmenyen — ingen SQL, ingen tabell
 
 ---
 
-### 2. Analytiker — Snowflake-inspirert databaseutforsker & SQL-arbeidsark
+### 2. Analytiker — Databaseutforsker & SQL-arbeidsark
 Analytikeren får et rent to-panels arbeidsmiljø for å utforske datakilder og bygge nye API-spørringer:
 
 - **Objektutforsker til venstre:** Bla gjennom koblinger, skjemaer (`bank_kreditt`, `bilverksted`, `nettbutikk`, `offentlig`, `datasheet`), tabeller, visninger og kolonner med datatyper.
 - **Syntetisk forhåndsvisning:** Forhåndsviser tabellstrukturen med syntetiske eksempelverdier generert fra metadata — uten å lese ekte personopplysninger.
-- **Live SQL-arbeidsark:** Skriv og kjør `SELECT`-spørringer med `Ctrl+Enter`, kontrollert av `sqlglot` (kun lesing, blokkerer DDL/DML og ukjente tabeller).
+- **Live SQL-arbeidsark:** Skriv og kjør `SELECT`-spørringer med `Ctrl+Enter`, kontrollert av `sqlglot` (kun lesing, blokkerer DDL/DML og ikke-tillatte funksjoner; tabelltilgang håndheves av minste-privilegium databaserettigheter på tjenestekontoen).
 - **Ett klikk til API-spørring:** Ta en ferdig testet SQL-spørring rett over som et nytt spørringsutkast og send det til godkjenning.
 
-![Analytiker-visning med Snowflake-inspirert databaseutforsker](docs/bilder/analytiker-databaser.png)
+![Analytiker-visning med Databaseutforsker](docs/bilder/analytiker-databaser.png)
 
 ---
 
@@ -126,7 +126,7 @@ Repoet inkluderer `render.yaml`, `deploy/Dockerfile.demo` og automatisk database
 datasheet/
 ├── api/                 # FastAPI-backend, SQL-validering, Entra/OIDC, hash-kjedet logg & tester
 ├── addin/               # Excel-tillegg (Office.js / TypeScript) + nettleser-regneark for demo
-├── admin/               # Admin- og analytiker-web (Snowflake-utforsker, spørringer, styring)
+├── admin/               # Admin- og analytiker-web (utforsker, spørringer, styring)
 ├── db/migrations/       # Alembic-migreringer (Postgres 16/17)
 ├── demo/                # Demo-landingsside, syntetisk datagenerator, bransjeskjemaer & spørringer
 ├── deploy/              # Docker Compose, Dockerfile.demo, Render/Neon-init og driftsguider
