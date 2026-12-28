@@ -12,8 +12,11 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import psycopg
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 VAREHUS_DATA = Path("/varehus-data")
 VAREHUS_SQL = Path("/srv/demo-init/varehus-sql")
@@ -51,36 +54,61 @@ def _filtrer_roller_sql(sql: str) -> str:
     return "\n".join(linjer)
 
 
+def _alembic_head(api_mappe: Path = Path("/srv/api")) -> str:
+    head = ScriptDirectory.from_config(Config(str(api_mappe / "alembic.ini"))).get_current_head()
+    if head is None:
+        raise RuntimeError("Fant ingen Alembic head-revisjon")
+    return head
+
+
+def _gjeldende_revisjon(cur: psycopg.Cursor[Any]) -> str | None:
+    cur.execute("SELECT to_regclass('public.alembic_version')")
+    rad = cur.fetchone()
+    if rad is None or rad[0] is None:
+        return None
+    cur.execute("SELECT version_num FROM alembic_version LIMIT 1")
+    versjon = cur.fetchone()
+    return str(versjon[0]) if versjon is not None else None
+
+
 def init_metadata(metadata_url: str) -> None:
     pg_url = _psycopg_url(metadata_url)
     with psycopg.connect(pg_url) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT to_regclass('public.sporring')")
-            finnes = cur.fetchone()[0] is not None
-            if finnes:
-                print("[demo_init] Metadatabasen er allerede initialisert.", flush=True)
-                return
+            gjeldende = _gjeldende_revisjon(cur)
             cur.execute("SELECT rolcreaterole OR rolsuper FROM pg_roles WHERE rolname = current_user")
-            kan_lage_roller = bool(cur.fetchone()[0])
+            rolle_rad = cur.fetchone()
+            kan_lage_roller = bool(rolle_rad and rolle_rad[0])
 
-    if kan_lage_roller:
-        print("[demo_init] Kjører alembic upgrade head...", flush=True)
-        subprocess.run(["alembic", "upgrade", "head"], cwd="/srv/api", check=True)
+    head = _alembic_head()
+    if gjeldende == head:
+        print(f"[demo_init] Metadatabasen er allerede oppdatert (revisjon {gjeldende}).", flush=True)
         return
 
-    print("[demo_init] Managed Postgres uten CREATEROLE oppdaget – kjører migreringer uten egne roller...", flush=True)
+    if kan_lage_roller:
+        print(f"[demo_init] Kjører alembic upgrade head ({gjeldende or 'ny'} -> {head})...", flush=True)
+        subprocess.run(["alembic", "upgrade", "head"], cwd="/srv/api", check=True)  # noqa: S603, S607
+        return
+
+    maal = f"{gjeldende}:head" if gjeldende else "head"
+    print(
+        f"[demo_init] Managed Postgres uten CREATEROLE oppdaget – kjører migreringer ({maal}) "
+        "uten egne roller...",
+        flush=True,
+    )
     res = subprocess.run(
-        ["alembic", "upgrade", "head", "--sql"],
+        ["alembic", "upgrade", maal, "--sql"],  # noqa: S603, S607
         cwd="/srv/api",
         check=True,
         capture_output=True,
         text=True,
     )
     ren_sql = _filtrer_roller_sql(res.stdout)
-    with psycopg.connect(pg_url, autocommit=True) as conn:
-        with conn.cursor() as cur:
-            cur.execute(ren_sql)
-    print("[demo_init] Metadatabasen er migrert.", flush=True)
+    if ren_sql.strip():
+        with psycopg.connect(pg_url, autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(ren_sql)
+    print(f"[demo_init] Metadatabasen er migrert til revisjon {head}.", flush=True)
 
 
 def init_varehus(varehus_url: str) -> None:
